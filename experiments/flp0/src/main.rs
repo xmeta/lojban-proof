@@ -2,151 +2,33 @@
 #![forbid(unsafe_code)]
 use lojban_peg_rs::{LojbanParser, StartRule};
 
-const MAX_BYTES: usize = 4096;
-const MAX_DEPTH: usize = 32;
-
-#[derive(Debug, PartialEq, Eq)]
-enum Error {
-    Limit,
-    Syntax,
-    Ast,
-    Profile,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Formula {
-    Atom(u8),
-    Arrow(Box<Formula>, Box<Formula>),
-}
-
-impl Formula {
-    fn lean(&self) -> String {
-        match self {
-            Self::Atom(n) => format!("P{n}"),
-            Self::Arrow(a, b) => format!("({} -> {})", a.lean(), b.lean()),
-        }
-    }
-}
-
-fn expected_rule(word: &str) -> Option<&'static str> {
-    match word {
-        "broda" | "brode" | "brodi" => Some("GOhA"),
-        "lo" => Some("LE"),
-        "du'u" => Some("NU"),
-        "kei" => Some("KEI"),
-        "cu" => Some("CU"),
-        "nibli" => Some("gismu"),
-        _ => None,
-    }
-}
-
-fn formula(tokens: &[&str], pos: &mut usize, depth: usize) -> Result<Formula, Error> {
-    if depth >= MAX_DEPTH {
-        return Err(Error::Limit);
-    }
-    match tokens.get(*pos).copied() {
-        Some("broda" | "brode" | "brodi") => {
-            let n = match tokens[*pos] {
-                "broda" => 0,
-                "brode" => 1,
-                _ => 2,
-            };
-            *pos += 1;
-            Ok(Formula::Atom(n))
-        }
-        Some("lo") => {
-            take(tokens, pos, &["lo", "du'u"])?;
-            let a = formula(tokens, pos, depth + 1)?;
-            take(tokens, pos, &["kei", "cu", "nibli", "lo", "du'u"])?;
-            let b = formula(tokens, pos, depth + 1)?;
-            take(tokens, pos, &["kei"])?;
-            Ok(Formula::Arrow(Box::new(a), Box::new(b)))
-        }
-        _ => Err(Error::Profile),
-    }
-}
-
-fn take(tokens: &[&str], pos: &mut usize, expected: &[&str]) -> Result<(), Error> {
-    let end = pos.checked_add(expected.len()).ok_or(Error::Limit)?;
-    if tokens.get(*pos..end) != Some(expected) {
-        return Err(Error::Profile);
-    }
-    *pos = end;
-    Ok(())
-}
+mod profile;
+#[cfg(test)]
+use profile::MAX_DEPTH;
+use profile::{validate_events, validate_parse, Error, Formula, MAX_BYTES};
 
 fn elaborate(parser: &mut LojbanParser, source: &str) -> Result<Formula, Error> {
     if source.len() > MAX_BYTES {
         return Err(Error::Limit);
     }
     let end = parser.parse_bytes_ast(source.as_bytes(), StartRule::LojbanText);
-    if parser.limit_error().is_some() || parser.ast_truncated() {
-        return Err(Error::Limit);
-    }
-    if end < 0 || end as usize != source.len() {
-        return Err(Error::Syntax);
-    }
-    // Require exact canonical spelling; no normalization or skipped tokens.
-    let mut words = Vec::new();
-    let mut offset = 0;
-    for word in source.split(' ') {
-        let rule = expected_rule(word).ok_or(Error::Profile)?;
-        words.push((word, rule, offset, offset + word.len()));
-        offset += word.len() + 1;
-    }
-    // Validate the complete event tree and extract nonempty terminal leaves.
-    let mut stack: Vec<(u32, usize, bool, usize)> = Vec::new();
-    let mut leaves = Vec::new();
-    let mut roots = 0;
-    for event in parser.ast_events() {
-        let name = event.rule_name().ok_or(Error::Ast)?;
-        let pos = event.pos as usize;
-        if pos > source.len() || !source.is_char_boundary(pos) {
-            return Err(Error::Ast);
-        }
-        if !event.is_exit {
-            if let Some(parent) = stack.last_mut() {
-                if pos < parent.3 {
-                    return Err(Error::Ast);
-                }
-                parent.2 = true;
-            } else {
-                roots += 1;
-                if roots != 1 || name != "text" || pos != 0 {
-                    return Err(Error::Ast);
-                }
-            }
-            stack.push((event.rule_id, pos, false, pos));
-        } else {
-            let (id, start, has_child, last_end) = stack.pop().ok_or(Error::Ast)?;
-            if id != event.rule_id || pos < last_end || pos < start {
-                return Err(Error::Ast);
-            }
-            if let Some(parent) = stack.last_mut() {
-                parent.3 = pos;
-            } else if pos != source.len() {
-                return Err(Error::Ast);
-            }
-            if !has_child && start != pos {
-                leaves.push((&source[start..pos], name, start, pos));
-            }
-        }
-    }
-    if roots != 1 || !stack.is_empty() || leaves != words {
-        return Err(Error::Ast);
-    }
-    let tokens: Vec<_> = leaves.iter().map(|t| t.0).collect();
-    let mut pos = 0;
-    let result = formula(&tokens, &mut pos, 0)?;
-    if pos != tokens.len() {
-        return Err(Error::Profile);
-    }
-    Ok(result)
+    validate_parse(
+        source,
+        end,
+        parser.limit_error().is_some(),
+        parser.ast_truncated(),
+    )?;
+    validate_events(
+        source,
+        parser
+            .ast_events()
+            .map(|e| (e.rule_id, e.rule_name(), e.is_exit, e.pos as usize)),
+    )
 }
 
 fn main() {
-    let mut args = std::env::args().skip(1);
-    let Some(source) = args.next() else {
+    let mut args = std::env::args_os().skip(1);
+    let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
         eprintln!("Usage: flp0 'canonical formula'");
         std::process::exit(2);
     };

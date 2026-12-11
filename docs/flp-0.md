@@ -7,7 +7,7 @@ A single canonical ASCII sentence, one space between tokens, no leading or trail
 formula := "broda" | "brode" | "brodi"
          | "lo du'u" formula "kei cu nibli lo du'u" formula "kei"
 ```
-The three reserved placeholders denote distinct arbitrary propositions P0, P1, P2. They are implicitly quantified as Prop parameters in the experimental rendering, not ordinary discourse anaphora; no other bindings or declarations are supported. The explicit nibli construction denotes constructive implication in FLP-0 only, not a claim that ordinary Lojban nibli has exactly that semantics. No ganai, classical axioms, omitted terminators, quotations, erasures, tense, extra statements or unknown words. No general Lojban interpretation.
+The three reserved placeholders denote arbitrary propositions named P0, P1, P2 (distinct variable names, no assumption of inequality or non-equivalence). They are implicitly quantified as Prop parameters in the experimental rendering, not ordinary discourse anaphora; no other bindings or declarations are supported. The explicit nibli construction denotes constructive implication in FLP-0 only, not a claim that ordinary Lojban nibli has exactly that semantics. No ganai, classical axioms, omitted terminators, quotations, erasures, tense, extra statements or unknown words. No general Lojban interpretation.
 
 Mapping: atom -> P0/P1/P2; implication -> (A -> B). Parentheses are emitted for every arrow. A successful translation establishes only an elaborated proposition, not a theorem.
 
@@ -20,3 +20,6 @@ The experiment is deliberately not a production dependency: #11 tracks missing u
 Next: independent review, explicit declarations and proof syntax, mapping to the #10 core (after integration), generated Lean proof terms and axiom auditing.
 
 Optional reference smoke check: append `--lean` to the command with Lean 4.35.0 already installed through elan. It checks the generated identity proposition with the explicit term `fun h => h`, audits the resulting theorem's axioms, and requires a type mismatch for the same term at P0 -> P1. This is only a two-case smoke check, not the general backend or a differential corpus.
+
+## Partial CI coverage
+The dependency-free profile tests run in GitHub Actions, using synthetic event fixtures, not a real PEG or Lean. This is not a replacement for full exact-HEAD experiment CI; #11 and the blocking review remain open. Full local reproduction uses a clean authorized checkout. Lean commands time out after 120 seconds; timeout and unexpected nonzero exits cannot satisfy the negative check.
