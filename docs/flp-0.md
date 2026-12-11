@@ -1,0 +1,25 @@
+# FLP-0 candidate — constructive implication
+Status: experimental, not frozen. Refs #2 #4 #5 #11.
+
+## Surface grammar
+A single canonical ASCII sentence, one space between tokens, no leading or trailing spaces.
+```
+formula := "broda" | "brode" | "brodi"
+         | "lo du'u" formula "kei cu nibli lo du'u" formula "kei"
+```
+The three reserved placeholders denote arbitrary propositions named P0, P1, P2 (distinct variable names, no assumption of inequality or non-equivalence). They are implicitly quantified as Prop parameters in the experimental rendering, not ordinary discourse anaphora; no other bindings or declarations are supported. The explicit nibli construction denotes constructive implication in FLP-0 only, not a claim that ordinary Lojban nibli has exactly that semantics. No ganai, classical axioms, omitted terminators, quotations, erasures, tense, extra statements or unknown words. No general Lojban interpretation.
+
+Mapping: atom -> P0/P1/P2; implication -> (A -> B). Parentheses are emitted for every arrow. A successful translation establishes only an elaborated proposition, not a theorem.
+
+## Validation boundary
+Upstream xmeta/lojban_peg_rs at 43f60919872aa704b4def08ad6fba74c49c4a6c0. Full byte consumption, no parser limit, no truncated AST, balanced known-rule events with valid source ranges. Nonempty terminal leaves must match the complete canonical source token sequence, including expected selma'o/rule names. A separate bounded deterministic recognizer consumes exactly that leaf sequence. Unsupported grammar is rejected even if the upstream PEG accepts it. No semantic interpretation outside this restricted grammar. Input <= 4096 bytes; formula depth <= 32. Parser resource failure is distinct from syntax and profile rejection.
+
+## Reproduction
+The experiment is deliberately not a production dependency: #11 tracks missing upstream license notice/provenance and the new project's license decision. Use an existing authorized upstream checkout at the pinned revision, with no local changes. Run `bash experiments/flp0/run.sh /path/to/lojban_peg_rs`. It builds offline, runs tests and compiles a CLI, then demonstrates an elaborated type. Nothing is copied or vendored into this repository. No Lean proof checker, production integration or mathematical soundness claim yet.
+
+Next: independent review, explicit declarations and proof syntax, mapping to the #10 core (after integration), generated Lean proof terms and axiom auditing.
+
+Optional reference smoke check: append `--lean` to the command with Lean 4.35.0 already installed through elan. It checks the generated identity proposition with the explicit term `fun h => h`, audits the resulting theorem's axioms, and requires a type mismatch for the same term at P0 -> P1. This is only a two-case smoke check, not the general backend or a differential corpus.
+
+## Partial CI coverage
+The dependency-free profile tests run in GitHub Actions, using synthetic event fixtures, not a real PEG or Lean. This is not a replacement for full exact-HEAD experiment CI; #11 and the blocking review remain open. Full local reproduction uses a clean authorized checkout. Lean commands time out after 120 seconds; timeout and unexpected nonzero exits cannot satisfy the negative check.
