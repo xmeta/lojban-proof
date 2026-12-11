@@ -169,10 +169,7 @@ mod tests {
         let p = || Formula::Atom(0);
         let q = || Formula::Atom(1);
         let r = || Formula::Atom(2);
-        let f = arrow(
-            arrow(q(), r()),
-            arrow(arrow(p(), q()), arrow(p(), r())),
-        );
+        let f = arrow(arrow(q(), r()), arrow(arrow(p(), q()), arrow(p(), r())));
         let s = certify(&f).unwrap();
         assert!(s.contains(": ((P1 -> P2) -> ((P0 -> P1) -> (P0 -> P2))) :="));
         assert!(s.contains("(h0 (h1 h2))"));
@@ -194,9 +191,6 @@ mod tests {
         for i in 0..20 {
             types.push(Type::Arrow(i, i));
         }
-        assert_eq!(
-            Output(String::new()).ty(&types, 20, 0),
-            Err(Failure::Limit)
-        );
+        assert_eq!(Output(String::new()).ty(&types, 20, 0), Err(Failure::Limit));
     }
 }
