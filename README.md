@@ -12,3 +12,7 @@ cargo run --locked -- demo
 The demo checks P -> P using an explicit proof term, not a hard-coded success result. See [core specification](docs/core.md), [roadmap](docs/roadmap.md), and [v0.1 tracking issue](https://github.com/xmeta/lojban-proof/issues/1).
 
 Development: xmeta. Independent review: metasquare-jp. No self-approval; integration requires exact-head CI and independent review.
+
+## License
+
+Project-owned code and documentation: [MIT](LICENSE). Third-party assets retain their respective terms; this license does not relicense upstream grammar, parser, or dependencies. See #11.
