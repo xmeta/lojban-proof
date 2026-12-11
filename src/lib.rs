@@ -41,12 +41,7 @@ pub enum Error {
 /// Check a closed proof of goal. IDs are local to this invocation.
 /// All references in the arenas must point backwards; sharing does not
 /// authorize reuse of a proof checked in a different binder context.
-pub fn check(
-    types: &[Type],
-    terms: &[Term],
-    goal: TypeId,
-    root: TermId,
-) -> Result<(), Error> {
+pub fn check(types: &[Type], terms: &[Term], goal: TypeId, root: TermId) -> Result<(), Error> {
     if types.len() > MAX_NODES || terms.len() > MAX_NODES {
         return Err(Error::Limit);
     }
@@ -59,9 +54,7 @@ pub fn check(
     for (i, ty) in types.iter().copied().enumerate() {
         let key = match ty {
             Type::Atom(a) => Type::Atom(a),
-            Type::Arrow(a, b) if a < i && b < i => {
-                Type::Arrow(canonical[a], canonical[b])
-            }
+            Type::Arrow(a, b) if a < i && b < i => Type::Arrow(canonical[a], canonical[b]),
             Type::Arrow(_, _) => return Err(Error::Malformed),
         };
         let next = intern.len();
@@ -168,7 +161,12 @@ mod tests {
     #[test]
     fn modus_ponens() {
         // (P -> Q) -> P -> Q
-        let types = [Type::Atom(0), Type::Atom(1), Type::Arrow(0, 1), Type::Arrow(2, 2)];
+        let types = [
+            Type::Atom(0),
+            Type::Atom(1),
+            Type::Arrow(0, 1),
+            Type::Arrow(2, 2),
+        ];
         let terms = [
             t(2, Rule::Hyp(1)),
             t(0, Rule::Hyp(0)),
@@ -191,17 +189,31 @@ mod tests {
 
     #[test]
     fn structural_equality() {
-        let types = [Type::Atom(0), Type::Atom(0), Type::Arrow(0, 1), Type::Arrow(1, 0)];
+        let types = [
+            Type::Atom(0),
+            Type::Atom(0),
+            Type::Arrow(0, 1),
+            Type::Arrow(1, 0),
+        ];
         let terms = [t(1, Rule::Hyp(0)), t(2, Rule::Intro(0))];
         assert_eq!(check(&types, &terms, 3, 1), Ok(()));
     }
 
     #[test]
     fn malformed_arenas() {
-        assert_eq!(check(&[Type::Arrow(0, 0)], &[t(0, Rule::Hyp(0))], 0, 0), Err(Error::Malformed));
+        assert_eq!(
+            check(&[Type::Arrow(0, 0)], &[t(0, Rule::Hyp(0))], 0, 0),
+            Err(Error::Malformed)
+        );
         let types = [Type::Atom(0)];
-        assert_eq!(check(&types, &[t(0, Rule::Intro(0))], 0, 0), Err(Error::Malformed));
-        assert_eq!(check(&types, &[t(1, Rule::Hyp(0))], 0, 0), Err(Error::Malformed));
+        assert_eq!(
+            check(&types, &[t(0, Rule::Intro(0))], 0, 0),
+            Err(Error::Malformed)
+        );
+        assert_eq!(
+            check(&types, &[t(1, Rule::Hyp(0))], 0, 0),
+            Err(Error::Malformed)
+        );
         assert_eq!(check(&types, &[], 0, 0), Err(Error::Malformed));
     }
 
@@ -215,10 +227,14 @@ mod tests {
     #[test]
     fn context_sensitive_shared_term() {
         // Hyp(0): P is valid under P but invalid under Q.
-        // f: (Q -> P) -> (P -> P) -> P; apply f to two lambdas sharing the hyp.
+        // f: (P -> P) -> (Q -> P) -> P; check the valid lambda first.
         let types = [
-            Type::Atom(0), Type::Atom(1), Type::Arrow(0, 0),
-            Type::Arrow(1, 0), Type::Arrow(2, 0), Type::Arrow(3, 4),
+            Type::Atom(0),
+            Type::Atom(1),
+            Type::Arrow(0, 0),
+            Type::Arrow(1, 0),
+            Type::Arrow(3, 0),
+            Type::Arrow(2, 4),
             Type::Arrow(5, 0),
         ];
         let terms = [
@@ -226,11 +242,37 @@ mod tests {
             t(2, Rule::Intro(0)),
             t(3, Rule::Intro(0)),
             t(5, Rule::Hyp(0)),
-            t(4, Rule::Apply(3, 2)),
-            t(0, Rule::Apply(4, 1)),
+            t(4, Rule::Apply(3, 1)),
+            t(0, Rule::Apply(4, 2)),
             t(6, Rule::Intro(5)),
         ];
         assert_eq!(check(&types, &terms, 6, 6), Err(Error::TypeMismatch));
+    }
+
+    #[test]
+    fn shared_dag_work_limit() {
+        // f: P -> P -> P, x: P. Repeated application doubles the
+        // unfolded proof size without increasing the arena exponentially.
+        let types = [
+            Type::Atom(0),
+            Type::Arrow(0, 0),
+            Type::Arrow(0, 1),
+            Type::Arrow(2, 1),
+        ];
+        let mut terms = vec![t(0, Rule::Hyp(0)), t(2, Rule::Hyp(1))];
+        let mut x = 0;
+        for _ in 0..17 {
+            let f = terms.len();
+            terms.push(t(1, Rule::Apply(1, x)));
+            let next = terms.len();
+            terms.push(t(0, Rule::Apply(f, x)));
+            x = next;
+        }
+        let inner = terms.len();
+        terms.push(t(1, Rule::Intro(x)));
+        let root = terms.len();
+        terms.push(t(3, Rule::Intro(inner)));
+        assert_eq!(check(&types, &terms, 3, root), Err(Error::Limit));
     }
 
     #[test]
@@ -241,7 +283,13 @@ mod tests {
             types.push(Type::Arrow(0, i - 1));
             terms.push(t(i, Rule::Intro(i - 1)));
         }
-        assert_eq!(check(&types, &terms, MAX_DEPTH, MAX_DEPTH), Err(Error::Limit));
-        assert_eq!(check(&vec![Type::Atom(0); MAX_NODES + 1], &[], 0, 0), Err(Error::Limit));
+        assert_eq!(
+            check(&types, &terms, MAX_DEPTH, MAX_DEPTH),
+            Err(Error::Limit)
+        );
+        assert_eq!(
+            check(&vec![Type::Atom(0); MAX_NODES + 1], &[], 0, 0),
+            Err(Error::Limit)
+        );
     }
 }
