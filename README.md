@@ -1,7 +1,14 @@
 # Lojban Proof
 
-Lean-like proof assistant with a controlled Lojban surface language, reusing [lojban_peg_rs](https://github.com/xmeta/lojban_peg_rs).
+Experimental Lean-like proof assistant with a controlled Lojban surface language, reusing [lojban_peg_rs](https://github.com/xmeta/lojban_peg_rs).
 
-**Status:** experimental; no theorem-verification capability is claimed on this initial commit. See [v0.1 tracking issue](https://github.com/xmeta/lojban-proof/issues/1).
+M0 prototype: a Rust checker for explicitly typed, closed implicational proofs. It does not parse Lojban yet and is not a Lean-compatible kernel.
+
+```sh
+cargo test --locked
+cargo run --locked -- demo
+```
+
+The demo checks P -> P using an explicit proof term, not a hard-coded success result. See [core specification](docs/core.md), [roadmap](docs/roadmap.md), and [v0.1 tracking issue](https://github.com/xmeta/lojban-proof/issues/1).
 
 Development: xmeta. Independent review: metasquare-jp. No self-approval; integration requires exact-head CI and independent review.
