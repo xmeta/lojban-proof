@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs' >&2
+    exit 2
+fi
+upstream=$(realpath "$1")
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../.." && pwd)
+test "$(git -C "$upstream" rev-parse HEAD)" = 43f60919872aa704b4def08ad6fba74c49c4a6c0
+test -z "$(git -C "$upstream" status --porcelain)"
+toolchain=leanprover/lean4:v4.35.0
+elan toolchain list | grep -Fx "$toolchain" >/dev/null
+timeout 120s elan run "$toolchain" lean --version
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cargo build --manifest-path "$upstream/Cargo.toml" --target-dir "$tmp/peg" --release --offline --locked --lib
+cargo build --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --release --offline --locked --lib
+peg="$tmp/peg/release/liblojban_peg_rs.rlib"
+core="$tmp/core/release/liblojban_proof.rlib"
+rustc --edition=2021 -D warnings --extern "lojban_peg_rs=$peg" --extern "lojban_proof=$core" "$here/src/prove_main.rs" -o "$tmp/flp0-prove"
+positive() {
+    local name=$1 source=$2 expected=$3
+    "$tmp/flp0-prove" "$source" > "$tmp/$name.lean" 2> "$tmp/$name.status"
+    test "$(cat "$tmp/$name.status")" = 'RUST_VERIFIED; LEAN_NOT_RUN'
+    grep -F " : $expected := " "$tmp/$name.lean"
+    timeout 120s elan run "$toolchain" lean "$tmp/$name.lean" | tee "$tmp/$name.log"
+    test "$(cat "$tmp/$name.log")" = "'flpTheorem' does not depend on any axioms"
+    printf 'LEAN_VERIFIED: %s\n' "$name"
+}
+negative() {
+    local source=$1 code=$2 diagnostic=$3 status=0
+    "$tmp/flp0-prove" "$source" > "$tmp/rejected.out" 2> "$tmp/rejected.err" || status=$?
+    test "$status" = "$code"
+    test ! -s "$tmp/rejected.out"
+    test "$(cat "$tmp/rejected.err")" = "$diagnostic"
+    printf 'REJECTED_AS_EXPECTED: %s\n' "$diagnostic"
+}
+positive Identity "lo du'u broda kei cu nibli lo du'u broda kei" '(P0 -> P0)'
+positive Constant "lo du'u broda kei cu nibli lo du'u lo du'u brode kei cu nibli lo du'u broda kei kei" '(P0 -> (P1 -> P0))'
+negative "lo du'u broda kei cu nibli lo du'u brode kei" 3 NOT_FOUND
+negative "ganai broda gi broda" 1 'INPUT_REJECTED: Profile'
+negative "$(printf '%4097s' '')" 4 LIMIT
+# Explicit invalid proof: fail specifically with type mismatch, not timeout.
+printf 'theorem bad (P0 P1 : Prop) : P0 -> P1 := fun h => h\n' > "$tmp/Bad.lean"
+status=0
+timeout 120s elan run "$toolchain" lean "$tmp/Bad.lean" > "$tmp/bad.log" 2>&1 || status=$?
+test "$status" = 1
+grep -i 'type mismatch' "$tmp/bad.log"
