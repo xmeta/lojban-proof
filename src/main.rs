@@ -3,7 +3,8 @@
 use lojban_proof::{check, Rule, Term, Type};
 
 fn main() {
-    if std::env::args().skip(1).collect::<Vec<_>>() != ["demo"] {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(std::ffi::OsStr::new("demo")) || args.next().is_some() {
         eprintln!("Usage: lojban-proof demo (built-in proof only; no source-language input yet)");
         std::process::exit(2);
     }
