@@ -294,4 +294,98 @@ mod tests {
             Err(Error::Limit)
         );
     }
+
+    #[test]
+    fn exact_depth_and_arena_bounds() {
+        let mut types = vec![Type::Atom(0)];
+        let mut terms = vec![t(0, Rule::Hyp(0))];
+        for i in 1..=MAX_DEPTH {
+            types.push(Type::Arrow(0, i - 1));
+            terms.push(t(i, Rule::Intro(i - 1)));
+        }
+        assert_eq!(check(&types, &terms, MAX_DEPTH - 1, MAX_DEPTH - 1), Ok(()));
+        assert_eq!(
+            check(&types, &terms, MAX_DEPTH, MAX_DEPTH),
+            Err(Error::Limit)
+        );
+        let mut types = vec![Type::Atom(0), Type::Arrow(0, 0)];
+        let mut terms = vec![t(0, Rule::Hyp(0)), t(1, Rule::Intro(0))];
+        types.resize(MAX_NODES, Type::Atom(0));
+        terms.resize(MAX_NODES, t(0, Rule::Hyp(0)));
+        assert_eq!(check(&types, &terms, 1, 1), Ok(()));
+        types.push(Type::Atom(0));
+        assert_eq!(check(&types, &terms, 1, 1), Err(Error::Limit));
+        types.pop();
+        terms.push(t(0, Rule::Hyp(0)));
+        assert_eq!(check(&types, &terms, 1, 1), Err(Error::Limit));
+    }
+
+    #[test]
+    fn unused_invalid_nodes() {
+        let types = [Type::Atom(0), Type::Arrow(0, 0)];
+        let mut terms = vec![t(0, Rule::Hyp(0)), t(1, Rule::Intro(0))];
+        terms.push(t(2, Rule::Hyp(0)));
+        assert_eq!(check(&types, &terms, 1, 1), Err(Error::Malformed));
+        terms[2] = t(0, Rule::Apply(0, 2));
+        assert_eq!(check(&types, &terms, 1, 1), Err(Error::Malformed));
+        terms.pop();
+        assert_eq!(
+            check(&[types[0], types[1], Type::Arrow(2, 0)], &terms, 1, 1),
+            Err(Error::Malformed)
+        );
+    }
+
+    #[test]
+    fn exact_work_budget() {
+        // Under f : P -> P -> P, x : P, each binary application
+        // costs three visits plus its two arguments. A leaf costs one.
+        // A full tree with n leaves costs 4*n-3.
+        // Build the tree by halving n, using sharing for equal subtrees.
+        fn tree(n: usize, terms: &mut Vec<Term>, leaf: usize, f: usize) -> usize {
+            if n == 1 {
+                return leaf;
+            }
+            let a = tree(n / 2, terms, leaf, f);
+            let b = if n.is_multiple_of(2) {
+                a
+            } else {
+                tree(n - n / 2, terms, leaf, f)
+            };
+            let partial = terms.len();
+            terms.push(t(1, Rule::Apply(f, a)));
+            let id = terms.len();
+            terms.push(t(0, Rule::Apply(partial, b)));
+            id
+        }
+        // Three binders f,g,x; g : P -> P. Cost 4*n-3 + 3.
+        // n=25000 gives exactly 100000, then one outer binder gives +1.
+        let types = [
+            Type::Atom(0),
+            Type::Arrow(0, 0),
+            Type::Arrow(0, 1),
+            Type::Arrow(1, 1),
+            Type::Arrow(2, 3),
+        ];
+        let mut terms = vec![t(0, Rule::Hyp(0)), t(2, Rule::Hyp(2)), t(1, Rule::Hyp(1))];
+        let body = tree(25_000, &mut terms, 0, 1);
+        fn close(terms: &mut Vec<Term>, body: usize) -> usize {
+            let x = terms.len();
+            terms.push(t(1, Rule::Intro(body)));
+            let g = terms.len();
+            terms.push(t(3, Rule::Intro(x)));
+            let f = terms.len();
+            terms.push(t(4, Rule::Intro(g)));
+            f
+        }
+        let root = close(&mut terms, body);
+        assert!(terms.len() < MAX_NODES);
+        assert_eq!(check(&types, &terms, 4, root), Ok(()));
+        // One extra binder visit is sufficient to reach MAX_STEPS + 1.
+        // Shift indices by placing the new binder outside all existing binders.
+        let mut types = types.to_vec();
+        types.push(Type::Arrow(0, 4));
+        let outer = terms.len();
+        terms.push(t(5, Rule::Intro(root)));
+        assert_eq!(check(&types, &terms, 5, outer), Err(Error::Limit));
+    }
 }
