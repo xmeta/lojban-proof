@@ -2,6 +2,8 @@
 //! No PEG integration, axioms, dependent types, or Lean compatibility yet.
 #![forbid(unsafe_code)]
 
+pub mod search;
+
 use std::collections::BTreeMap;
 
 pub const MAX_NODES: usize = 4096;
