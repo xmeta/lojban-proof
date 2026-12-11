@@ -215,17 +215,24 @@ mod tests {
 
     #[test]
     fn backtrack_from_unproductive_head() {
-        // (P -> Q) -> (R -> Q) -> P -> Q: R unavailable.
+        // P -> (P -> Q) -> (R -> Q) -> Q.
+        // Atomic goal Q: the newest head R -> Q fails (R unavailable);
+        // then the older P -> Q succeeds using the outer P assumption.
         let types = [
             Type::Atom(0),
             Type::Atom(1),
             Type::Atom(2),
             Type::Arrow(0, 1),
             Type::Arrow(2, 1),
-            Type::Arrow(4, 3),
+            Type::Arrow(4, 1),
             Type::Arrow(3, 5),
+            Type::Arrow(0, 6),
         ];
-        found(&types, 6);
+        let w = found(&types, 7);
+        assert_eq!(w.terms.len(), 6);
+        assert!(w.terms.iter().any(|t| matches!(t.rule, Rule::Apply(_, _))));
+        // No term from the rejected branch may survive.
+        assert!(!w.terms.iter().any(|t| matches!(t.rule, Rule::Hyp(0))));
     }
 
     #[test]
