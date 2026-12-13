@@ -1,0 +1,10 @@
+identity	1	imp P P	lam P 0
+constant	1	imp P imp Q P	lam P lam Q 1
+apply	1	imp imp P Q imp P Q	lam imp P Q lam P app 1 0
+composition	1	imp imp Q R imp imp P Q imp P R	lam imp Q R lam imp P Q lam P app 2 app 1 0
+duplicate	1	imp imp P imp P Q imp P Q	lam imp P imp P Q lam P app app 1 0 0
+beta	1	imp P P	lam P app lam P 0 0
+wrong_goal	0	imp P Q	lam P 0
+wrong_binder	0	imp P imp Q P	lam P lam Q 0
+wrong_argument	0	imp P Q	lam P app lam Q 0 0
+swapped	0	imp imp Q R imp imp P Q imp P R	lam imp Q R lam imp P Q lam P app 1 app 2 0
