@@ -49,29 +49,41 @@ pub fn prove(types: &[Type], goal: TypeId) -> SearchResult {
         remap.push(id);
     }
     let goal = remap[goal];
-    let mut search = Search {
-        types: &canonical,
-        terms: Vec::new(),
-        context: Vec::new(),
-        work: MAX_SEARCH_WORK,
-    };
-    match search.solve(goal, 0) {
-        Ok(Some(root)) => {
-            let terms = search.terms;
-            match check(&canonical, &terms, goal, root) {
-                Ok(()) => SearchResult::Found(Witness {
-                    types: canonical,
-                    terms,
-                    goal,
-                    root,
-                }),
-                Err(Error::Limit) => SearchResult::Limit,
-                Err(e) => SearchResult::CheckerRejected(e),
+    // Iterative deepening: a looping branch cannot use up the whole budget
+    // before a shallower proof in a later branch is tried. All rounds share
+    // one work budget, so the total cost stays bounded by MAX_SEARCH_WORK.
+    let mut work = MAX_SEARCH_WORK;
+    for bound in 1..=MAX_SEARCH_DEPTH {
+        let mut search = Search {
+            types: &canonical,
+            terms: Vec::new(),
+            context: Vec::new(),
+            work,
+            bound,
+            cut: false,
+        };
+        match search.solve(goal, 0) {
+            Ok(Some(root)) => {
+                let terms = search.terms;
+                return match check(&canonical, &terms, goal, root) {
+                    Ok(()) => SearchResult::Found(Witness {
+                        types: canonical,
+                        terms,
+                        goal,
+                        root,
+                    }),
+                    Err(Error::Limit) => SearchResult::Limit,
+                    Err(e) => SearchResult::CheckerRejected(e),
+                };
             }
+            // Every branch ended below the bound, so a deeper round
+            // would explore exactly the same tree.
+            Ok(None) if !search.cut => return SearchResult::NotFound,
+            Ok(None) => work = search.work,
+            Err(()) => return SearchResult::Limit,
         }
-        Ok(None) => SearchResult::NotFound,
-        Err(()) => SearchResult::Limit,
     }
+    SearchResult::Limit
 }
 
 struct Search<'a> {
@@ -79,6 +91,10 @@ struct Search<'a> {
     terms: Vec<Term>,
     context: Vec<TypeId>,
     work: usize,
+    /// Depth of this deepening round; deeper goals are cut.
+    bound: usize,
+    /// Whether any goal was cut at the bound in this round.
+    cut: bool,
 }
 
 impl Search<'_> {
@@ -99,15 +115,16 @@ impl Search<'_> {
 
     fn solve(&mut self, goal: TypeId, depth: usize) -> Result<Option<TermId>, ()> {
         self.tick()?;
-        if depth >= MAX_SEARCH_DEPTH {
-            return Err(());
-        }
         // Assumption is a cheap sound shortcut, including function types.
         for index in 0..self.context.len() {
             self.tick()?;
             if self.context[self.context.len() - 1 - index] == goal {
                 return self.emit(goal, Rule::Hyp(index)).map(Some);
             }
+        }
+        if depth >= self.bound {
+            self.cut = true;
+            return Ok(None);
         }
         if let Type::Arrow(a, b) = self.types[goal] {
             let mark = self.terms.len();
@@ -125,8 +142,6 @@ impl Search<'_> {
 
         // A normal proof of an atomic goal can apply a hypothesis to
         // a sequence of arguments. Try all such heads, newest first.
-        // A depth-limited branch may be bypassed in favor of a shorter proof.
-        let mut hit_limit = false;
         for index in 0..self.context.len() {
             self.tick()?;
             let head = self.context[self.context.len() - 1 - index];
@@ -154,17 +169,10 @@ impl Search<'_> {
             match attempt {
                 Ok(Some(term)) => return Ok(Some(term)),
                 Ok(None) => self.terms.truncate(mark),
-                Err(()) => {
-                    self.terms.truncate(mark);
-                    hit_limit = true;
-                }
+                Err(()) => return Err(()),
             }
         }
-        if hit_limit {
-            Err(())
-        } else {
-            Ok(None)
-        }
+        Ok(None)
     }
 }
 
@@ -233,6 +241,38 @@ mod tests {
         assert!(w.terms.iter().any(|t| matches!(t.rule, Rule::Apply(_, _))));
         // No term from the rejected branch may survive.
         assert!(!w.terms.iter().any(|t| matches!(t.rule, Rule::Hyp(0))));
+    }
+
+    #[test]
+    fn shallow_proof_behind_looping_head() {
+        // h1 : ((P -> P) -> P -> P) -> P, h2 : P -> (P -> P) -> P -> P |- P.
+        // The newest head h2 needs P again as its first argument and
+        // loops; h1 (fun f => f) is a short proof. Plain depth-first
+        // search used to exhaust its budget on h2 before trying h1.
+        let types = [
+            Type::Atom(1),
+            Type::Arrow(0, 0),
+            Type::Arrow(1, 1),
+            Type::Arrow(2, 0),
+            Type::Arrow(0, 2),
+            Type::Arrow(4, 0),
+            Type::Arrow(3, 5),
+        ];
+        found(&types, 6);
+    }
+
+    #[test]
+    fn depth_cut_is_limit_not_absence() {
+        // ((P -> Q) -> Q) -> Q is unprovable, but the only head loops,
+        // so the search must report its cut instead of NotFound.
+        let types = [
+            Type::Atom(0),
+            Type::Atom(1),
+            Type::Arrow(0, 1),
+            Type::Arrow(2, 1),
+            Type::Arrow(3, 1),
+        ];
+        assert_eq!(prove(&types, 4), SearchResult::Limit);
     }
 
     #[test]
