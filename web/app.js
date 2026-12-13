@@ -29,6 +29,12 @@ const messages=[
  ['証明を確認してください','手順の抜けや型の不一致を確認してください。']
 ];
 let mode='auto', selected=0, result, worker, timer, pending=false, ready=false;
+let serial=0, request=0;
+const encoder=new TextEncoder();
+const cap=()=>mode==='auto'?4096:65536;
+// UTF-8 is never shorter than the UTF-16 code-unit count for JS strings.
+// Avoid allocating another huge buffer merely to display the byte meter.
+const byteCount=()=>src.value.length>cap()?null:encoder.encode(src.value).length;
 const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
 const pressed=(node,on)=>node.setAttribute('aria-pressed',String(on));
 const pretty=s=>s.replaceAll('->','→').replace(/P([012])/g,(_,n)=>'P'+'₀₁₂'[n]);
@@ -49,6 +55,7 @@ function show(title,detail,kind='',formula=''){
   $('time').textContent='';
 }
 function view(code){
+  if(!result)return;
   pressed($('code'),code);
   pressed($('mapping'),!code);
   const pane=$('view');
@@ -99,6 +106,8 @@ function stop(){
   worker?.terminate();
   worker=null;
   ready=pending=false;
+  request=0;
+  result=null;
   $('runtime').className='runtime';
   $('runtime').textContent='Wasm 待機中';
 }
@@ -108,31 +117,50 @@ function error(){
 }
 function run(){
   if(pending) stop();
+  result=null;
+  const bytes=byteCount();
+  if(bytes===null||bytes>cap()){
+    stop();
+    show(...messages[4],'bad');
+    return;
+  }
   if(!src.value.trim()){show('入力が空です','例題を選択するか、命題を入力してください。');return;}
+  const payload={source:src.value,mode,id:++serial};
+  request=payload.id;
   pending=true;
   show('検査中…','ブラウザ内で処理しています。');
   timer=setTimeout(error,20000);
-  const send=()=>worker.postMessage({source:src.value,mode});
+  const send=()=>{
+    try{worker.postMessage(payload);}
+    catch{error();}
+  };
   if(ready){send();return;}
   $('runtime').textContent='Wasm 読込中';
-  const w=worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
+  let w;
+  try{w=worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});}
+  catch{error();return;}
   w.onerror=()=>{if(worker===w) error();};
+  w.onmessageerror=w.onerror;
   w.onmessage=({data})=>{
     if(worker!==w)return;
-    if(data.failed){error();return;}
-    if(data.ready){
+    if(!data||typeof data!=='object'){error();return;}
+    if(data.ready&&!ready&&pending){
       ready=true;
       $('runtime').textContent='Wasm 準備完了';
       $('runtime').className='runtime ready';
       send();
-    }else if(pending)finish(data);
+    }else if(data.failed&&(data.id===request||!ready)){error();}
+    else if(pending&&data.id===request){
+      try{finish(data);}
+      catch{error();}
+    }
   };
 }
 function edited(){
   if(pending)stop();
   result=null;
-  const bytes=new TextEncoder().encode(src.value).length;
-  $('size').textContent=bytes+' / '+(mode==='auto'?4096:65536)+' B';
+  const bytes=byteCount();
+  $('size').textContent=(bytes===null?'>'+cap():bytes)+' / '+cap()+' B';
   const index=samples[mode].findIndex(x=>x[1]===src.value);
   [...$('examples').children].forEach((b,i)=>pressed(b,i===index));
   $('hint').textContent=samples[mode][index]?.[2]??(mode==='auto'?"含意は lo du'u A kei cu nibli lo du'u B kei と書きます。":"1行につき1つの宣言を入力してください。");

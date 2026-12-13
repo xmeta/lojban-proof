@@ -10,9 +10,13 @@ async function load(name) {
 try {
   const run = engine(...await Promise.all(['peg.wasm','proof.wasm'].map(load)));
   self.onmessage = ({data}) => {
-    const start = performance.now();
-    const result = run(data.mode, data.source);
-    self.postMessage({...result, ms:performance.now()-start});
+    try {
+      const start = performance.now();
+      const result = run(data.mode, data.source);
+      self.postMessage({...result, id:data.id, ms:performance.now()-start});
+    } catch {
+      self.postMessage({failed:true,id:data.id});
+    }
   };
   self.postMessage({ready:true});
 } catch {

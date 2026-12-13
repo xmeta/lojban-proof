@@ -27,7 +27,49 @@ In another terminal with Python Playwright and Chromium installed, run
 the deployed URL. All URLs are relative to support a Pages project path.
 Use HTTP or HTTPS, since module workers cannot run from file URLs.
 
-GitHub Pages serves the root of the gh-pages branch. Publish only the
-contents of a clean target/site build, including .nojekyll, license.txt,
-peg-license.txt and notices.txt. The CI workflow tests changes without
-granting PRs deployment rights. Publication is separate from merging.
+## Build integrity and publication
+
+Build from a clean committed source checkout. The builder refuses to reuse
+an existing output directory or compilation cache; it never removes user
+files. To repeat the build, use `--output site-repeat` (or another unused
+`site-<suffix>`). Both builds must have identical files and manifests for the
+same source, fixed parser and toolchain/environment. This checks repeatability
+in one environment, not cross-toolchain reproducibility. The manifest includes
+the source and parser revisions, Rust/Cargo/Node/Python/platform metadata and
+SHA-256 for every allowed file, including the licenses and complete notices.
+
+```sh
+revision=$(git rev-parse HEAD)
+python3 web/artifact.py target/site --source "$revision"
+python3 web/test_artifact.py target/site
+python3 web/build.py target/peg --output site-repeat
+python3 web/artifact.py target/site --source "$revision" --against target/site-repeat
+```
+
+The read-only Browser proof demo CI tests the exact source commit, builds
+twice in fresh directories, tests mutated artifacts and the real browser
+(including fault injection), then uploads `browser-site-<source SHA>` with
+the manifest and hidden deployment marker. A manifest alone does not prove
+provenance: select the artifact from a successful, independently reviewed
+exact-HEAD run, and verify the source SHA before publication. Publication
+requires a separately authorized xmeta operation; the PR workflow cannot
+write to gh-pages. Do not publish or claim a release on a failed comparison.
+
+After publishing the verified artifact to the gh-pages branch, independently
+check the exact deployed branch commit and served bytes. For example, with
+the trusted CI artifact extracted into `target/trusted-site` and GitHub's
+successful Pages deployment tied to the observed `PAGES_SHA`:
+
+```sh
+git fetch origin gh-pages
+mkdir target/pages-archive
+git archive "$PAGES_SHA" | tar -x -C target/pages-archive
+python3 web/verify_pages.py target/trusted-site target/pages-archive --source "$revision"
+```
+
+This checks the entire branch allowlist, including `.nojekyll`, and the
+public HTTPS response bodies for every served file (including both Wasm
+modules and the manifest). The `.nojekyll` deployment marker is checked in
+the archive only. A missing or different public file is a failure, not a
+successful deployment. `browser_test.py` may also be run against the public
+URL. Source integration, successful build and public release are distinct.
