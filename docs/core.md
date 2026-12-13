@@ -38,3 +38,15 @@ A compilation error, timeout, unexpected panic or missing test fails the run.
 All five were detected at depth parameter 1 with atoms 0, 1, 2.
 Each mutant stops on its first witness. This measures sensitivity to
 these specific faults and does not establish general soundness.
+
+The same script also removes single premises from the dependent kernel
+and the proof search. Each such mutant must fail one named regression test
+(`rules_check_domains` in `tests/dependent.rs`, and two search unit tests).
+
+| Mutation | Test | Effect |
+| --- | --- | --- |
+| Skip domain comparison in conversion | `rules_check_domains` | False acceptance |
+| Skip lambda domain sort | `rules_check_domains` | False acceptance |
+| Skip product domain sort | `rules_check_domains` | False acceptance |
+| Search only at full depth | `shallow_proof_behind_looping_head` | Missed short proof |
+| Report a depth cut as NotFound | `depth_cut_is_limit_not_absence` | Wrong status |
