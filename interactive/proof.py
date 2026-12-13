@@ -3,7 +3,11 @@ from dataclasses import dataclass
 import re
 import subprocess
 import sys
-import tempfile
+
+if __package__:
+    from .runner import OutputLimit, run_bounded
+else:
+    from runner import OutputLimit, run_bounded
 
 TOOLCHAIN = "leanprover/lean4:v4.35.0"
 AUDIT = "'sessionProof' does not depend on any axioms"
@@ -101,6 +105,12 @@ class Result:
 def classify(code, output):
     if code == 0 and output == AUDIT + "\n":
         return Result("VERIFIED", AUDIT)
+    if code in (126, 127):
+        return Result("UNAVAILABLE", "checker executable unavailable")
+    if code and "maximum number of heartbeats" in output:
+        return Result("LIMIT", "Lean heartbeat limit")
+    if code and ("toolchain" in output and "not installed" in output):
+        return Result("UNAVAILABLE", output[:4096])
     lines = output.splitlines()
     errors = [line for line in lines if "error:" in line]
     # Lean reports an incomplete declaration using a recovery placeholder.
@@ -120,18 +130,17 @@ def check(goal, steps):
              statement(goal), "  skip"]
     lines.extend("  " + tactic(step) for step in steps)
     lines.append("#print axioms sessionProof")
-    with tempfile.TemporaryDirectory() as directory:
-        try:
-            run = subprocess.run(
-                ["elan", "run", TOOLCHAIN, "lean", "--stdin"],
-                input=("\n".join(lines) + "\n").encode(), cwd=directory,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
-                check=False)
-        except subprocess.TimeoutExpired:
-            return Result("LIMIT", "Lean timeout")
-        except OSError as exc:
-            return Result("UNAVAILABLE", str(exc))
-    return classify(run.returncode, run.stdout.decode("utf-8", errors="replace"))
+    try:
+        code, output = run_bounded(
+            ["elan", "run", TOOLCHAIN, "lean", "--stdin"],
+            ("\n".join(lines) + "\n").encode())
+    except subprocess.TimeoutExpired:
+        return Result("LIMIT", "Lean timeout")
+    except OutputLimit:
+        return Result("LIMIT", "Lean output limit")
+    except OSError as exc:
+        return Result("UNAVAILABLE", str(exc))
+    return classify(code, output.decode("utf-8", errors="replace"))
 
 
 def read_line(stream):
@@ -175,7 +184,7 @@ def interactive(goal):
         except ValueError as exc:
             print("INVALID", exc, file=sys.stderr)
             continue
-        if result.status == "REJECTED":
+        if result.status not in {"OPEN", "VERIFIED"}:
             print(result.status, result.detail, file=sys.stderr)
             continue
         steps, current = candidate, result

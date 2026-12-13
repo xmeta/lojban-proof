@@ -25,3 +25,12 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: git rev-parse HEAD
       - run: python3 -B -m unittest discover -v -s interactive
+  windows-runner:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: python -B -m unittest discover -v -s interactive -k Runner

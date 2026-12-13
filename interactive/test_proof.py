@@ -36,7 +36,7 @@ class Syntax(unittest.TestCase):
             self.assertEqual(proof.classify(code, report).status, "REJECTED")
 
     def test_timeout(self):
-        with patch("proof.subprocess.run", side_effect=subprocess.TimeoutExpired("lean", 120)):
+        with patch("proof.run_bounded", side_effect=subprocess.TimeoutExpired("lean", 120)):
             self.assertEqual(proof.check("P", []).status, "LIMIT")
 
 
