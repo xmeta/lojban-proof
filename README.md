@@ -12,3 +12,7 @@ cargo run --locked -- demo
 The demo checks P -> P using an explicit proof term, not a hard-coded success result. See [core specification](docs/core.md), [roadmap](docs/roadmap.md), and [v0.1 tracking issue](https://github.com/xmeta/lojban-proof/issues/1).
 
 Development: xmeta. Independent review: metasquare-jp. No self-approval; integration requires exact-head CI and independent review.
+
+The separate [dependent core experiment](docs/dependent-core.md) checks
+closed definitions with Pi, lambda, application and a hierarchy of sorts.
+It is not used by the implication demo.

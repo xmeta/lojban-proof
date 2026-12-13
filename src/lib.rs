@@ -1,6 +1,8 @@
 //! Experimental checker for closed, explicitly typed implicational proofs.
-//! No PEG integration, axioms, dependent types, or Lean compatibility yet.
+//! No PEG integration, axioms, or Lean compatibility yet.
 #![forbid(unsafe_code)]
+
+pub mod dependent;
 
 use std::collections::BTreeMap;
 
