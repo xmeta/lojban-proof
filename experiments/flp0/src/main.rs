@@ -67,6 +67,21 @@ mod tests {
         );
     }
     #[test]
+    fn reject_contextual_references_even_when_peg_consumes_them() {
+        let mut p = Box::new(LojbanParser::new());
+        for source in [
+            "ko'a broda",
+            "ri brode",
+            "go'i",
+            "lo du'u broda kei cu nibli lo du'u go'i kei",
+        ] {
+            // Requiring Profile excludes PEG syntax errors, limits and truncation.
+            assert_eq!(elaborate(&mut p, source), Err(Error::Profile), "{source}");
+            assert_eq!(elaborate(&mut p, ID).unwrap().formula.lean(), "(P0 -> P0)");
+        }
+    }
+
+    #[test]
     fn reject_outside_profile_and_reuse() {
         let mut p = Box::new(LojbanParser::new());
         for s in [
@@ -82,6 +97,11 @@ mod tests {
             "zo broda",
             "brode broda",
             "brodo",
+            "unknown",
+            "broda🙂",
+            "broda\u{200b}",
+            "broda := by sorry",
+            "broda\n#print axioms flpTheorem",
             "broda\n",
             "broda\0",
             "lo du'u broda cu nibli lo du'u broda kei",
