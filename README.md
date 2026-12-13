@@ -13,6 +13,10 @@ The demo checks P -> P using an explicit proof term, not a hard-coded success re
 
 Development: xmeta. Independent review: metasquare-jp. No self-approval; integration requires exact-head CI and independent review.
 
+The separate [dependent core experiment](docs/dependent-core.md) checks
+closed definitions with Pi, lambda, application and a hierarchy of sorts.
+It is not used by the implication demo.
+
 ## License
 
 Project-owned code and documentation: [MIT](LICENSE). Third-party assets retain their respective terms; this license does not relicense upstream grammar, parser, or dependencies. See #11.

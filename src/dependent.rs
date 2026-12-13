@@ -1,0 +1,258 @@
+//! Experimental, closed dependent definitions. See docs/dependent-core.md.
+use Expr::*;
+pub type Id = usize;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Expr {
+    Sort(u32),
+    Var(usize),
+    Global(usize),
+    Pi(Id, Id),
+    Lam(Id, Id),
+    App(Id, Id),
+}
+
+#[derive(Debug, Copy, Clone)]
+pub struct Definition {
+    pub ty: Id,
+    pub value: Id,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Limit,
+    Malformed,
+    Unbound,
+    ExpectedSort,
+    ExpectedFunction,
+    Mismatch,
+}
+use Error::*;
+type Result<T> = std::result::Result<T, Error>;
+
+const INPUT: usize = 4096;
+const STORAGE: usize = 32768;
+const DEPTH: usize = 96;
+const WORK: usize = 100_000;
+
+/// Validate a sequence in order. No declaration can refer to itself or a
+/// later declaration, even through a shared expression.
+pub fn check(nodes: &[Expr], definitions: &[Definition]) -> Result<()> {
+    if nodes.len() > INPUT || definitions.len() > INPUT {
+        return Err(Limit);
+    }
+    for (id, node) in nodes.iter().enumerate() {
+        match *node {
+            Pi(a, b) | Lam(a, b) | App(a, b) if a >= id || b >= id => return Err(Malformed),
+            _ => {}
+        }
+    }
+    let mut k = Kernel {
+        nodes: nodes.to_vec(),
+        globals: Vec::new(),
+        locals: Vec::new(),
+        fuel: WORK,
+    };
+    for &decl in definitions {
+        // Never let submitted IDs address generated intermediate expressions.
+        if decl.ty >= nodes.len() || decl.value >= nodes.len() {
+            return Err(Malformed);
+        }
+        k.sort(decl.ty, 0)?;
+        let actual = k.infer(decl.value, 0)?;
+        k.equal(actual, decl.ty, 0)?;
+        k.globals.push(decl);
+    }
+    Ok(())
+}
+
+struct Kernel {
+    nodes: Vec<Expr>,
+    globals: Vec<Definition>,
+    locals: Vec<Id>,
+    fuel: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Edit {
+    Lift(usize),
+    Substitute(Id),
+}
+
+impl Kernel {
+    fn step(&mut self, depth: usize) -> Result<()> {
+        if depth >= DEPTH {
+            return Err(Limit);
+        }
+        self.fuel = self.fuel.checked_sub(1).ok_or(Limit)?;
+        Ok(())
+    }
+
+    fn add(&mut self, node: Expr) -> Result<Id> {
+        let id = self.nodes.len();
+        if id >= STORAGE {
+            return Err(Limit);
+        }
+        self.nodes.push(node);
+        Ok(id)
+    }
+
+    fn edit(&mut self, id: Id, op: Edit, cutoff: usize, depth: usize) -> Result<Id> {
+        self.step(depth)?;
+        let node = self.nodes[id];
+        match node {
+            Var(i) if i >= cutoff => match op {
+                Edit::Lift(n) => self.add(Var(i.checked_add(n).ok_or(Limit)?)),
+                Edit::Substitute(x) if i == cutoff => {
+                    if cutoff == 0 {
+                        Ok(x)
+                    } else {
+                        self.edit(x, Edit::Lift(cutoff), 0, depth + 1)
+                    }
+                }
+                Edit::Substitute(_) => self.add(Var(i - 1)),
+            },
+            Pi(a, b) | Lam(a, b) | App(a, b) => {
+                let left = self.edit(a, op, cutoff, depth + 1)?;
+                let inner = cutoff + usize::from(!matches!(node, App(..)));
+                let right = self.edit(b, op, inner, depth + 1)?;
+                if (a, b) == (left, right) {
+                    return Ok(id);
+                }
+                self.add(match node {
+                    Pi(..) => Pi(left, right),
+                    Lam(..) => Lam(left, right),
+                    _ => App(left, right),
+                })
+            }
+            _ => Ok(id),
+        }
+    }
+
+    fn whnf(&mut self, mut id: Id, depth: usize) -> Result<Id> {
+        loop {
+            self.step(depth)?;
+            match self.nodes[id] {
+                Global(i) => id = self.globals.get(i).ok_or(Unbound)?.value,
+                App(f, x) => {
+                    let head = self.whnf(f, depth + 1)?;
+                    match self.nodes[head] {
+                        Lam(_, body) => id = self.edit(body, Edit::Substitute(x), 0, depth + 1)?,
+                        _ if f == head => return Ok(id),
+                        _ => return self.add(App(head, x)),
+                    }
+                }
+                _ => return Ok(id),
+            }
+        }
+    }
+
+    fn equal(&mut self, a: Id, b: Id, depth: usize) -> Result<()> {
+        self.step(depth)?;
+        if a == b {
+            return Ok(());
+        }
+        let l = self.whnf(a, depth + 1)?;
+        let r = self.whnf(b, depth + 1)?;
+        match (self.nodes[l], self.nodes[r]) {
+            (x, y) if x == y => Ok(()),
+            (Pi(a, b), Pi(c, d)) | (Lam(a, b), Lam(c, d)) | (App(a, b), App(c, d)) => {
+                self.equal(a, c, depth + 1)?;
+                self.equal(b, d, depth + 1)
+            }
+            _ => Err(Mismatch),
+        }
+    }
+
+    fn sort(&mut self, id: Id, depth: usize) -> Result<u32> {
+        let ty = self.infer(id, depth + 1)?;
+        let head = self.whnf(ty, depth + 1)?;
+        match self.nodes[head] {
+            Sort(i) => Ok(i),
+            _ => Err(ExpectedSort),
+        }
+    }
+
+    fn infer(&mut self, id: Id, depth: usize) -> Result<Id> {
+        self.step(depth)?;
+        match self.nodes[id] {
+            Sort(i) => self.add(Sort(i.checked_add(1).ok_or(Limit)?)),
+            Global(i) => Ok(self.globals.get(i).ok_or(Unbound)?.ty),
+            Var(i) => {
+                let ty = *self.locals.iter().rev().nth(i).ok_or(Unbound)?;
+                self.edit(ty, Edit::Lift(i + 1), 0, depth + 1)
+            }
+            Pi(a, b) => {
+                let i = self.sort(a, depth + 1)?;
+                self.locals.push(a);
+                let j = self.sort(b, depth + 1);
+                self.locals.pop();
+                let j = j?;
+                self.add(Sort(if j == 0 { 0 } else { i.max(j) }))
+            }
+            Lam(a, b) => {
+                self.sort(a, depth + 1)?;
+                self.locals.push(a);
+                let result = self.infer(b, depth + 1);
+                self.locals.pop();
+                self.add(Pi(a, result?))
+            }
+            App(f, x) => {
+                let ty = self.infer(f, depth + 1)?;
+                let head = self.whnf(ty, depth + 1)?;
+                let Pi(domain, body) = self.nodes[head] else {
+                    return Err(ExpectedFunction);
+                };
+                let actual = self.infer(x, depth + 1)?;
+                self.equal(actual, domain, depth + 1)?;
+                self.edit(body, Edit::Substitute(x), 0, depth + 1)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kernel(nodes: Vec<Expr>) -> Kernel {
+        Kernel {
+            nodes,
+            globals: vec![],
+            locals: vec![],
+            fuel: WORK,
+        }
+    }
+
+    #[test]
+    fn substitution_under_lambda_lifts_free_variables() {
+        // [0 := Var 1] (λ Var 0. ((Var 1 Var 0) Var 2))
+        //   = λ Var 1. ((Var 2 Var 0) Var 1)
+        let mut k = kernel(vec![
+            Var(0),
+            Var(1),
+            Var(2),
+            App(1, 0),
+            App(3, 2),
+            Lam(0, 4),
+            App(2, 0),
+            App(6, 1),
+            Lam(1, 7),
+        ]);
+        let result = k.edit(5, Edit::Substitute(1), 0, 0).unwrap();
+        k.equal(result, 8, 0).unwrap();
+        assert_eq!(k.equal(result, 5, 0), Err(Mismatch));
+    }
+
+    #[test]
+    fn budget_boundaries_are_inclusive_in_count() {
+        let mut k = kernel(vec![Sort(0); STORAGE - 1]);
+        assert_eq!(k.add(Sort(1)), Ok(STORAGE - 1));
+        assert_eq!(k.add(Sort(1)), Err(Limit));
+        assert_eq!(k.step(DEPTH - 1), Ok(()));
+        assert_eq!(k.step(DEPTH), Err(Limit));
+        k.fuel = 1;
+        assert_eq!(k.whnf(0, 0), Ok(0));
+        assert_eq!(k.whnf(0, 0), Err(Limit));
+    }
+}
