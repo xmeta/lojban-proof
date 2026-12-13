@@ -1,0 +1,20 @@
+name: FLP fixtures (partial)
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustc --version
+      - run: rustfmt --edition 2021 --check experiments/flp0/src/main.rs
+      - run: bash -n experiments/flp0/run.sh
+      - name: Dependency-free synthetic event and formula tests (not PEG or Lean)
+        run: |
+          rustc --edition=2021 --test -D warnings experiments/flp0/src/profile.rs -o "$RUNNER_TEMP/flp-fixture-tests"
+          "$RUNNER_TEMP/flp-fixture-tests"

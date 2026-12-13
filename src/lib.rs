@@ -2,6 +2,8 @@
 //! No PEG integration, axioms, or Lean compatibility yet.
 #![forbid(unsafe_code)]
 
+pub mod search;
+
 use std::collections::BTreeMap;
 
 pub mod dependent;
