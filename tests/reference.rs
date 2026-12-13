@@ -152,3 +152,94 @@ fn shared_hypothesis_is_reinterpreted_under_each_binder() {
         assert_eq!(compare(&types, &formulas, &terms), expected);
     }
 }
+
+// λf:P→Q. λg:Q→Q→R. λp:P. λd₁:R … λdₙ:R. g (f p) (f p)
+// Both arguments use the same application node. The annotation on p is a
+// distinct arena ID that denotes the same atom as the binder.
+#[test]
+fn generated_shared_applications() {
+    use Rule::*;
+    use Type::*;
+    let mut counts = [0usize; 2];
+    for depth in 1..=48 {
+        for (p, q, r) in [(0, 1, 2), (1, 2, 0), (2, 0, 1), (u32::MAX, 0, 17)] {
+            for fault in ["valid", "binder", "domain", "result", "unbound"] {
+                let mut types = vec![
+                    Atom(p),
+                    Atom(q),
+                    Atom(r),
+                    Atom(p),
+                    Arrow(0, if fault == "result" { 2 } else { 1 }),
+                    Arrow(1, 2),
+                    Arrow(1, 5),
+                ];
+                let argument = match fault {
+                    "domain" => Term {
+                        ty: 2,
+                        rule: Hyp(0),
+                    },
+                    "binder" => Term {
+                        ty: 3,
+                        rule: Hyp(depth - 1),
+                    },
+                    "unbound" => Term {
+                        ty: 3,
+                        rule: Hyp(depth + 3),
+                    },
+                    _ => Term {
+                        ty: 3,
+                        rule: Hyp(depth),
+                    },
+                };
+                let mut terms = vec![
+                    Term {
+                        ty: 4,
+                        rule: Hyp(depth + 2),
+                    },
+                    Term {
+                        ty: 6,
+                        rule: Hyp(depth + 1),
+                    },
+                    argument,
+                    Term {
+                        ty: 1,
+                        rule: Apply(0, 2),
+                    },
+                    Term {
+                        ty: 5,
+                        rule: Apply(1, 3),
+                    },
+                    Term {
+                        ty: 2,
+                        rule: Apply(4, 3),
+                    },
+                ];
+                let mut goal = 2;
+                for domain in (0..depth).map(|_| 2).chain([0, 6, 4]) {
+                    types.push(Arrow(domain, goal));
+                    goal = types.len() - 1;
+                    terms.push(Term {
+                        ty: goal,
+                        rule: Intro(terms.len() - 1),
+                    });
+                }
+                let root = terms.len() - 1;
+                let formulas: Vec<_> = (0..types.len()).map(|i| expand(&types, i)).collect();
+                let reference = infer(&formulas, &terms, root, &[]) == Some(&formulas[goal]);
+                assert_eq!(reference, fault == "valid", "bad fixture {fault}");
+                let verdict = check(&types, &terms, goal, root);
+                assert!(matches!(
+                    verdict,
+                    Ok(()) | Err(Error::TypeMismatch | Error::Unbound)
+                ));
+                assert_eq!(
+                    verdict.is_ok(),
+                    reference,
+                    "DIFFERENTIAL_MISMATCH fault={fault} depth={depth} atoms={p},{q},{r}"
+                );
+                counts[usize::from(reference)] += 1;
+            }
+        }
+    }
+    assert_eq!(counts, [768, 192]);
+}
