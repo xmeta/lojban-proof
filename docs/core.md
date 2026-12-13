@@ -16,3 +16,25 @@ A closed theorem is accepted only if the root checks in an empty context at the 
 - Do not equate classical ganai with constructive implication. Select a dedicated controlled construction after parsing positive and negative examples. Explicit declarations, proposition names and proof commands need a specification before implementation.
 - Lean reference backend generates only from typed structured IR, tracks axioms, rejects holes and distinguishes limits. Pin Lean version and compare exact formal statements and proofs.
 - This document does not freeze a surface syntax. No Lojban source is accepted yet; #2/#4/#5 remain open.
+
+## Generated reference and mutation checks (#23)
+
+Run `cargo test --locked --test reference` and `python scripts/check-mutations.py`.
+The generated family uses 1–48 extra binders, four assignments of distinct
+atoms, a duplicate type representation and two uses of a shared application.
+The baseline checks 192 valid proofs and 768 invalid variants against the
+structural interpreter. Each mutant is compiled separately from a temporary
+source copy. The test must fail specifically at the predicted disagreement.
+A compilation error, timeout, unexpected panic or missing test fails the run.
+
+| Mutation | Witness | Effect |
+| --- | --- | --- |
+| Compare type IDs directly | valid alias | False rejection |
+| Skip binder type check | wrong local | False acceptance |
+| Count locals oldest first | valid binding | False rejection |
+| Skip argument domain check | wrong domain | False acceptance |
+| Skip application result check | wrong codomain | False acceptance |
+
+All five were detected at depth parameter 1 with atoms 0, 1, 2.
+Each mutant stops on its first witness. This measures sensitivity to
+these specific faults and does not establish general soundness.
