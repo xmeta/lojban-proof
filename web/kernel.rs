@@ -1,0 +1,97 @@
+//! Browser bridge. The independent PEG module supplies raw (tag, position) pairs.
+#[path = "../experiments/flp0/src/bridge.rs"]
+mod bridge;
+#[path = "../examples/editor_kernel.rs"]
+mod editor;
+#[path = "../experiments/flp0/src/profile.rs"]
+mod profile;
+
+use profile::{validate_events, validate_parse, Error, MAX_BYTES};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Request {
+    source: Vec<u8>,
+    events: Vec<(u32, usize)>,
+    overflow: bool,
+    output: String,
+}
+
+thread_local! {static STATE: RefCell<Request> = RefCell::default();}
+
+#[no_mangle]
+pub extern "C" fn begin() {
+    STATE.with(|s| {
+        s.take();
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn byte(value: u8) {
+    STATE.with_borrow_mut(|s| {
+        if s.source.len() < MAX_BYTES {
+            s.source.push(value);
+        } else {
+            s.overflow = true;
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn event(tag: u32, pos: usize) {
+    STATE.with_borrow_mut(|s| {
+        if s.events.len() < 16384 {
+            s.events.push((tag, pos));
+        } else {
+            s.overflow = true;
+        }
+    })
+}
+
+fn solve(s: &mut Request, end: i32, limited: bool, truncated: bool) -> Result<u32, Error> {
+    s.output.clear();
+    if s.overflow {
+        return Err(Error::Limit);
+    }
+    let source = std::str::from_utf8(&s.source).map_err(|_| Error::Syntax)?;
+    validate_parse(source, end, limited, truncated)?;
+    let parsed = validate_events(
+        source,
+        s.events.iter().map(|&(tag, pos)| {
+            let id = tag >> 1;
+            (id, peg_names::ast_rule_name(id), tag & 1 != 0, pos)
+        }),
+    )?;
+    s.output = bridge::explain(&parsed, source).map_err(|_| Error::Limit)?;
+    match bridge::certify(&parsed.formula) {
+        Ok(proof) => {
+            s.output.push('\0');
+            s.output.push_str(&proof);
+            Ok(0)
+        }
+        Err(bridge::Failure::NotFound) => Ok(1),
+        Err(bridge::Failure::Limit) => Err(Error::Limit),
+        Err(bridge::Failure::CheckerRejected) => Ok(6),
+        Err(bridge::Failure::Internal) => Ok(7),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn prove(end: i32, limited: i32, truncated: i32) -> u32 {
+    STATE.with_borrow_mut(|s| match solve(s, end, limited != 0, truncated != 0) {
+        Ok(status) => status,
+        Err(Error::Syntax) => 2,
+        Err(Error::Profile) => 3,
+        Err(Error::Limit) => 4,
+        Err(Error::Ast) => 5,
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn result_ptr() -> *const u8 {
+    STATE.with_borrow(|s| s.output.as_ptr())
+}
+#[no_mangle]
+pub extern "C" fn result_len() -> usize {
+    STATE.with_borrow(|s| s.output.len())
+}

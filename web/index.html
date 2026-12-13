@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123e36">
+<meta name="description" content="形式ロジバンの文から命題を読み取り、RustのWebAssemblyで証明を探索・検査します。">
+<title>Lojban Proof — 証明プレイグラウンド</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><nav>
+<div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M5 9 18 2l13 7v17l-13 8-13-8Z" stroke="currentColor" stroke-width="2.6"/><path d="M5 9l13 8 13-8M18 17v17M11 6l13 8v8" stroke="currentColor" stroke-width="2.6"/></svg>Lojban Proof</div>
+<a href="https://github.com/xmeta/lojban-proof" target="_blank" rel="noopener">GitHub ↗</a>
+</nav></header>
+<main>
+<section class="hero">
+<div><div class="eyebrow">PROOF PLAYGROUND</div>
+<h1>ロジバンで証明する<span>。</span></h1>
+<p>例文を選ぶか、自分で命題を入力して、証明を試してみましょう。</p></div>
+<svg class="graph" viewBox="0 0 330 140" fill="none" aria-hidden="true">
+<defs><pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1" fill="#b7c9bc"/></pattern></defs>
+<rect width="330" height="140" fill="url(#dots)"/>
+<g stroke="#216354" stroke-width="1.8"><path d="M52 35 160 106 276 35M52 35H276"/><path d="m138 27 10 8-10 8M98 75l11 1-3-11m118 14-12-1 3-11"/></g>
+<g stroke="#216354" stroke-width="2.5" fill="#f7f8f3"><circle cx="52" cy="35" r="24"/><circle cx="276" cy="35" r="24"/><circle cx="160" cy="106" r="26" fill="#145746"/></g>
+<g fill="#145746" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="24"><text x="52" y="43">P</text><text x="276" y="43">Q</text><text x="160" y="114" fill="white">R</text></g>
+<circle cx="107" cy="35" r="5" fill="#df773d"/></svg>
+</section>
+<div class="toolbar">
+<div class="modes" aria-label="モード"><button id="auto" aria-pressed="true">自動証明</button><button id="manual" aria-pressed="false">手動検査</button></div>
+<div class="runtime" id="runtime">Wasm を準備中</div>
+</div>
+<div class="workspace">
+<section class="panel input">
+<div class="heading"><h2><span>01</span><label for="src" id="label">ロジバン入力</label></h2><button id="reset" class="link">↺ 元に戻す</button></div>
+<div class="examples" id="examples" aria-label="例題"></div>
+<div class="field"><textarea id="src" rows="5" spellcheck="false" autocorrect="off" autocapitalize="off" aria-describedby="hint"></textarea><div class="meter"><span id="language">FLP-0</span><span id="size"></span></div></div>
+<p id="hint"></p>
+<button class="run" id="run"><span>▶　証明する</span><kbd>Ctrl ↵</kbd></button>
+</section>
+<section class="panel output">
+<div class="heading"><h2><span>02</span>検査結果</h2><small id="time"></small></div>
+<div id="result" aria-live="polite"></div>
+<div id="details" hidden>
+<div class="tabs"><button id="mapping" aria-pressed="true">原文との対応</button><button id="code" aria-pressed="false">Lean コード</button></div>
+<div id="view"></div>
+</div>
+</section>
+</div>
+<details class="guide"><summary>入力方法と証明のしくみ</summary>
+<div class="columns"><div><h3>自動証明 · FLP-0</h3>
+<p><code>broda</code>、<code>brode</code>、<code>brodi</code> はそれぞれ命題 P₀、P₁、P₂ を表します。<code>lo du'u A kei cu nibli lo du'u B kei</code> は「A ならば B」です。A と B を命題に置き換え、単語の間に半角スペースを1つ入れます。</p>
+<p>固定版の PEG で解析し、構成的含意の範囲で証明を探索します。探索の失敗から命題が偽だとは判断できません。</p></div>
+<div><h3>手動検査 · 含意の証明</h3>
+<p>1行に1つ <code>名前 : 命題 := 手順</code> と書きます。<code>intro h0</code> で仮定を置き、<code>apply h0</code> で含意を適用し、<code>exact h0</code> でゴールを閉じます。手順はセミコロンで区切ります。</p>
+<p>どちらのモードでも Rust 検査器をブラウザ内で実行します。入力内容はサーバーに送信しません。Lean は実行しません。</p></div></div>
+</details>
+<footer><span>LOJBAN PROOF · WASM</span><a href="./license.txt">MIT</a><a href="./peg-license.txt">PEG License</a><a href="./notices.txt">第三者通知</a></footer>
+</main>
+</body></html>
