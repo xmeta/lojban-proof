@@ -41,9 +41,16 @@ RULE_MUTANTS = {
         "Ok(None) => Round::Absent",
         "unit", "search::tests::depth_cut_is_limit_not_absence"),
     "search-no-full-depth-round": (
-        "src/search.rs", "round(&canonical, goal, MAX_SEARCH_DEPTH, MAX_SEARCH_WORK)",
-        "round(&canonical, goal, 0, MAX_SEARCH_WORK)",
+        "src/search.rs", "round(&canonical, goal, MAX_SEARCH_DEPTH, MAX_SEARCH_WORK, true)",
+        "round(&canonical, goal, 0, MAX_SEARCH_WORK, true)",
         "unit", "search::tests::full_depth_round_keeps_depth_first_proofs"),
+    "search-assumption-before-cut": (
+        "src/search.rs", "if self.plain && depth >= self.bound {",
+        "if false && depth >= self.bound {",
+        "unit", "search::tests::full_depth_round_matches_plain_depth_first_search"),
+    "search-keep-proved-cut": (
+        "src/search.rs", "self.cut = cut_before;", "",
+        "unit", "search::tests::proved_subgoal_forgets_its_depth_cut"),
 }
 
 
