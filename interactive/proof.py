@@ -152,6 +152,12 @@ def read_line(stream):
     return line.rstrip("\n")
 
 
+def discard_line(stream):
+    """Skip the unread rest of an over-long line."""
+    while (rest := stream.readline(MAX_LINE + 2)) and not rest.endswith("\n"):
+        pass
+
+
 def replay(stream):
     goal = read_line(stream)
     if goal is None:
@@ -169,7 +175,13 @@ def interactive(goal):
     current = check(goal, steps)
     while current.status == "OPEN":
         print(current.status, current.detail, sep="\n", flush=True)
-        command = read_line(sys.stdin)
+        try:
+            command = read_line(sys.stdin)
+        except ValueError as exc:
+            # Keep the accepted prefix; drop only the rejected input line.
+            discard_line(sys.stdin)
+            print("INVALID", exc, file=sys.stderr)
+            continue
         if command is None or command == "quit":
             break
         if command == "show":
