@@ -19,6 +19,9 @@ The separate [dependent core experiment](docs/dependent-core.md) checks
 closed definitions with Pi, lambda, application and a hierarchy of sorts.
 It is not used by the implication demo.
 
+The opt-in [FLP-1 experiment](docs/flp-1.md) explores typed, deterministic
+references, indexed pro-bridi and quantifiers. It does not change FLP-0.
+
 ## License
 
 Project-owned code and documentation: [MIT](LICENSE). Third-party assets retain their respective terms; this license does not relicense upstream grammar, parser, or dependencies. See #11.

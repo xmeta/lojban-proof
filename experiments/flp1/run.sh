@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# != 1 && $# != 5 ]]; then
+  echo 'usage: run.sh PEG [explain|verify ENV INDEX SOURCE]' >&2; exit 2
+fi
+peg=$(realpath "$1")
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../.." && pwd)
+test "$(git -C "$peg" rev-parse HEAD)" = bf8760c5fbc25a64a760a59f2cd082e447a7d455
+test -z "$(git -C "$peg" status --porcelain)"
+(cd "$peg" && sha256sum --check --status -) < "$here/../flp0/peg.sha256"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cargo build --manifest-path "$peg/Cargo.toml" --target-dir "$tmp/peg" --release --offline --locked --lib
+cargo build --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --release --offline --locked --lib
+common=(--edition=2021 -D warnings --extern "lojban_peg_rs=$tmp/peg/release/liblojban_peg_rs.rlib" --extern "lojban_proof=$tmp/core/release/liblojban_proof.rlib" "$here/src/main.rs")
+rustc "${common[@]}" -o "$tmp/flp1"
+toolchain=leanprover/lean4:v4.35.0
+audit() {
+  local status=$1 log=$2
+  case "$status" in
+    124|137) echo LEAN_TIMEOUT >&2; return 7;;
+    0) ;;
+    *) cat "$log" >&2; return 8;;
+  esac
+  cmp -s "$log" <(printf '%s\n' "'flpTheorem' does not depend on any axioms") || { echo LEAN_AUDIT_FAILED >&2; return 9; }
+}
+verify() {
+  local env=$1 index=$2 source=$3 status=0 rust_status=0
+  "$tmp/flp1" lean "$env" "$index" "$source" > "$tmp/Proof.lean" 2> "$tmp/status" || { cat "$tmp/status" >&2; return 3; }
+  test "$(cat "$tmp/status")" = 'ELABORATED; LEAN_NOT_RUN' || return 5
+  "$tmp/flp1" rust "$env" "$index" "$source" > "$tmp/rust" 2> "$tmp/rust.err" || rust_status=$?
+  elan toolchain list | grep -Fx "$toolchain" >/dev/null || return 8
+  timeout -k 5s 120s elan run "$toolchain" lean "$tmp/Proof.lean" > "$tmp/lean.log" 2>&1 || status=$?
+  audit "$status" "$tmp/lean.log" || return $?
+  case "$(cat "$tmp/rust"):$rust_status" in
+    Verified:0) echo RUST_VERIFIED >&2;;
+    Unsupported:1) echo RUST_UNSUPPORTED >&2;;
+    NotFound:1) echo RUST_NOT_FOUND >&2;;
+    Limit:1) echo RUST_LIMIT >&2;;
+    *) echo RUST_CHECK_FAILED >&2; return 5;;
+  esac
+  cat "$tmp/Proof.lean"
+  echo LEAN_VERIFIED >&2
+}
+if [[ $# == 5 ]]; then
+  case "$2" in
+    explain) "$tmp/flp1" explain "$3" "$4" "$5";;
+    verify) verify "$3" "$4" "$5";;
+    *) exit 2;;
+  esac
+  exit 0
+fi
+rustc --test "${common[@]}" -o "$tmp/tests"
+"$tmp/tests"
+printf "ko'a\t-\tA\nko'e\t-\tA\nko'i\t-\tB\nblanu\t-\tA\nxunre\t-\tA\nprami\t-\tA,B\nbu'a\t-\tA\nbu'e\t-\tA,B\nbu'i\t-\tA\nda\t-\tA\ndi\t-\tB\n" > "$tmp/env"
+positive() {
+  local name=$1 idx=$2 source=$3 expected=$4 rust=$5
+  verify "$tmp/env" "$idx" "$source" > "$tmp/proof" 2> "$tmp/verdict"
+  grep -F " : $expected := by" "$tmp/proof"
+  grep -Fx "$rust" "$tmp/verdict"
+  grep -Fx LEAN_VERIFIED "$tmp/verdict"
+  echo "PASS $name"
+}
+positive unary 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" "(∀ (b0 : A -> Prop), (∀ (b1 : A), ((b0 b1) -> (b0 b1))))" RUST_VERIFIED
+positive binary 0 "ro bu'e ro da ro di zo'u lo du'u da cu bu'e di kei cu nibli lo du'u da cu bu'e di kei" "(∀ (b0 : A -> B -> Prop), (∀ (b1 : A), (∀ (b2 : B), ((b0 b1 b2) -> (b0 b1 b2)))))" RUST_VERIFIED
+positive existential 0 "su'o bu'a ro da zo'u da cu bu'a" "(Exists (fun (b0 : A -> Prop) => (∀ (b1 : A), (b0 b1))))" RUST_UNSUPPORTED
+positive discourse 1 "ko'a cu blanu .i lo du'u go'i kei cu nibli lo du'u go'i kei" "((p3 p0) -> (p3 p0))" RUST_VERIFIED
+positive alias 1 "ko'a cu blanu cei broda xi pa .i lo du'u broda xipa kei cu nibli lo du'u broda xi pa kei" "((p3 p0) -> (p3 p0))" RUST_VERIFIED
+positive shadow 0 "ro da zo'u lo du'u ro da zo'u da cu blanu kei cu nibli lo du'u ro da zo'u da cu blanu kei" "(∀ (b0 : A), ((∀ (b1 : A), (p3 b1)) -> (∀ (b2 : A), (p3 b2))))" RUST_VERIFIED
+positive existential_elimination 0 "ro bu'a ro bu'i zo'u lo du'u su'o da zo'u da cu bu'a kei cu nibli lo du'u lo du'u ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'i kei kei cu nibli lo du'u su'o da zo'u da cu bu'i kei kei" "(∀ (b0 : A -> Prop), (∀ (b1 : A -> Prop), ((Exists (fun (b2 : A) => (b0 b2))) -> ((∀ (b3 : A), ((b0 b3) -> (b1 b3))) -> (Exists (fun (b4 : A) => (b1 b4)))))))" RUST_UNSUPPORTED
+status=0
+verify "$tmp/env" 0 "ro bu'a ro da zo'u da cu bu'a" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 8
+test ! -s "$tmp/rejected"
+cat "$tmp/rejected.err"
+grep -Ei 'unsolved goals|tactic.*failed|type mismatch|assumption' "$tmp/rejected.err"
+status=0
+verify "$tmp/env" 0 "su'o da zo'u da cu blanu" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 8
+test ! -s "$tmp/rejected"
+grep -Ei 'unsolved goals|tactic.*failed|type mismatch|assumption' "$tmp/rejected.err"
+status=0
+verify "$tmp/env" 1 "ko'a cu blanu .i go'a" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -F UnsupportedReference "$tmp/rejected.err"
+# The proof audit fails closed, including an ostensibly successful process.
+status=0
+printf "%s\n" "'flpTheorem' depends on axioms: [sorryAx]" > "$tmp/fake"
+audit 0 "$tmp/fake" || status=$?
+test "$status" = 9
+echo FLP1_INTEGRATION_PASSED

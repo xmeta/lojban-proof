@@ -41,3 +41,5 @@ jobs:
         run: bash scripts/check-lean-search.sh
       - name: Verify real FLP proofs through both checkers
         run: bash experiments/flp0/run-e2e.sh proof-peg
+      - name: Verify typed deterministic FLP-1 references and quantifiers
+        run: bash experiments/flp1/run.sh proof-peg
