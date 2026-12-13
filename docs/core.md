@@ -41,12 +41,20 @@ these specific faults and does not establish general soundness.
 
 The same script also removes single premises from the dependent kernel
 and the proof search. Each such mutant must fail one named regression test
-(`rules_check_domains` in `tests/dependent.rs`, and two search unit tests).
+(`rules_check_domains` in `tests/dependent.rs`, and three search unit tests).
 
 | Mutation | Test | Effect |
 | --- | --- | --- |
-| Skip domain comparison in conversion | `rules_check_domains` | False acceptance |
+| Skip binder domain comparison in conversion (Pi, lambda and application heads) | `rules_check_domains` | False acceptance |
 | Skip lambda domain sort | `rules_check_domains` | False acceptance |
 | Skip product domain sort | `rules_check_domains` | False acceptance |
-| Search only at full depth | `shallow_proof_behind_looping_head` | Missed short proof |
+| No deepening after the full-depth round | `shallow_proof_behind_looping_head` | Missed short proof |
 | Report a depth cut as NotFound | `depth_cut_is_limit_not_absence` | Wrong status |
+| Skip the full-depth round | `full_depth_round_keeps_depth_first_proofs` | Lost depth-first proof |
+
+Proof search (`src/search.rs`) first runs one depth-first round at the full
+depth bound (32) with its own work budget (20,000 steps). If that round is
+cut or runs out, iterative deepening follows from depth 1 with a second,
+shared budget of the same size, so a looping head cannot hide a shallower
+proof. The worst-case work is therefore two budgets. A depth cut or an
+exhausted budget is reported as `Limit`, never as `NotFound`.
