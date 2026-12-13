@@ -1,0 +1,4 @@
+m = n -> n + k = m + k
+intro h0
+rewrite h0
+rfl

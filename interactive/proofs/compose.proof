@@ -1,0 +1,7 @@
+( P -> Q ) -> ( Q -> R ) -> P -> R
+intro h0
+intro h1
+intro h2
+apply h1
+apply h0
+exact h2
