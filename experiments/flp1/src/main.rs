@@ -7,7 +7,11 @@ pub mod proof;
 mod tests;
 
 fn run() -> std::result::Result<(), String> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    // Report non-UTF-8 arguments as usage errors instead of panicking.
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
         return Err("usage: flp1 explain|lean|rust|verify ENV INDEX SOURCE".into());
     }
