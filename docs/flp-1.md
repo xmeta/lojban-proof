@@ -1,0 +1,79 @@
+# FLP-1: deterministic reference experiment
+
+This is a separate opt-in research profile (#30–#33). FLP-0, the browser
+and existing proof formats are unchanged. The pinned PEG is the grammar
+authority; a complete successful parse is necessary but not sufficient.
+
+## Supported semantics
+
+| Construct | Profile rule |
+|---|---|
+| `broda` … `brodu`, `xi` | Separate families/base names; no index differs from index zero. Decimal PA digits only, leading zeros normalized, glued XI/PA accepted only where PEG provides separate leaves. |
+| `cei` | Root, unquantified, single assignment from an already elaborated atom. Inherits its predicate and complete place vector. Duplicate, forward or self reference fails; explicit x1/x2 replaces the corresponding inherited place. |
+| `ro`, `su'o`, `zo'u` | Explicit prenex binding; all/existential quantification over named typed individuals and unary/binary predicates. Same-scope rebinding rejected; embedded abstraction has its own lexical scope. |
+| `go'i`, `go'e`, `go'i xi n` | Previous main bridi at offsets 1, 2, n>0; fully resolved earlier proposition only. Embedded bridi uses the same main history. No implicit proof reuse. |
+| `go'a`, `go'u`, `go'o`, `nei`, `no'a` | Rejected: this profile supplies no deterministic finite meaning. |
+| `lo du'u P kei cu nibli lo du'u Q kei` | Explicit implication as in FLP-0. |
+| Other syntax | Fail closed (including tense, negation, `ra'o`, quotations, implicit quantification, ambiguous scope, additional places and nondecimal subscripts). |
+
+The explicit type environment is TSV (name, index or `-`, ordered
+domains). It is metadata, not a new Lojban grammar. A and B are abstract
+Lean Type parameters. Individuals have exactly one domain; predicates
+have one or two domains. The experimental primitive signature table is
+limited to blanu/xunre/pelxu (unary) and prami (binary). It does **not**
+assert real-world facts or pretend to implement the full dictionary.
+ko'a-series symbols are declared external parameters; da/de/di and
+bu'a/bu'e/bu'i require explicit binders. No implicit existential reading.
+Each statement is elaborated in isolation except for deterministic
+alias/history references; a document does not assert its earlier
+statements as proof assumptions. Quantified main statements cannot be
+used as discourse antecedents.
+
+The fixed parser greedily consumes PA tokens after XI: e.g.
+`ro bu'a xi pa ro da` parses the second ro as part of the index.
+Use `boi` before the next quantifier, not a heuristic split.
+Ordinary whitespace is a single ASCII space, with the explicit .i
+boundary and supported joined numeric compounds. Full byte consumption
+and bounded balanced AST validation are mandatory.
+
+References carry original source byte spans, exact immutable document
+revision (source plus canonical type environment), and target ordinal.
+Every call rebuilds the document; no proof or AST cache is reused.
+The same source/environment after undo has the same identity but is
+checked anew. Bound IDs and generated Lean names avoid textual capture.
+No claim of general proof search, complete CLL semantics or formal
+soundness of the translation is made.
+
+## Reproduce
+
+```bash
+printf "bu'a\t-\tA\nda\t-\tA\n" > /tmp/flp1-env.tsv
+bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs verify /tmp/flp1-env.tsv 0 \
+  "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei"
+bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs
+```
+
+The runner builds with locked offline dependencies, checks the PEG commit
+and checksum, runs tests, and invokes installed Lean 4.35.0. Lean must
+exit 0 with exactly the empty axiom dependency report. The Rust
+dependent kernel checks generated Pi/lambda terms in the shared
+forall/implication subset; existential statements are explicitly
+Rust-unsupported, not certified by Rust. Search is intentionally bounded
+and incomplete; a failure to find a proof is not a disproof. The raw
+Lean emission is a candidate, not verification. The combined verifier reads
+one bounded regular environment file and elaborates once; both backends use
+the same immutable document and selected statement. It rejects special files
+and bounds the combined process even if the path changes during open.
+Separate invocations after edits are separate verification results.
+
+Limits: 16 KiB source, 32 KiB environment, 8192 AST nodes, 192 AST
+depth, 64 index digits, 256 declarations/binders/aliases/statements,
+48 elaboration/render depth, 4096 Rust input nodes, bounded Lean
+heartbeats/time. Earlier parser/kernel limits can reject an input sooner.
+
+References: CLL
+[pro-bridi (7.5–7.6)](https://vrici.lojban.org/~gleki/cll/build/xhtml_chapter_chunks/chapter-anaphoric-cmavo.html),
+[quantification (16.13–16.14)](https://vrici.lojban.org/~gleki/cll/build/xhtml_chapter_chunks/chapter-quantifiers.html),
+[subscripts (19.6)](https://la-lojban.github.io/uncll/uncll-1.2.13/xhtml_section_chunks/section-subscripts-general.html).
+The profile intentionally restricts the standard's contextual,
+implicit and more general forms.

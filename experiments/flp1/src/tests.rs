@@ -1,0 +1,190 @@
+use crate::{ast::Kind, elab::elaborate, ir::*, proof::*};
+use lojban_peg_rs::LojbanParser;
+
+fn env() -> Environment {
+    Environment::from_tsv("ko'a\t-\tA\nko'e\t-\tA\nko'i\t-\tB\nblanu\t-\tA\nxunre\t-\tA\npelxu\t-\tA\nprami\t-\tA,B\nbu'a\t-\tA\nbu'e\t-\tA,B\nbu'i\t-\tA\nbu'a\t1\tA\nbu'a\t2\tA\nbu'a\t3\tA\nda\t-\tA\nde\t-\tA\ndi\t-\tB\nda\t1\tA\n").unwrap()
+}
+fn parse(s: &str) -> Document {
+    elaborate(&mut LojbanParser::new(), s, &env()).unwrap_or_else(|e| panic!("{s}: {e:?}"))
+}
+fn reject(s: &str, k: Kind) {
+    let e = elaborate(&mut LojbanParser::new(), s, &env()).expect_err(s);
+    assert_eq!(e.kind, k, "{s}: {e:?}");
+}
+fn same(a: &Document, i: usize, b: &Document, j: usize) -> bool {
+    alpha_equal(&a.statements[i].formula, &b.statements[j].formula).unwrap()
+}
+
+#[test]
+fn typed_unary_binary_and_alias() {
+    let d = parse("ko'a cu blanu cei broda xi pa .i broda xipa .i ko'e cu broda xi pa");
+    assert!(same(&d, 0, &d, 1));
+    assert!(!same(&d, 0, &d, 2));
+    assert_eq!(d.statements[1].dependencies[0].ordinal, 0);
+    let d = parse("ko'a cu prami cei broda xi pa ko'i .i ko'e cu broda xi pa");
+    assert!(same(&d, 1, &parse("ko'e cu prami ko'i"), 0));
+    reject("ko'i cu blanu", Kind::Type);
+    reject("ko'a cu prami", Kind::Type);
+    reject("broda", Kind::Unbound);
+    reject("ko'a cu blanu cei broda .i broda xi no", Kind::Unbound);
+    reject(
+        "ko'a cu blanu cei broda xi pa .i ko'e cu xunre cei broda xi no pa",
+        Kind::Duplicate,
+    );
+    reject(
+        "ko'a cu blanu cei broda xi pa .i brode xi pa",
+        Kind::Unbound,
+    );
+}
+#[test]
+fn hundred_distinct_aliases() {
+    fn digits(n: usize) -> String {
+        n.to_string()
+            .bytes()
+            .map(|d| {
+                ["no", "pa", "re", "ci", "vo", "mu", "xa", "ze", "bi", "so"][(d - b'0') as usize]
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+    let mut input = (0..100)
+        .map(|n| format!("ko'a cu blanu cei broda xi {}", digits(n)))
+        .collect::<Vec<_>>();
+    input.extend((0..100).map(|n| format!("broda xi {}", digits(n))));
+    let d = parse(&input.join(" .i "));
+    assert_eq!(d.statements.len(), 200);
+    for i in 0..100 {
+        assert_eq!(d.statements[100 + i].dependencies[0].ordinal, i);
+        assert!(same(&d, i, &d, 100 + i));
+    }
+}
+#[test]
+fn quantifiers_and_shared_kernel() {
+    let d = parse("ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei");
+    assert_eq!(rust_check(&d, 0), Verdict::Verified);
+    let d2 = parse("ro bu'i ro de zo'u lo du'u de cu bu'i kei cu nibli lo du'u de cu bu'i kei");
+    assert!(same(&d, 0, &d2, 0));
+    let d3 = parse(
+        "ro bu'e ro da ro di zo'u lo du'u da cu bu'e di kei cu nibli lo du'u da cu bu'e di kei",
+    );
+    assert_eq!(rust_check(&d3, 0), Verdict::Verified);
+    let six=parse("ro bu'a ro bu'e ro bu'i ro bu'a xi pa boi ro bu'a xi re boi ro bu'a xi ci boi ro da zo'u lo du'u da cu bu'a xi ci kei cu nibli lo du'u da cu bu'a xi ci kei");
+    assert_eq!(rust_check(&six, 0), Verdict::Verified);
+    let ex = parse("su'o bu'a ro da zo'u da cu bu'a");
+    assert_eq!(rust_check(&ex, 0), Verdict::Unsupported);
+    assert!(render(&ex.statements[0].formula)
+        .unwrap()
+        .contains("Exists"));
+    let neg = parse("ro bu'a ro da zo'u da cu bu'a");
+    assert_eq!(rust_check(&neg, 0), Verdict::NotFound);
+    reject("da cu bu'a", Kind::Unbound);
+    reject("ro bu'a ro da ro da zo'u da cu bu'a", Kind::Duplicate);
+    reject("ro bu'a ro di zo'u di cu bu'a", Kind::Type);
+    reject(
+        "ro bu'a xi pa ro da zo'u da cu bu'a xi pa",
+        Kind::UnsupportedReference,
+    );
+    reject("ro bu'a ro da zo'u da cu bu'a .i da cu bu'a", Kind::Unbound);
+}
+#[test]
+fn references_and_revision() {
+    let d = parse("ko'a cu blanu .i ko'e cu xunre .i go'e .i go'i xi re");
+    assert!(same(&d, 0, &d, 2));
+    assert!(same(&d, 1, &d, 3));
+    let equivalent = parse("ko'a cu blanu .i ko'e cu xunre .i go'i xi re");
+    assert!(same(&d, 2, &equivalent, 2));
+    let nested = parse("ko'a cu blanu .i lo du'u go'i kei cu nibli lo du'u go'i kei");
+    assert_eq!(rust_check(&nested, 1), Verdict::Verified);
+    for s in [
+        "go'a",
+        "ko'a cu blanu .i go'a",
+        "ko'a cu blanu .i ko'e cu xunre .i go'a",
+        "nei",
+        "no'a",
+    ] {
+        reject(s, Kind::UnsupportedReference);
+    }
+    reject("go'i", Kind::Unbound);
+    reject("ko'a cu blanu .i go'i xi no", Kind::Unbound);
+    reject("ko'a cu blanu .i go'e", Kind::Unbound);
+    reject("ro da zo'u da cu blanu .i go'i", Kind::UnsupportedReference);
+    let old = parse("ko'a cu blanu .i go'i");
+    let new = parse("ko'a cu xunre .i go'i");
+    assert_ne!(old.statements[1].id, new.statements[1].id);
+    assert!(!same(&old, 1, &new, 1));
+    let undo = parse("ko'a cu blanu .i go'i");
+    assert_eq!(old.statements[1].id, undo.statements[1].id);
+}
+#[test]
+fn name_boundaries() {
+    let a = Name::new("broda", Some("0001"), 0..1).unwrap();
+    assert_eq!(a, Name::new("broda", Some("1"), 0..1).unwrap());
+    assert_ne!(
+        Name::new("broda", None, 0..1).unwrap(),
+        Name::new("broda", Some("0"), 0..1).unwrap()
+    );
+    assert!(Name::new("broda", Some(&"9".repeat(64)), 0..1).is_ok());
+    assert_eq!(
+        Name::new("broda", Some(&"9".repeat(65)), 0..1)
+            .unwrap_err()
+            .kind,
+        Kind::Limit
+    );
+    assert!(Environment::from_tsv("bu'a\t1\tA\nbu'a\t01\tB\n").is_err());
+    reject("ko'a cu blanu cei broda xi by", Kind::UnsupportedReference);
+}
+
+#[test]
+fn shadowing_and_capture() {
+    let a = parse(
+        "ro da zo'u lo du'u ro da zo'u da cu blanu kei cu nibli lo du'u ro de zo'u de cu blanu kei",
+    );
+    assert_eq!(rust_check(&a, 0), Verdict::Verified);
+    let b = parse(
+        "ro da zo'u lo du'u ro de zo'u da cu blanu kei cu nibli lo du'u ro de zo'u de cu blanu kei",
+    );
+    assert!(!same(&a, 0, &b, 0));
+    assert_eq!(rust_check(&b, 0), Verdict::NotFound);
+    let c = parse("ro da ro bu'a zo'u da cu bu'a");
+    let d = parse("ro bu'a ro da zo'u da cu bu'a");
+    assert!(!same(&c, 0, &d, 0));
+    let indexed = parse("ro da xi pa boi ro bu'a xi re boi zo'u lo du'u da xi pa cu bu'a xi re kei cu nibli lo du'u da xi pa cu bu'a xi re kei");
+    assert_eq!(rust_check(&indexed, 0), Verdict::Verified);
+}
+
+#[test]
+fn rejected_semantics_and_boundaries() {
+    for s in [
+        "broda xi pa cei broda xi pa",
+        "broda xi pa .i ko'a cu blanu cei broda xi pa",
+        "ko'a na blanu .i go'i",
+        "ko'a pu blanu .i go'i",
+        "ko'a cu blanu .i go'i ra'o",
+        "lo du'u nei kei cu nibli lo du'u no'a kei",
+        "ko'a cu blanu .i go'u",
+        "ko'a cu blanu .i go'o",
+        "ko'a cu blanu .i zo broda",
+        "ko'a cu blanu\naxiom injected : False",
+        "ko'a cu blanu cei broda xi vei pa ve'o",
+        "bu'a zo'u bu'a",
+    ] {
+        assert!(
+            elaborate(&mut LojbanParser::new(), s, &env()).is_err(),
+            "{s}"
+        );
+    }
+    let d = parse("ko'a cu prami ko'i .i ko'e cu go'i");
+    assert!(same(&d, 1, &parse("ko'e cu prami ko'i"), 0));
+    let d = parse("ko'a cu blanu cei broda xi pa no .i broda xi pano");
+    assert!(same(&d, 0, &d, 1));
+    let big = "so".repeat(64);
+    let d = parse(&format!(
+        "ko'a cu blanu cei broda xi {big} .i broda xi {big}"
+    ));
+    assert!(same(&d, 0, &d, 1));
+    reject(
+        &format!("ko'a cu blanu cei broda xi {}", "so".repeat(65)),
+        Kind::Limit,
+    );
+    reject(&"a".repeat(crate::ast::MAX_BYTES + 1), Kind::Limit);
+}
