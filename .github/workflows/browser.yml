@@ -25,6 +25,21 @@ jobs:
           node-version: 24
       - run: git rev-parse HEAD && rustup target add wasm32-unknown-unknown
       - run: python3 web/build.py target/peg
+      - name: Check clean builds, allowlist and mutations
+        run: |
+          set -eu
+          revision=$(git rev-parse HEAD)
+          python3 web/artifact.py target/site --source "$revision"
+          python3 web/test_artifact.py target/site
+          mkdir target/site-dirty
+          printf 'user file\n' > target/site-dirty/keep.txt
+          if python3 web/build.py target/peg --output site-dirty; then exit 1; fi
+          test "$(cat target/site-dirty/keep.txt)" = 'user file'
+          test "$(find target/site-dirty -mindepth 1 | wc -l)" = 1
+          if python3 web/build.py target/peg; then exit 1; fi
+          python3 web/artifact.py target/site --source "$revision"
+          python3 web/build.py target/peg --output site-repeat
+          python3 web/artifact.py target/site --source "$revision" --against target/site-repeat
       - run: node web/test.mjs
       - run: |
           python3 -m venv "$RUNNER_TEMP/browser"
@@ -35,3 +50,9 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           python web/browser_test.py http://127.0.0.1:8175/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-site-${{ github.event.pull_request.head.sha || github.sha }}
+          path: target/site/
+          include-hidden-files: true
+          if-no-files-found: error
