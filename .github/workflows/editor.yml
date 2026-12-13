@@ -1,0 +1,21 @@
+name: Offline editor
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: rustup target add wasm32-unknown-unknown
+      - run: node editor/build.mjs
+      - run: node --test editor/test.mjs
+      - run: node editor/check.mjs editor/sample.lp
