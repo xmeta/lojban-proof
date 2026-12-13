@@ -1,0 +1,37 @@
+name: Browser proof demo
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xmeta/lojban_peg_rs
+          ref: bf8760c5fbc25a64a760a59f2cd082e447a7d455
+          path: target/peg
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git rev-parse HEAD && rustup target add wasm32-unknown-unknown
+      - run: python3 web/build.py target/peg
+      - run: node web/test.mjs
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.56.0
+          python -m playwright install chromium --only-shell
+          python -m http.server 8175 --bind 127.0.0.1 --directory target/site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          python web/browser_test.py http://127.0.0.1:8175/

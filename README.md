@@ -1,5 +1,7 @@
 # Lojban Proof
 
+[Open the browser demo](https://xmeta.github.io/lojban-proof/) · [Build and test the Wasm playground](web/README.md)
+
 Experimental Lean-like proof assistant with a controlled Lojban surface language, reusing [lojban_peg_rs](https://github.com/xmeta/lojban_peg_rs).
 
 M0 prototype: a Rust checker for explicitly typed, closed implicational proofs. The separate [FLP-0 experiment](docs/flp0-auto-proof.md) parses a restricted Lojban profile, searches for proofs and checks them with Rust and Lean. See [interactive sessions](interactive/README.md) for tactic proofs.
