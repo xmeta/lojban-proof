@@ -1,0 +1,27 @@
+{
+  "peg_revision": "bf8760c5fbc25a64a760a59f2cd082e447a7d455",
+  "schema": 1,
+  "sha256": {
+    ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app.js": "68ab50f05c7671391e632fc55a96b27629c3f4c7009bd5850c9a3d5dc83d32cf",
+    "document.js": "ebdded5b303a207d438757e43bf7eee0f2e9b2801cba7cac104e43532ad15d0e",
+    "engine.js": "2d98dee15a8743afdec4dffe0124ed19f60613483f0358867a85194606c426d4",
+    "index.html": "9cb9006befd1cb447cfbd2f46cb7dff9885db6258507922dfbbf682b1253dd9e",
+    "license.txt": "1eb8446ca49bef2fb1d9c3f6a680947ba2976ef71ebd45332456362ff20138e3",
+    "notices.txt": "51be36d5a2d34a5c32fff62bc422d672948dbce832bc21e5584214e46651ad03",
+    "peg-license.txt": "215b4b4fbc565e1f60ab633ebd336ac7be897c65f741cd900a6af7bf6ca85a2c",
+    "peg.wasm": "8be2002d48fb4ec3df472cfd9896403c0f0c4861e73086a61ef1b7b7a0b3bcfc",
+    "proof.wasm": "1a31f14aa0fd455cd7d69658c1da01dc5fa8545c0feb4ab9cce37eb5ab4558f3",
+    "style.css": "e201c30144f8d45a0aca5173d5db227cfca10469e4f0a64e98723622f607a4d8",
+    "worker.js": "f5154a84923ef26060c62ff64b91598639cbace0cb9bed8ed858b00dce7a9740"
+  },
+  "source_revision": "8c5291b936a05198d37a198b6e690fe376c91cd6",
+  "tools": {
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "node": "v24.22.3",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+    "target": "wasm32-unknown-unknown"
+  }
+}
