@@ -143,13 +143,27 @@ def check(goal, steps):
     return classify(code, output.decode("utf-8", errors="replace"))
 
 
+class LineLimit(ValueError):
+    """An input line over MAX_LINE; `complete` is true if its newline was read."""
+
+    def __init__(self, complete):
+        super().__init__("line limit")
+        self.complete = complete
+
+
 def read_line(stream):
     line = stream.readline(MAX_LINE + 2)
     if not line:
         return None
     if len(line.rstrip("\n")) > MAX_LINE:
-        raise ValueError("line limit")
+        raise LineLimit(line.endswith("\n"))
     return line.rstrip("\n")
+
+
+def discard_line(stream):
+    """Skip the unread rest of an over-long line."""
+    while (rest := stream.readline(MAX_LINE + 2)) and not rest.endswith("\n"):
+        pass
 
 
 def replay(stream):
@@ -169,7 +183,14 @@ def interactive(goal):
     current = check(goal, steps)
     while current.status == "OPEN":
         print(current.status, current.detail, sep="\n", flush=True)
-        command = read_line(sys.stdin)
+        try:
+            command = read_line(sys.stdin)
+        except LineLimit as exc:
+            # Keep the accepted prefix; drop only the rejected input line.
+            if not exc.complete:
+                discard_line(sys.stdin)
+            print("INVALID", exc, file=sys.stderr)
+            continue
         if command is None or command == "quit":
             break
         if command == "show":

@@ -68,6 +68,14 @@ test('offline Wasm matches native Rust on actual certificates and mutations', ()
   console.log(cases.length,'native/Wasm comparisons');
 });
 
+test('CR, LF and CRLF line breaks give the same lines', () => {
+  const lf = 'a : P -> P := intro h0; exact h0\nb : P -> P := exact a\nc : Q -> P := exact a';
+  const expected = observable(new Document(check).update(lf));
+  assert.deepEqual(expected.verified,['a','b']);
+  for (const br of ['\r\n','\r'])
+    assert.deepEqual(observable(new Document(check).update(lf.replaceAll('\n',br))),expected);
+});
+
 test('open proofs and malformed declarations are not certified', () => {
   for (const line of ['x : P -> P := intro h0', 'x : P -> P := exact x',
       'x : P -> P := intro h0; exact h0; exact h0', 'x : Q := exact sorry',
@@ -104,6 +112,15 @@ for (const encoding of ['utf-8','utf-16']) test('stdio LSP '+encoding,{timeout:1
   const uri='file:///proof.lp';
   const pull=id=>frame('textDocument/diagnostic',{textDocument:{uri}},id);
   const change=(version,text)=>frame('textDocument/didChange',{textDocument:{uri,version},contentChanges:[{text}]});
+  // A malformed notification gets no reply, so the next answer is for id 0.
+  p.stdin.write(frame('textDocument/didOpen',null)+frame('textDocument/diagnostic',null,0));
+  assert.equal((await reply(0)).error.code,-32602);
+  // A request whose handler fails is answered by its own id.
+  p.stdin.write(frame('textDocument/didClose',null,'close'));
+  assert.deepEqual((await reply('close')).error,{code:-32603,message:'Internal error'});
+  // A JSON body that is not an object is an invalid request with a null id.
+  p.stdin.write('Content-Length: 4\r\n\r\nnull');
+  assert.equal((await reply(null)).error.code,-32600);
   p.stdin.write(frame('initialize',{capabilities:{general:{positionEncodings:[encoding]}}},1));
   assert.equal((await reply(1)).result.capabilities.positionEncoding,encoding);
   const invalid='誤り🙂';

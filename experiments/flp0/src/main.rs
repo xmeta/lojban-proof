@@ -131,4 +131,29 @@ mod tests {
         }
         assert_eq!(elaborate(&mut p, &s), Err(Error::Limit));
     }
+
+    // The pinned parser's recursion limit is reached long before the
+    // profile's MAX_DEPTH, so these record the real end-to-end bound.
+    #[test]
+    fn pinned_parser_bounds_nesting() {
+        let mut p = Box::new(LojbanParser::new());
+        let nest = |levels: usize, left: bool| {
+            let mut s = "broda".to_string();
+            for _ in 0..levels {
+                s = if left {
+                    format!("lo du'u {s} kei cu nibli lo du'u broda kei")
+                } else {
+                    format!("lo du'u broda kei cu nibli lo du'u {s} kei")
+                };
+            }
+            s
+        };
+        for (left, deepest) in [(true, 9), (false, 8)] {
+            assert!(elaborate(&mut p, &nest(deepest, left)).is_ok());
+            assert_eq!(
+                elaborate(&mut p, &nest(deepest + 1, left)),
+                Err(Error::Limit)
+            );
+        }
+    }
 }

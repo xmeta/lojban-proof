@@ -11,6 +11,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - run: rustc --version
       - run: rustfmt --edition 2021 --check experiments/flp0/src/main.rs
       - run: bash -n experiments/flp0/run.sh

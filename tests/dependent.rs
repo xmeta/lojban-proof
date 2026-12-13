@@ -124,3 +124,32 @@ fn products_distinguish_prop_from_type() {
     assert_eq!(check(&nodes, &[def(0, 7)]), Ok(()));
     assert_eq!(check(&nodes, &[def(1, 7)]), Err(Mismatch));
 }
+
+// Each case fails if one premise of a typing or conversion rule is dropped.
+// They are Rust-only regressions; the Lean comparison is unchanged.
+#[test]
+fn rules_check_domains() {
+    // def bad : Prop → Type := fun (A : Type) => Prop
+    // Conversion must compare product and lambda domains.
+    let nodes = [Sort(0), Sort(1), Pi(0, 1), Lam(1, 0)];
+    assert_eq!(check(&nodes, &[def(2, 3)]), Err(Mismatch));
+
+    // With f := fun (P : Prop) => P, the term f is not a type.
+    // (fun (g : f → Type) => Prop) (fun (x : f) => Prop) needs the
+    // lambda rule to check that its domain has a sort.
+    let nodes = [
+        Sort(0),
+        Sort(1),
+        Var(0),
+        Lam(0, 2),
+        Pi(3, 1),
+        Lam(4, 0),
+        Lam(3, 0),
+        App(5, 6),
+    ];
+    assert_eq!(check(&nodes, &[def(1, 7)]), Err(ExpectedSort));
+
+    // def X : Type := f → Prop needs the product rule to check its domain.
+    let nodes = [Sort(0), Sort(1), Var(0), Lam(0, 2), Pi(3, 0)];
+    assert_eq!(check(&nodes, &[def(1, 4)]), Err(ExpectedSort));
+}

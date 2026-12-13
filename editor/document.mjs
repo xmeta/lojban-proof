@@ -119,7 +119,7 @@ export class Document {
     const previous = scope === this.#scope ? this.#cache : new Map();
     const next = new Map(), seen = new Set(), diagnostics = [];
     let checked = 0, reused = 0;
-    const lines = source.length <= 65536 ? source.split(/\r?\n/) : [];
+    const lines = source.length <= 65536 ? source.split(/\r\n|\r|\n/) : [];
     if (!lines.length || lines.length > 512 || bytes.encode(source).length > 65536) {
       if (cancelled()) return null;
       this.#cache = new Map();
