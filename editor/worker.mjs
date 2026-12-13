@@ -8,7 +8,7 @@ const document = new Document(wasmChecker(instance.exports));
 parentPort.on('message', ({source, encoding}) => {
   try {
     const result = document.update(source);
-    const lines = source.split(/\r?\n/);
+    const lines = source.split(/\r\n|\r|\n/);
     const items = result.diagnostics.map(({line,start,end,message}) => ({
       range:{start:{line,character:start},
              end:{line,character: encoding === 'utf-8' || !end ? end : lines[line].length}},

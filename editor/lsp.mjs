@@ -47,11 +47,13 @@ function handle({id,method,params}) {
     return;
   }
   switch(method) {
-    case 'initialize':
-      if (params?.capabilities?.general?.positionEncodings?.includes('utf-8')) encoding = 'utf-8';
+    case 'initialize': {
+      const offered = params?.capabilities?.general?.positionEncodings;
+      if (Array.isArray(offered) && offered.includes('utf-8')) encoding = 'utf-8';
       send({id,result:{capabilities:{positionEncoding:encoding, textDocumentSync:1,
         diagnosticProvider:{interFileDependencies:false,workspaceDiagnostics:false}}}});
       break;
+    }
     case 'shutdown':
       shutdown = true;
       for (const d of docs.values()) stop(d);
@@ -106,10 +108,17 @@ process.stdin.on('data', chunk => {
     if (!match || Number(match[1]) > 1048576) process.exit(2);
     const next = end + 4 + Number(match[1]);
     if (input.length < next) return;
+    let message;
     try {
       const body = new TextDecoder('utf-8',{fatal:true}).decode(input.subarray(end+4,next));
-      handle(JSON.parse(body));
+      message = JSON.parse(body);
     } catch { fail(null,-32700,'Invalid message'); }
+    // A failure while handling a request answers that request, not a parse error.
+    if (message !== undefined) {
+      try { handle(message); } catch (e) {
+        if (message?.id !== undefined) fail(message.id,-32603,'Internal error');
+      }
+    }
     input = input.subarray(next);
   }
 });
