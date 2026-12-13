@@ -113,10 +113,16 @@ process.stdin.on('data', chunk => {
       const body = new TextDecoder('utf-8',{fatal:true}).decode(input.subarray(end+4,next));
       message = JSON.parse(body);
     } catch { fail(null,-32700,'Invalid message'); }
+    // A body that is valid JSON but not a request object is an invalid request.
+    if (message !== undefined && (typeof message !== 'object' || message === null ||
+        Array.isArray(message))) {
+      fail(null,-32600,'Invalid request');
+      message = undefined;
+    }
     // A failure while handling a request answers that request, not a parse error.
     if (message !== undefined) {
       try { handle(message); } catch (e) {
-        if (message?.id !== undefined) fail(message.id,-32603,'Internal error');
+        if (message.id !== undefined) fail(message.id,-32603,'Internal error');
       }
     }
     input = input.subarray(next);
