@@ -6,7 +6,7 @@ if [[ $# -lt 1 || $# -gt 2 || ( $# -eq 2 && "$2" != --lean ) ]]; then
 fi
 upstream=$(realpath "${1:?usage: run.sh /path/to/lojban_peg_rs}")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-test "$(git -C "$upstream" rev-parse HEAD)" = 43f60919872aa704b4def08ad6fba74c49c4a6c0
+test "$(git -C "$upstream" rev-parse HEAD)" = bf8760c5fbc25a64a760a59f2cd082e447a7d455
 test -z "$(git -C "$upstream" status --porcelain)"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -35,7 +35,7 @@ if [[ "${2:-}" == --lean ]]; then
     printf 'theorem flpIdentity (P0 : Prop) : %s := fun h => h\n#print axioms flpIdentity\n' "${positive#"$prefix"}" > "$tmp/Positive.lean"
     printf 'theorem flpInvalid (P0 P1 : Prop) : %s := fun h => h\n' "${negative#"$prefix"}" > "$tmp/Negative.lean"
     timeout 120s elan run "$toolchain" lean "$tmp/Positive.lean" | tee "$tmp/positive.log"
-    grep -F 'does not depend on any axioms' "$tmp/positive.log"
+    grep -Fx "'flpIdentity' does not depend on any axioms" "$tmp/positive.log"
     status=0
     timeout 120s elan run "$toolchain" lean "$tmp/Negative.lean" > "$tmp/negative.log" 2>&1 || status=$?
     test "$status" = 1

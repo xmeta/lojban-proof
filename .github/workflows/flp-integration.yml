@@ -1,0 +1,39 @@
+name: FLP integration
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  peg-lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: xmeta/lojban_peg_rs
+          ref: bf8760c5fbc25a64a760a59f2cd082e447a7d455
+          path: proof-peg
+          persist-credentials: false
+      - name: Verify build inputs
+        run: |
+          git rev-parse HEAD
+          git -C proof-peg rev-parse HEAD
+          (cd proof-peg && sha256sum -c -) < experiments/flp0/peg.sha256
+          rustc --version
+      - name: Install pinned elan and Lean
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo '797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz' | sha256sum -c -
+          tar xzf elan.tar.gz
+          ./elan-init -y --default-toolchain none --no-modify-path
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.35.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Real PEG, Lean proof, axiom audit and expected rejection
+        run: bash experiments/flp0/run.sh proof-peg --lean
