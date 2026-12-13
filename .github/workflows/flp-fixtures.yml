@@ -18,3 +18,10 @@ jobs:
         run: |
           rustc --edition=2021 --test -D warnings experiments/flp0/src/profile.rs -o "$RUNNER_TEMP/flp-fixture-tests"
           "$RUNNER_TEMP/flp-fixture-tests"
+      - name: Synthetic bridge tests (not PEG or Lean)
+        run: |
+          cargo build --locked --offline --lib
+          rustfmt --edition 2021 --check experiments/flp0/src/bridge_test.rs experiments/flp0/src/prove_main.rs
+          bash -n experiments/flp0/run-e2e.sh
+          rustc --edition=2021 --test -D warnings --extern lojban_proof=target/debug/liblojban_proof.rlib experiments/flp0/src/bridge_test.rs -o "$RUNNER_TEMP/flp-bridge-tests"
+          "$RUNNER_TEMP/flp-bridge-tests"

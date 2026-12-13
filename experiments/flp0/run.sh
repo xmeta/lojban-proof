@@ -8,6 +8,7 @@ upstream=$(realpath "${1:?usage: run.sh /path/to/lojban_peg_rs}")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 test "$(git -C "$upstream" rev-parse HEAD)" = bf8760c5fbc25a64a760a59f2cd082e447a7d455
 test -z "$(git -C "$upstream" status --porcelain)"
+(cd "$upstream" && sha256sum --check --status -) < "$here/peg.sha256"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 # All compilation output stays in the temporary directory.

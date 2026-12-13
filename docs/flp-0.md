@@ -11,13 +11,32 @@ The three reserved placeholders denote arbitrary propositions named P0, P1, P2 (
 
 Mapping: atom -> P0/P1/P2; implication -> (A -> B). Parentheses are emitted for every arrow. A successful translation establishes only an elaborated proposition, not a theorem.
 
+## Binding and name resolution
+
+Every theorem explicitly binds the following three parameters at its root.
+Their scope is the entire formula, including both sides of nested implications.
+A word resolves to exactly one entry regardless of earlier inputs. Distinct
+occurrences retain their individual source spans. The profile has no local
+rebinding, shadowing, name declarations or pronoun resolution.
+
+| Word | IR | Lean parameter |
+| --- | --- | --- |
+| broda | Atom(0) | P0 : Prop |
+| brode | Atom(1) | P1 : Prop |
+| brodi | Atom(2) | P2 : Prop |
+
+For example, `lo du'u broda kei cu nibli lo du'u broda kei` resolves to
+`P0 -> P0`. Replacing the final broda with go'i fails the profile even
+if the general PEG consumes the sentence. The proof renderer generates
+fresh h0, h1, … names by binder depth, in a namespace separate from P0–P2.
+
 ## Validation boundary
-Upstream xmeta/lojban_peg_rs at bf8760c5fbc25a64a760a59f2cd082e447a7d455. Full byte consumption, no parser limit, no truncated AST, balanced known-rule events with valid source ranges. Nonempty terminal leaves must match the complete canonical source token sequence, including expected selma'o/rule names. A separate bounded deterministic recognizer consumes exactly that leaf sequence. Unsupported grammar is rejected even if the upstream PEG accepts it. No semantic interpretation outside this restricted grammar. Input <= 4096 bytes; formula depth <= 32. Parser resource failure is distinct from syntax and profile rejection.
+Upstream xmeta/lojban_peg_rs at bf8760c5fbc25a64a760a59f2cd082e447a7d455. Full byte consumption, no parser limit, no truncated AST, balanced known-rule events with valid source ranges. Nonempty terminal leaves must match the complete canonical source token sequence, including expected selma'o/rule names. A separate bounded deterministic recognizer consumes exactly that leaf sequence. Unsupported grammar is rejected even if the upstream PEG accepts it. No semantic interpretation outside this restricted grammar. Input <= 4096 bytes; formula depth <= 32 (root depth 0, last permitted index 31). PEG limits apply independently. Rule names come from the pinned parser table. Synthetic fixtures supply this trusted ID-to-name mapping directly. Parser resource failure is distinct from syntax and profile rejection.
 
 ## Reproduction
 The parser is an experimental build input. See [dependency provenance](peg-dependency.md) for the pin and notices. Use an existing authorized upstream checkout at the pinned revision, with no local changes. Run `bash experiments/flp0/run.sh /path/to/lojban_peg_rs`. It builds offline, runs tests and compiles a CLI, then demonstrates an elaborated type. Nothing is copied or vendored into this repository. No Lean proof checker, production integration or mathematical soundness claim yet.
 
-Next: independent review, explicit declarations and proof syntax, mapping to the #10 core (after integration), generated Lean proof terms and axiom auditing.
+See [the proof bridge](flp0-auto-proof.md) for source maps, proof generation, Rust checking and Lean axiom auditing.
 
 Optional reference smoke check: append `--lean` to the command with Lean 4.35.0 already installed through elan. It checks the generated identity proposition with the explicit term `fun h => h`, audits the resulting theorem's axioms, and requires a type mismatch for the same term at P0 -> P1. This is only a two-case smoke check, not the general backend or a differential corpus.
 
