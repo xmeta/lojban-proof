@@ -23,3 +23,11 @@ bash experiments/flp0/run-e2e.sh ../proof-peg --explain "lo du'u broda kei cu ni
 ```
 
 This offline command needs the pinned parser and Rust only. Each TSV row contains the original arena ID, a zero-based half-open UTF-8 byte range, the exact source slice, its IR node and the corresponding Lean type expression. IDs refer to occurrences before search interns equivalent types. Children precede their parent and the final row is the entire goal. Canonical FLP rejects tabs and line breaks. No source text is inserted into executable Lean. The status is ELABORATED with proof search and Lean both skipped, even for a provable formula.
+
+## Verify a user-supplied theorem
+
+```sh
+bash experiments/flp0/run-e2e.sh ../proof-peg --verify "lo du'u broda kei cu nibli lo du'u broda kei" > Identity.lean
+```
+
+The wrapper releases generated source on stdout only after the Rust checker succeeds and the pinned Lean process exits successfully with exactly the expected axiom-free report across stdout and stderr. Diagnostics go to stderr. Check the final exit code before using the file. The initial Rust status alone does not certify Lean acceptance. Exit 7 indicates timeout or forced kill, 8 a missing toolchain or failed Lean invocation, and 9 an unexpected audit report. The deadline is 120 seconds with a five-second shutdown grace period. The command builds in a temporary directory each time.

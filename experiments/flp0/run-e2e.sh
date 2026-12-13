@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || "$2" != --explain ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain FORMULA | --verify FORMULA]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -16,13 +16,58 @@ cargo build --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --releas
 peg="$tmp/peg/release/liblojban_peg_rs.rlib"
 core="$tmp/core/release/liblojban_proof.rlib"
 rustc --edition=2021 -D warnings --extern "lojban_peg_rs=$peg" --extern "lojban_proof=$core" "$here/src/prove_main.rs" -o "$tmp/flp0-prove"
-if [[ $# == 3 ]]; then
+if [[ $# == 3 && "$2" == --explain ]]; then
     "$tmp/flp0-prove" --explain "$3"
     exit 0
 fi
 toolchain=leanprover/lean4:v4.35.0
-elan toolchain list | grep -Fx "$toolchain" >/dev/null
-timeout 120s elan run "$toolchain" lean --version
+audit_lean() {
+    local status=$1 log=$2
+    case "$status" in
+        124|137) echo LEAN_TIMEOUT >&2; return 7 ;;
+        0) ;;
+        *) echo "LEAN_FAILED: exit $status" >&2; cat "$log" >&2; return 8 ;;
+    esac
+    if ! cmp -s "$log" <(printf "%s\n" "'flpTheorem' does not depend on any axioms"); then
+        echo LEAN_AUDIT_FAILED >&2
+        cat "$log" >&2
+        return 9
+    fi
+}
+verify() {
+    local source=$1 status=0
+    "$tmp/flp0-prove" "$source" > "$tmp/Proof.lean" 2> "$tmp/proof.status" || status=$?
+    cat "$tmp/proof.status" >&2
+    if [[ $status != 0 ]]; then return "$status"; fi
+    if [[ $(cat "$tmp/proof.status") != 'RUST_VERIFIED; LEAN_NOT_RUN' ]]; then
+        echo INTERNAL_ERROR >&2
+        return 5
+    fi
+    if ! elan toolchain list | grep -Fx "$toolchain" >/dev/null; then
+        echo LEAN_UNAVAILABLE >&2
+        return 8
+    fi
+    timeout -k 5s 120s elan run "$toolchain" lean "$tmp/Proof.lean" > "$tmp/lean.log" 2>&1 || status=$?
+    audit_lean "$status" "$tmp/lean.log" || return $?
+    cat "$tmp/Proof.lean"
+    echo LEAN_VERIFIED >&2
+}
+if [[ $# == 3 ]]; then
+    verify "$3"
+    exit 0
+fi
+# Exercise the audit independently of the real Lean invocations below.
+audit_negative() {
+    local actual=0
+    printf '%s\n' "$3" > "$tmp/audit.log"
+    audit_lean "$1" "$tmp/audit.log" 2> "$tmp/audit.err" || actual=$?
+    test "$actual" = "$2"
+    grep -Fx "$4" "$tmp/audit.err"
+}
+audit_negative 124 7 "" LEAN_TIMEOUT
+audit_negative 1 8 "'flpTheorem' does not depend on any axioms" "LEAN_FAILED: exit 1"
+audit_negative 0 9 "'flpTheorem' depends on axioms: [sorryAx]" LEAN_AUDIT_FAILED
+audit_negative 0 9 "'flpTheorem' does not depend on any axioms"$'\nwarning' LEAN_AUDIT_FAILED
 # An unprovable-in-empty-context atom implication still has a source map.
 "$tmp/flp0-prove" --explain "lo du'u broda kei cu nibli lo du'u brode kei" > "$tmp/map" 2> "$tmp/status"
 test "$(cat "$tmp/status")" = 'ELABORATED; PROOF_NOT_RUN'
@@ -36,16 +81,14 @@ diff -u "$tmp/expected" "$tmp/map"
 cat "$tmp/map"
 positive() {
     local name=$1 source=$2 expected=$3
-    "$tmp/flp0-prove" "$source" > "$tmp/$name.lean" 2> "$tmp/$name.status"
-    test "$(cat "$tmp/$name.status")" = 'RUST_VERIFIED; LEAN_NOT_RUN'
+    verify "$source" > "$tmp/$name.lean"
     grep -F " : $expected := " "$tmp/$name.lean"
-    timeout 120s elan run "$toolchain" lean "$tmp/$name.lean" | tee "$tmp/$name.log"
-    test "$(cat "$tmp/$name.log")" = "'flpTheorem' does not depend on any axioms"
+    cat "$tmp/lean.log"
     printf 'LEAN_VERIFIED: %s\n' "$name"
 }
 negative() {
     local source=$1 code=$2 diagnostic=$3 status=0
-    "$tmp/flp0-prove" "$source" > "$tmp/rejected.out" 2> "$tmp/rejected.err" || status=$?
+    verify "$source" > "$tmp/rejected.out" 2> "$tmp/rejected.err" || status=$?
     test "$status" = "$code"
     test ! -s "$tmp/rejected.out"
     test "$(cat "$tmp/rejected.err")" = "$diagnostic"
