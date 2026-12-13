@@ -26,20 +26,21 @@ audit() {
   cmp -s "$log" <(printf '%s\n' "'flpTheorem' does not depend on any axioms") || { echo LEAN_AUDIT_FAILED >&2; return 9; }
 }
 verify() {
-  local env=$1 index=$2 source=$3 status=0 rust_status=0
-  "$tmp/flp1" lean "$env" "$index" "$source" > "$tmp/Proof.lean" 2> "$tmp/status" || { cat "$tmp/status" >&2; return 3; }
-  test "$(cat "$tmp/status")" = 'ELABORATED; LEAN_NOT_RUN' || return 5
-  "$tmp/flp1" rust "$env" "$index" "$source" > "$tmp/rust" 2> "$tmp/rust.err" || rust_status=$?
+  local env=$1 index=$2 source=$3 status=0 verdict
+  # Bound even a path replacement race during open; the verifier uses a
+  # single bounded read and elaboration for both backends.
+  timeout -k 2s 15s "$tmp/flp1" verify "$env" "$index" "$source" > "$tmp/Proof.lean" 2> "$tmp/status" || { cat "$tmp/status" >&2; return 3; }
+  case "$(cat "$tmp/status")" in
+    'ELABORATED; LEAN_NOT_RUN; RUST=Verified') verdict=RUST_VERIFIED;;
+    'ELABORATED; LEAN_NOT_RUN; RUST=Unsupported') verdict=RUST_UNSUPPORTED;;
+    'ELABORATED; LEAN_NOT_RUN; RUST=NotFound') verdict=RUST_NOT_FOUND;;
+    'ELABORATED; LEAN_NOT_RUN; RUST=Limit') verdict=RUST_LIMIT;;
+    *) echo RUST_CHECK_FAILED >&2; return 5;;
+  esac
   elan toolchain list | grep -Fx "$toolchain" >/dev/null || return 8
   timeout -k 5s 120s elan run "$toolchain" lean "$tmp/Proof.lean" > "$tmp/lean.log" 2>&1 || status=$?
   audit "$status" "$tmp/lean.log" || return $?
-  case "$(cat "$tmp/rust"):$rust_status" in
-    Verified:0) echo RUST_VERIFIED >&2;;
-    Unsupported:1) echo RUST_UNSUPPORTED >&2;;
-    NotFound:1) echo RUST_NOT_FOUND >&2;;
-    Limit:1) echo RUST_LIMIT >&2;;
-    *) echo RUST_CHECK_FAILED >&2; return 5;;
-  esac
+  echo "$verdict" >&2
   cat "$tmp/Proof.lean"
   echo LEAN_VERIFIED >&2
 }
@@ -85,6 +86,28 @@ verify "$tmp/env" 1 "ko'a cu blanu .i go'a" > "$tmp/rejected" 2> "$tmp/rejected.
 test "$status" = 3
 test ! -s "$tmp/rejected"
 grep -F UnsupportedReference "$tmp/rejected.err"
+# Regression for two inconsistent environment reads: reject a FIFO rather
+# than consuming separate A- and B-domain snapshots. No writer is needed.
+mkfifo "$tmp/env-fifo"
+status=0
+verify "$tmp/env-fifo" 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -F 'environment must be a regular file' "$tmp/rejected.err"
+# A changed regular environment is a distinct invocation. Both results
+# must refer to the same selected document for each invocation.
+printf "bu'a\t-\tA\nda\t-\tA\n" > "$tmp/env-revision"
+source="ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei"
+verify "$tmp/env-revision" 0 "$source" > "$tmp/revision-a" 2> "$tmp/verdict"
+grep -F '(b0 : A -> Prop)' "$tmp/revision-a"
+grep -Fx RUST_VERIFIED "$tmp/verdict"
+grep -Fx LEAN_VERIFIED "$tmp/verdict"
+printf "bu'a\t-\tB\nda\t-\tB\n" > "$tmp/env-revision"
+verify "$tmp/env-revision" 0 "$source" > "$tmp/revision-b" 2> "$tmp/verdict"
+grep -F '(b0 : B -> Prop)' "$tmp/revision-b"
+grep -Fx RUST_VERIFIED "$tmp/verdict"
+grep -Fx LEAN_VERIFIED "$tmp/verdict"
+if cmp -s "$tmp/revision-a" "$tmp/revision-b"; then exit 1; fi
 # The proof audit fails closed, including an ostensibly successful process.
 status=0
 printf "%s\n" "'flpTheorem' depends on axioms: [sorryAx]" > "$tmp/fake"

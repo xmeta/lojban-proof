@@ -60,7 +60,11 @@ dependent kernel checks generated Pi/lambda terms in the shared
 forall/implication subset; existential statements are explicitly
 Rust-unsupported, not certified by Rust. Search is intentionally bounded
 and incomplete; a failure to find a proof is not a disproof. The raw
-Lean emission is a candidate, not verification.
+Lean emission is a candidate, not verification. The combined verifier reads
+one bounded regular environment file and elaborates once; both backends use
+the same immutable document and selected statement. It rejects special files
+and bounds the combined process even if the path changes during open.
+Separate invocations after edits are separate verification results.
 
 Limits: 16 KiB source, 32 KiB environment, 8192 AST nodes, 192 AST
 depth, 64 index digits, 256 declarations/binders/aliases/statements,
