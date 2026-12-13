@@ -1,0 +1,7 @@
+0 + n = n
+induction n
+rfl
+name_step
+rewrite Nat.add_succ
+rewrite ih
+rfl
