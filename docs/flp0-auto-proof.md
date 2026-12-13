@@ -1,6 +1,6 @@
 # FLP-0 end-to-end experimental bridge (#18)
 
-This draft combines the unmerged FLP and search branches for integration testing only. Do not merge it as a substitute for the separate reviews of #12, #16, and #17.
+This bridge builds on the independently reviewed FLP profile (#12), project license (#16) and implication search (#17). Both local entry points verify the pinned lockfile and notice hashes before compiling.
 
 Pipeline: pinned PEG -> validated canonical FLP -> bounded Type arena -> untrusted search -> Rust kernel check -> bounded Lean source -> optional actual Lean check.
 

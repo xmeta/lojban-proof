@@ -9,6 +9,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 test "$(git -C "$upstream" rev-parse HEAD)" = bf8760c5fbc25a64a760a59f2cd082e447a7d455
 test -z "$(git -C "$upstream" status --porcelain)"
+(cd "$upstream" && sha256sum --check --status -) < "$here/peg.sha256"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cargo build --manifest-path "$upstream/Cargo.toml" --target-dir "$tmp/peg" --release --offline --locked --lib
@@ -68,6 +69,15 @@ audit_negative 124 7 "" LEAN_TIMEOUT
 audit_negative 1 8 "'flpTheorem' does not depend on any axioms" "LEAN_FAILED: exit 1"
 audit_negative 0 9 "'flpTheorem' depends on axioms: [sorryAx]" LEAN_AUDIT_FAILED
 audit_negative 0 9 "'flpTheorem' does not depend on any axioms"$'\nwarning' LEAN_AUDIT_FAILED
+# Inject a bad audit only in this subshell. No candidate may leak on stdout.
+(
+    timeout() { echo "'flpTheorem' depends on axioms: [sorryAx]"; }
+    rejected=0
+    verify "lo du'u broda kei cu nibli lo du'u broda kei" > "$tmp/blocked" 2> "$tmp/blocked.err" || rejected=$?
+    test "$rejected" = 9
+    test ! -s "$tmp/blocked"
+    grep -Fx LEAN_AUDIT_FAILED "$tmp/blocked.err"
+)
 # An unprovable-in-empty-context atom implication still has a source map.
 "$tmp/flp0-prove" --explain "lo du'u broda kei cu nibli lo du'u brode kei" > "$tmp/map" 2> "$tmp/status"
 test "$(cat "$tmp/status")" = 'ELABORATED; PROOF_NOT_RUN'
