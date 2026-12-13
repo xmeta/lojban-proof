@@ -15,3 +15,11 @@ bash experiments/flp0/run-e2e.sh /path/to/lojban_peg_rs
 ```
 
 No asset is fetched by the script. Synthetic bridge tests can run in normal CI without these external tools; they are not equivalent to PEG/Lean integration tests. The FLP integration job verifies [parser provenance](peg-dependency.md) hashes and runs the real pipeline including composition and the Lean search corpus. Final integration requires independently approved dependencies, current main, full validation and independent review.
+
+## Inspect the proposition without proof search
+
+```sh
+bash experiments/flp0/run-e2e.sh ../proof-peg --explain "lo du'u broda kei cu nibli lo du'u brode kei"
+```
+
+This offline command needs the pinned parser and Rust only. Each TSV row contains the original arena ID, a zero-based half-open UTF-8 byte range, the exact source slice, its IR node and the corresponding Lean type expression. IDs refer to occurrences before search interns equivalent types. Children precede their parent and the final row is the entire goal. Canonical FLP rejects tabs and line breaks. No source text is inserted into executable Lean. The status is ELABORATED with proof search and Lean both skipped, even for a provable formula.

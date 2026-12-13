@@ -36,11 +36,24 @@ fn expected_rule(word: &str) -> Option<&'static str> {
     }
 }
 
-fn formula(tokens: &[&str], pos: &mut usize, depth: usize) -> Result<Formula, Error> {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Parsed {
+    pub formula: Formula,
+    // One half-open byte range per subformula in lowering order.
+    pub spans: Vec<std::ops::Range<usize>>,
+}
+
+fn formula(
+    tokens: &[&str],
+    pos: &mut usize,
+    depth: usize,
+    spans: &mut Vec<std::ops::Range<usize>>,
+) -> Result<Formula, Error> {
     if depth >= MAX_DEPTH {
         return Err(Error::Limit);
     }
-    match tokens.get(*pos).copied() {
+    let start = *pos;
+    let result = match tokens.get(*pos).copied() {
         Some("broda" | "brode" | "brodi") => {
             let n = match tokens[*pos] {
                 "broda" => 0,
@@ -52,14 +65,16 @@ fn formula(tokens: &[&str], pos: &mut usize, depth: usize) -> Result<Formula, Er
         }
         Some("lo") => {
             take(tokens, pos, &["lo", "du'u"])?;
-            let a = formula(tokens, pos, depth + 1)?;
+            let a = formula(tokens, pos, depth + 1, spans)?;
             take(tokens, pos, &["kei", "cu", "nibli", "lo", "du'u"])?;
-            let b = formula(tokens, pos, depth + 1)?;
+            let b = formula(tokens, pos, depth + 1, spans)?;
             take(tokens, pos, &["kei"])?;
             Ok(Formula::Arrow(Box::new(a), Box::new(b)))
         }
         _ => Err(Error::Profile),
-    }
+    }?;
+    spans.push(start..*pos);
+    Ok(result)
 }
 
 fn take(tokens: &[&str], pos: &mut usize, expected: &[&str]) -> Result<(), Error> {
@@ -90,7 +105,7 @@ pub(crate) fn validate_parse(
 pub(crate) fn validate_events<'a>(
     source: &'a str,
     events: impl IntoIterator<Item = (u32, Option<&'static str>, bool, usize)>,
-) -> Result<Formula, Error> {
+) -> Result<Parsed, Error> {
     if source.len() > MAX_BYTES {
         return Err(Error::Limit);
     }
@@ -144,11 +159,16 @@ pub(crate) fn validate_events<'a>(
     }
     let tokens: Vec<_> = leaves.iter().map(|t| t.0).collect();
     let mut pos = 0;
-    let result = formula(&tokens, &mut pos, 0)?;
+    let mut spans = Vec::new();
+    let formula = formula(&tokens, &mut pos, 0, &mut spans)?;
     if pos != tokens.len() {
         return Err(Error::Profile);
     }
-    Ok(result)
+    // Convert token ranges only after complete consumption and AST validation.
+    for span in &mut spans {
+        *span = leaves[span.start].2..leaves[span.end - 1].3;
+    }
+    Ok(Parsed { formula, spans })
 }
 
 #[cfg(test)]
@@ -166,7 +186,13 @@ mod tests {
     #[test]
     fn fixture_and_invalid_events() {
         let good = atom_events();
-        assert_eq!(validate_events("broda", good.clone()).unwrap().lean(), "P0");
+        assert_eq!(
+            validate_events("broda", good.clone())
+                .unwrap()
+                .formula
+                .lean(),
+            "P0"
+        );
         let mut cases = Vec::new();
         let mut x = good.clone();
         x[1].1 = None;
@@ -232,7 +258,7 @@ mod tests {
         for depth in 0..=MAX_DEPTH {
             let tokens: Vec<_> = source.split(' ').collect();
             let mut pos = 0;
-            let result = formula(&tokens, &mut pos, 0);
+            let result = formula(&tokens, &mut pos, 0, &mut Vec::new());
             if depth < MAX_DEPTH {
                 assert!(result.is_ok(), "depth={depth}");
                 assert_eq!(pos, tokens.len());

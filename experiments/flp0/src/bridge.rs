@@ -113,6 +113,24 @@ impl Output {
     }
 }
 
+/// Report source slices separately from the executable Lean output.
+pub(crate) fn explain(parsed: &crate::profile::Parsed, source: &str) -> Result<String, Failure> {
+    let mut types = Vec::new();
+    let goal = lower(&parsed.formula, &mut types, 0)?;
+    if types.len() != parsed.spans.len() || parsed.spans[goal] != (0..source.len()) {
+        return Err(Failure::Internal);
+    }
+    let mut out = Output(String::new());
+    out.push("id\tbytes\tsource\tir\tlean\n")?;
+    for (id, range) in parsed.spans.iter().enumerate() {
+        let text = source.get(range.clone()).ok_or(Failure::Internal)?;
+        out.push(&format!("{id}\t{range:?}\t{text}\t{:?}\t", types[id]))?;
+        out.ty(&types, id, 0)?;
+        out.push("\n")?;
+    }
+    Ok(out.0)
+}
+
 /// Produce Lean source only after the Rust kernel checks a witness at the
 /// original FLP proposition. Success does NOT mean Lean has run.
 pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
@@ -150,6 +168,20 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explanation_checks_spans_and_never_proves() {
+        let mut parsed = crate::profile::Parsed {
+            formula: Formula::Atom(0),
+            spans: vec![0..5],
+        };
+        assert_eq!(
+            explain(&parsed, "broda").unwrap(),
+            "id\tbytes\tsource\tir\tlean\n0\t0..5\tbroda\tAtom(0)\tP0\n"
+        );
+        parsed.spans.clear();
+        assert_eq!(explain(&parsed, "broda"), Err(Failure::Internal));
+    }
 
     #[test]
     fn checker_limits_are_distinct_from_rejections() {

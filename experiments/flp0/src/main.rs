@@ -1,31 +1,11 @@
 //! Standalone FLP-0 experiment, not a theorem checker.
 #![forbid(unsafe_code)]
-use lojban_peg_rs::{LojbanParser, StartRule};
-
+mod adapter;
+use adapter::elaborate;
+use lojban_peg_rs::LojbanParser;
 mod profile;
 #[cfg(test)]
-use profile::MAX_DEPTH;
-use profile::{validate_events, validate_parse, Error, Formula, MAX_BYTES};
-
-fn elaborate(parser: &mut LojbanParser, source: &str) -> Result<Formula, Error> {
-    if source.len() > MAX_BYTES {
-        return Err(Error::Limit);
-    }
-    let end = parser.parse_bytes_ast(source.as_bytes(), StartRule::LojbanText);
-    validate_parse(
-        source,
-        end,
-        parser.limit_error().is_some(),
-        parser.ast_truncated(),
-    )?;
-    validate_events(
-        source,
-        parser
-            .ast_events()
-            .map(|e| (e.rule_id, e.rule_name(), e.is_exit, e.pos as usize)),
-    )
-}
-
+use profile::{Error, MAX_BYTES, MAX_DEPTH};
 fn main() {
     let mut args = std::env::args_os().skip(1);
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
@@ -37,7 +17,7 @@ fn main() {
     }
     let mut parser = Box::new(LojbanParser::new());
     match elaborate(&mut parser, &source) {
-        Ok(f) => println!("ELABORATED (not proved): {}", f.lean()),
+        Ok(f) => println!("ELABORATED (not proved): {}", f.formula.lean()),
         Err(e) => {
             eprintln!("{e:?}");
             std::process::exit(1);
@@ -58,20 +38,31 @@ mod tests {
             ("brodi", "P2"),
             (ID, "(P0 -> P0)"),
         ] {
-            assert_eq!(elaborate(&mut p, s).unwrap().lean(), t);
+            assert_eq!(elaborate(&mut p, s).unwrap().formula.lean(), t);
         }
     }
+    #[test]
+    fn repeated_occurrences_keep_distinct_byte_ranges() {
+        let mut p = Box::new(LojbanParser::new());
+        let source = format!("lo du'u broda kei cu nibli lo du'u {ID} kei");
+        let parsed = elaborate(&mut p, &source).unwrap();
+        let parts: Vec<_> = parsed.spans.iter().map(|r| &source[r.clone()]).collect();
+        assert_eq!(parts, ["broda", "broda", "broda", ID, &source]);
+        assert!(parsed.spans[0].end < parsed.spans[1].start);
+        assert!(parsed.spans[1].end < parsed.spans[2].start);
+    }
+
     #[test]
     fn nested_association() {
         let mut p = Box::new(LojbanParser::new());
         let left = format!("lo du'u {ID} kei cu nibli lo du'u brodi kei");
         let right = format!("lo du'u brodi kei cu nibli lo du'u {ID} kei");
         assert_eq!(
-            elaborate(&mut p, &left).unwrap().lean(),
+            elaborate(&mut p, &left).unwrap().formula.lean(),
             "((P0 -> P0) -> P2)"
         );
         assert_eq!(
-            elaborate(&mut p, &right).unwrap().lean(),
+            elaborate(&mut p, &right).unwrap().formula.lean(),
             "(P2 -> (P0 -> P0))"
         );
     }
@@ -106,6 +97,7 @@ mod tests {
         assert_eq!(
             elaborate(&mut p, "lo du'u broda kei cu nibli lo du'u brode kei")
                 .unwrap()
+                .formula
                 .lean(),
             "(P0 -> P1)"
         );

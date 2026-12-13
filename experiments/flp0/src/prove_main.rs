@@ -1,40 +1,23 @@
-//! Local FLP-0 auto-proof experiment. Stdout is candidate Lean source.
+//! Local FLP-0 auto-proof experiment. With --explain stdout is TSV, otherwise it is candidate Lean source.
 #![forbid(unsafe_code)]
+mod adapter;
 mod bridge;
 mod profile;
-use lojban_peg_rs::{LojbanParser, StartRule};
-use profile::{validate_events, validate_parse, Error, Formula, MAX_BYTES};
-
-fn elaborate(parser: &mut LojbanParser, source: &str) -> Result<Formula, Error> {
-    if source.len() > MAX_BYTES {
-        return Err(Error::Limit);
-    }
-    let end = parser.parse_bytes_ast(source.as_bytes(), StartRule::LojbanText);
-    validate_parse(
-        source,
-        end,
-        parser.limit_error().is_some(),
-        parser.ast_truncated(),
-    )?;
-    validate_events(
-        source,
-        parser
-            .ast_events()
-            .map(|e| (e.rule_id, e.rule_name(), e.is_exit, e.pos as usize)),
-    )
-}
-
+use adapter::elaborate;
+use lojban_peg_rs::LojbanParser;
+use profile::Error;
 fn main() {
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os().skip(1).peekable();
+    let explain = args.next_if(|arg| arg == "--explain").is_some();
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove 'canonical formula'");
+        eprintln!("Usage: flp0-prove [--explain] 'canonical formula'");
         std::process::exit(2);
     };
     if args.next().is_some() {
         std::process::exit(2);
     }
     let mut parser = Box::new(LojbanParser::new());
-    let formula = match elaborate(&mut parser, &source) {
+    let parsed = match elaborate(&mut parser, &source) {
         Ok(f) => f,
         Err(Error::Limit) => {
             eprintln!("LIMIT");
@@ -45,7 +28,16 @@ fn main() {
             std::process::exit(1);
         }
     };
-    match bridge::certify(&formula) {
+    let result = if explain {
+        bridge::explain(&parsed, &source)
+    } else {
+        bridge::certify(&parsed.formula)
+    };
+    match result {
+        Ok(report) if explain => {
+            eprintln!("ELABORATED; PROOF_NOT_RUN");
+            print!("{report}");
+        }
         Ok(lean) => {
             eprintln!("RUST_VERIFIED; LEAN_NOT_RUN");
             print!("{lean}");
