@@ -13,7 +13,15 @@ const MAX_RENDER_DEPTH: usize = 128;
 pub(crate) enum Failure {
     NotFound,
     Limit,
+    CheckerRejected,
     Internal,
+}
+
+fn checker_failure(error: lojban_proof::Error) -> Failure {
+    match error {
+        lojban_proof::Error::Limit => Failure::Limit,
+        _ => Failure::CheckerRejected,
+    }
 }
 
 fn lower(formula: &Formula, types: &mut Vec<Type>, depth: usize) -> Result<usize, Failure> {
@@ -114,12 +122,12 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
         SearchResult::Found(w) => w,
         SearchResult::NotFound => return Err(Failure::NotFound),
         SearchResult::Limit => return Err(Failure::Limit),
-        SearchResult::Malformed | SearchResult::CheckerRejected(_) => {
+        SearchResult::CheckerRejected(error) => return Err(checker_failure(error)),
+        SearchResult::Malformed => {
             return Err(Failure::Internal);
         }
     };
-    check(&witness.types, &witness.terms, witness.goal, witness.root)
-        .map_err(|_| Failure::Internal)?;
+    check(&witness.types, &witness.terms, witness.goal, witness.root).map_err(checker_failure)?;
     // Independently compare the original source-derived formula to the
     // search goal, rather than trusting the search's selected theorem.
     let mut original = Output(String::new());
@@ -142,6 +150,15 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checker_limits_are_distinct_from_rejections() {
+        use lojban_proof::Error::*;
+        assert_eq!(checker_failure(Limit), Failure::Limit);
+        for error in [Unbound, TypeMismatch, Malformed] {
+            assert_eq!(checker_failure(error), Failure::CheckerRejected);
+        }
+    }
 
     fn arrow(a: Formula, b: Formula) -> Formula {
         Formula::Arrow(Box::new(a), Box::new(b))

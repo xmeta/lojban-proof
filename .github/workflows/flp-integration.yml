@@ -37,3 +37,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Real PEG, Lean proof, axiom audit and expected rejection
         run: bash experiments/flp0/run.sh proof-peg --lean
+      - name: Check search witnesses with Lean
+        run: bash scripts/check-lean-search.sh
+      - name: Verify real FLP proofs through both checkers
+        run: bash experiments/flp0/run-e2e.sh proof-peg

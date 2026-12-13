@@ -58,6 +58,10 @@ fn main() {
             eprintln!("LIMIT");
             std::process::exit(4);
         }
+        Err(bridge::Failure::CheckerRejected) => {
+            eprintln!("CHECKER_REJECTED");
+            std::process::exit(6);
+        }
         Err(bridge::Failure::Internal) => {
             eprintln!("INTERNAL_ERROR");
             std::process::exit(5);

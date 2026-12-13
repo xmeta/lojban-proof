@@ -7,7 +7,7 @@ fi
 upstream=$(realpath "$1")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
-test "$(git -C "$upstream" rev-parse HEAD)" = 43f60919872aa704b4def08ad6fba74c49c4a6c0
+test "$(git -C "$upstream" rev-parse HEAD)" = bf8760c5fbc25a64a760a59f2cd082e447a7d455
 test -z "$(git -C "$upstream" status --porcelain)"
 toolchain=leanprover/lean4:v4.35.0
 elan toolchain list | grep -Fx "$toolchain" >/dev/null
@@ -38,6 +38,8 @@ negative() {
 }
 positive Identity "lo du'u broda kei cu nibli lo du'u broda kei" '(P0 -> P0)'
 positive Constant "lo du'u broda kei cu nibli lo du'u lo du'u brode kei cu nibli lo du'u broda kei kei" '(P0 -> (P1 -> P0))'
+imp() { printf "lo du'u %s kei cu nibli lo du'u %s kei" "$1" "$2"; }
+positive Composition "$(imp "$(imp brode brodi)" "$(imp "$(imp broda brode)" "$(imp broda brodi)")")" '((P1 -> P2) -> ((P0 -> P1) -> (P0 -> P2)))'
 negative "lo du'u broda kei cu nibli lo du'u brode kei" 3 NOT_FOUND
 negative "ganai broda gi broda" 1 'INPUT_REJECTED: Profile'
 negative "$(printf '%4097s' '')" 4 LIMIT
