@@ -39,14 +39,21 @@ class Syntax(unittest.TestCase):
         def fake(goal, steps):
             done = steps == ["intro h0", "exact h0"]
             return proof.Result("VERIFIED" if done else "OPEN", "goal")
-        commands = "intro h0\n" + "x" * (proof.MAX_LINE + 100) + "\nexact h0\n"
-        output, error = StringIO(), StringIO()
-        with patch("proof.check", side_effect=fake), patch("sys.stdin", StringIO(commands)), \
-                contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
-            result = proof.interactive("P -> P")
-        self.assertEqual(result.status, "VERIFIED")
-        self.assertIn("INVALID line limit", error.getvalue())
-        self.assertIn("Replay:\nP -> P\nintro h0\nexact h0\n", output.getvalue())
+        # Lengths around the reader's chunk size: the rejected line must be
+        # dropped whole, and the next command must not be dropped with it.
+        long_lines = ["x" * (proof.MAX_LINE + extra) for extra in (1, 2, 3, 100)]
+        long_lines.append("x" * proof.MAX_LINE + "\r")
+        for line in long_lines:
+            with self.subTest(length=len(line)):
+                commands = "intro h0\n" + line + "\nexact h0\n"
+                output, error = StringIO(), StringIO()
+                with patch("proof.check", side_effect=fake), \
+                        patch("sys.stdin", StringIO(commands)), \
+                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
+                    result = proof.interactive("P -> P")
+                self.assertEqual(result.status, "VERIFIED")
+                self.assertIn("INVALID line limit", error.getvalue())
+                self.assertIn("Replay:\nP -> P\nintro h0\nexact h0\n", output.getvalue())
 
     def test_timeout(self):
         with patch("proof.run_bounded", side_effect=subprocess.TimeoutExpired("lean", 120)):
