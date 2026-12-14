@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify && "$2" != --countermodel ) ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain FORMULA | --verify FORMULA | --countermodel FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain|--verify|--countermodel|--certificate|--check-certificate FORMULA]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -23,6 +23,10 @@ if [[ $# == 3 && "$2" == --explain ]]; then
 fi
 if [[ $# == 3 && "$2" == --countermodel ]]; then
     "$tmp/flp0-prove" --countermodel "$3"
+    exit 0
+fi
+if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate ) ]]; then
+    "$tmp/flp0-prove" "$2" "$3"
     exit 0
 fi
 toolchain=leanprover/lean4:v4.35.0
@@ -126,3 +130,45 @@ status=0
 timeout 120s elan run "$toolchain" lean "$tmp/Bad.lean" > "$tmp/bad.log" 2>&1 || status=$?
 test "$status" = 1
 grep -i 'type mismatch' "$tmp/bad.log"
+# Source-bound export and independent verification in fresh CLI processes.
+src="lo du'u broda kei cu nibli lo du'u broda kei"
+other="lo du'u brode kei cu nibli lo du'u brode kei"
+"$tmp/flp0-prove" --certificate "$src" > "$tmp/source.lpf" 2> "$tmp/status"
+grep -Fx 'SOURCE_CERTIFICATE_EXPORTED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/status"
+"$tmp/flp0-prove" --certificate "$src" > "$tmp/repeat.lpf" 2> "$tmp/status"
+cmp "$tmp/source.lpf" "$tmp/repeat.lpf"
+"$tmp/flp0-prove" --check-certificate "$src" < "$tmp/source.lpf" > "$tmp/report"
+grep -Fx 'SOURCE_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/report"
+"$tmp/flp0-prove" --certificate "$other" > "$tmp/other.lpf"
+# Both the outer source and the inner checked theorem must match. An
+# attacker who changes the source in a valid artifact is still rejected.
+python3 - "$tmp/other.lpf" "$tmp/forged.lpf" "$src" <<'PY'
+import pathlib, struct, sys
+data = pathlib.Path(sys.argv[1]).read_bytes()
+n, c = struct.unpack_from("<II", data, 8)
+src = sys.argv[3].encode()
+assert len(data) == 16 + n + c
+pathlib.Path(sys.argv[2]).write_bytes(data[:8] + struct.pack("<II", len(src), c) + src + data[16+n:])
+PY
+for artifact in "$tmp/other.lpf" "$tmp/forged.lpf"; do
+    status=0
+    "$tmp/flp0-prove" --check-certificate "$src" < "$artifact" > "$tmp/rejected.out" 2> "$tmp/rejected.err" || status=$?
+    test "$status" = 6
+    test ! -s "$tmp/rejected.out"
+    grep -Fx CERTIFICATE_REJECTED "$tmp/rejected.err"
+done
+# Check the exact certificate witness in the reference Lean environment.
+python3 - "$tmp/source.lpf" "$tmp/core.lpc" <<'PY'
+import pathlib, struct, sys
+data = pathlib.Path(sys.argv[1]).read_bytes()
+n, c = struct.unpack_from("<II", data, 8)
+assert len(data) == 16 + n + c
+pathlib.Path(sys.argv[2]).write_bytes(data[16+n:])
+PY
+cargo run --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --release --locked --offline --quiet --example proof_certificate -- lean < "$tmp/core.lpc" > "$tmp/SourceCertificate.lean"
+# A separate reference goal catches a plausible but wrong translation.
+printf '\ntheorem expected (P Q R : Prop) : P -> P := lp0 P Q R\n#print axioms expected\n' >> "$tmp/SourceCertificate.lean"
+timeout -k 5s 120s elan run "$toolchain" lean "$tmp/SourceCertificate.lean" > "$tmp/source-lean.log" 2>&1
+printf "'lp0' does not depend on any axioms\n'expected' does not depend on any axioms\n" > "$tmp/source-lean.expected"
+diff -u "$tmp/source-lean.expected" "$tmp/source-lean.log"
+echo FLP0_SOURCE_CERTIFICATE_PASSED

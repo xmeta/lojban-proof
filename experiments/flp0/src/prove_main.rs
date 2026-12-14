@@ -6,12 +6,28 @@ mod profile;
 use adapter::elaborate;
 use lojban_peg_rs::LojbanParser;
 use profile::Error;
+use std::io::{Read, Write};
+
+fn fail(failure: bridge::Failure) -> ! {
+    let (label, code) = match failure {
+        bridge::Failure::NotFound => ("NOT_FOUND", 3),
+        bridge::Failure::Limit => ("LIMIT", 4),
+        bridge::Failure::CheckerRejected => ("CHECKER_REJECTED", 6),
+        bridge::Failure::CertificateRejected => ("CERTIFICATE_REJECTED", 6),
+        bridge::Failure::Internal => ("INTERNAL_ERROR", 5),
+    };
+    eprintln!("{label}");
+    std::process::exit(code);
+}
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
     let explain = args.next_if(|arg| arg == "--explain").is_some();
     let model = !explain && args.next_if(|arg| arg == "--countermodel").is_some();
+    let export = !explain && !model && args.next_if(|arg| arg == "--certificate").is_some();
+    let recheck =
+        !explain && !model && !export && args.next_if(|arg| arg == "--check-certificate").is_some();
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove [--explain|--countermodel] 'canonical formula'");
+        eprintln!("Usage: flp0-prove [--explain|--countermodel|--certificate|--check-certificate] 'canonical formula'");
         std::process::exit(2);
     };
     if args.next().is_some() {
@@ -29,6 +45,24 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if export {
+        let bytes = bridge::source_certificate(&parsed, &source).unwrap_or_else(|e| fail(e));
+        std::io::stdout()
+            .write_all(&bytes)
+            .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        eprintln!("SOURCE_CERTIFICATE_EXPORTED; RUST_VERIFIED; LEAN_NOT_RUN");
+        return;
+    }
+    if recheck {
+        let mut bytes = Vec::new();
+        std::io::stdin()
+            .take((bridge::MAX_CERT_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        bridge::check_source_certificate(&parsed, &source, &bytes).unwrap_or_else(|e| fail(e));
+        println!("SOURCE_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN");
+        return;
+    }
     let result = if explain {
         bridge::explain(&parsed, &source)
     } else if model {
@@ -49,21 +83,6 @@ fn main() {
             eprintln!("RUST_VERIFIED; LEAN_NOT_RUN");
             print!("{lean}");
         }
-        Err(bridge::Failure::NotFound) => {
-            eprintln!("NOT_FOUND");
-            std::process::exit(3);
-        }
-        Err(bridge::Failure::Limit) => {
-            eprintln!("LIMIT");
-            std::process::exit(4);
-        }
-        Err(bridge::Failure::CheckerRejected) => {
-            eprintln!("CHECKER_REJECTED");
-            std::process::exit(6);
-        }
-        Err(bridge::Failure::Internal) => {
-            eprintln!("INTERNAL_ERROR");
-            std::process::exit(5);
-        }
+        Err(e) => fail(e),
     }
 }
