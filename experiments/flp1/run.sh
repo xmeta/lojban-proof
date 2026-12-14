@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# != 1 && $# != 5 ]]; then
-  echo 'usage: run.sh PEG [explain|verify ENV INDEX SOURCE]' >&2; exit 2
+  echo 'usage: run.sh PEG [explain|verify|bound-certificate|check-bound-certificate ENV INDEX SOURCE]' >&2; exit 2
 fi
 peg=$(realpath "$1")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -59,6 +59,7 @@ if [[ $# == 5 ]]; then
   case "$2" in
     explain) "$tmp/flp1" explain "$3" "$4" "$5";;
     verify) verify "$3" "$4" "$5";;
+    bound-certificate|check-bound-certificate) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
     *) exit 2;;
   esac
   exit 0
@@ -132,6 +133,30 @@ grep -F '(b0 : B -> Prop)' "$tmp/revision-b"
 grep -Fx RUST_VERIFIED "$tmp/verdict"
 grep -Fx LEAN_VERIFIED "$tmp/verdict"
 if cmp -s "$tmp/revision-a" "$tmp/revision-b"; then exit 1; fi
+# Recheck a source-and-environment-bound certificate in a fresh process.
+printf "ko'a\t-\tA\nblanu\t-\tA\n" > "$tmp/bound-env"
+bound_source="lo du'u ko'a cu blanu kei cu nibli lo du'u ko'a cu blanu kei"
+"$tmp/flp1" bound-certificate "$tmp/bound-env" 0 "$bound_source" > "$tmp/bound.lpf"
+"$tmp/flp1" check-bound-certificate "$tmp/bound-env" 0 "$bound_source" < "$tmp/bound.lpf" > "$tmp/bound-status"
+grep -Fx 'BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/bound-status"
+printf "ko'a\t-\tB\nblanu\t-\tB\n" > "$tmp/bound-other-env"
+status=0
+"$tmp/flp1" check-bound-certificate "$tmp/bound-other-env" 0 "$bound_source" < "$tmp/bound.lpf" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+python3 - "$tmp/bound.lpf" "$tmp/bound-core.lpc" <<'PY'
+import pathlib, struct, sys
+data = pathlib.Path(sys.argv[1]).read_bytes()
+e, s, c, i = struct.unpack_from("<IIII", data, 8)
+assert data[:8] == b"LPFLP101" and i == 0 and len(data) == 24 + e + s + c
+pathlib.Path(sys.argv[2]).write_bytes(data[24+e+s:])
+PY
+cargo run --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --release --locked --offline --quiet --example proof_certificate -- lean < "$tmp/bound-core.lpc" > "$tmp/Bound.lean"
+printf '\ntheorem expected (A : Type) (x : A) (p : A → Prop) : p x → p x := lp0 A x p\n#print axioms expected\n' >> "$tmp/Bound.lean"
+timeout -k 5s 120s elan run "$toolchain" lean "$tmp/Bound.lean" > "$tmp/bound-lean.log" 2>&1
+printf "'lp0' does not depend on any axioms\n'expected' does not depend on any axioms\n" > "$tmp/bound-lean.expected"
+diff -u "$tmp/bound-lean.expected" "$tmp/bound-lean.log"
+echo FLP1_BOUND_CERTIFICATE_PASSED
 # The proof audit fails closed, including an ostensibly successful process.
 status=0
 printf "%s\n" "'flpTheorem' depends on axioms: [sorryAx]" > "$tmp/fake"

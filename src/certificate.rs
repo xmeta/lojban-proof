@@ -66,6 +66,33 @@ impl Verified {
             == canonical_root(goal.arena().nodes(), goal.root())?)
     }
 
+    /// Compare to a closed, independently lowered proposition from any
+    /// frontend. Validate the supplied arena and its Prop type before
+    /// structural canonicalization. No search or proof synthesis.
+    pub fn matches_closed_goal(&self, nodes: &[Expr], root: Id) -> R<bool> {
+        if nodes.len() >= MAX {
+            return Err(Error::Limit);
+        }
+        if root >= nodes.len() {
+            return Err(Error::Malformed);
+        }
+        let mut goal = nodes.to_vec();
+        let prop = goal.len();
+        goal.push(Expr::Sort(0));
+        dependent::check(
+            &goal,
+            &[Definition {
+                ty: prop,
+                value: root,
+            }],
+        )
+        .map_err(kernel)?;
+        if self.definitions.len() != 1 || self.dependencies[0].sort != 0 {
+            return Ok(false);
+        }
+        Ok(canonical_root(&self.nodes, self.definitions[0].ty)? == canonical_root(nodes, root)?)
+    }
+
     /// Exact structural type matches in this checked, canonical environment.
     /// This is not conversion, unification, or a proof-search decision.
     pub fn matching_theorems(&self, declaration: usize) -> R<Vec<usize>> {
