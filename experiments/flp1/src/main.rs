@@ -13,7 +13,7 @@ fn run() -> std::result::Result<(), String> {
         .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
-        return Err("usage: flp1 explain|lean|rust|verify ENV INDEX SOURCE".into());
+        return Err("usage: flp1 explain|lean|rust|verify|certificate ENV INDEX SOURCE".into());
     }
     use std::io::Read;
     // Reject special files before opening, and validate the opened handle too.
@@ -64,6 +64,17 @@ fn run() -> std::result::Result<(), String> {
             if v != proof::Verdict::Verified {
                 return Err("Rust did not verify".into());
             }
+        }
+        "certificate" => {
+            use std::io::Write;
+            let bytes = proof::certificate(&doc, index).map_err(|e| format!("{e:?}"))?;
+            std::io::stdout()
+                .write_all(&bytes)
+                .map_err(|e| e.to_string())?;
+            eprintln!(
+                "RUST_CHECKED_ENVIRONMENT; LEAN_NOT_RUN; statement={index}; span={:?}",
+                s.span
+            );
         }
         "verify" => {
             // Both backends consume this exact document and statement. Do not

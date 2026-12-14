@@ -86,6 +86,30 @@ fn quantifiers_and_shared_kernel() {
     );
     reject("ro bu'a ro da zo'u da cu bu'a .i da cu bu'a", Kind::Unbound);
 }
+
+#[test]
+fn certificate_from_real_lojban_and_reparse() {
+    let source = "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei";
+    let doc = parse(source);
+    let bytes = certificate(&doc, 0).unwrap();
+    let verified = lojban_proof::certificate::verify(&bytes).unwrap();
+    assert_eq!(verified.dependencies()[0].sort, 0);
+    assert!(verified.dependencies()[0].direct.is_empty());
+    assert_eq!(bytes, certificate(&parse(source), 0).unwrap());
+    let changed = parse(
+        "ro bu'e ro da ro di zo'u lo du'u da cu bu'e di kei cu nibli lo du'u da cu bu'e di kei",
+    );
+    assert_ne!(bytes, certificate(&changed, 0).unwrap());
+    assert_eq!(
+        certificate(&parse("su'o bu'a ro da zo'u da cu bu'a"), 0),
+        Err(Verdict::Unsupported)
+    );
+    assert_eq!(
+        certificate(&parse("ro bu'a ro da zo'u da cu bu'a"), 0),
+        Err(Verdict::NotFound)
+    );
+    assert_eq!(certificate(&doc, 1), Err(Verdict::Rejected));
+}
 #[test]
 fn references_and_revision() {
     let d = parse("ko'a cu blanu .i ko'e cu xunre .i go'e .i go'i xi re");

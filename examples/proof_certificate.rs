@@ -1,0 +1,73 @@
+//! The certificate transport is binary stdin/stdout. No cached verdict.
+use lojban_proof::{
+    certificate::{encode, verify, MAX_BYTES},
+    shared_ir::lower_implication,
+    Rule, Term, Type,
+};
+use std::io::{Read, Write};
+
+fn run() -> Result<(), String> {
+    let mut args = std::env::args_os().skip(1);
+    let mode = args.next().ok_or("expected demo, verify or lean")?;
+    if args.next().is_some() {
+        return Err("unexpected argument".into());
+    }
+    if mode == "demo" {
+        let p = lower_implication(
+            &[Type::Atom(0), Type::Arrow(0, 0)],
+            &[
+                Term {
+                    ty: 0,
+                    rule: Rule::Hyp(0),
+                },
+                Term {
+                    ty: 1,
+                    rule: Rule::Intro(0),
+                },
+            ],
+            1,
+            1,
+            &[0],
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        let bytes = encode(p.arena().nodes(), &[p.declaration()]).map_err(|e| format!("{e:?}"))?;
+        return std::io::stdout()
+            .write_all(&bytes)
+            .map_err(|e| e.to_string());
+    }
+    if mode != "verify" && mode != "lean" {
+        return Err("expected demo, verify or lean".into());
+    }
+    let mut input = Vec::new();
+    std::io::stdin()
+        .take((MAX_BYTES + 1) as u64)
+        .read_to_end(&mut input)
+        .map_err(|e| e.to_string())?;
+    let v = verify(&input).map_err(|e| format!("{e:?}"))?;
+    if mode == "lean" {
+        let source = v.lean_candidate().map_err(|e| format!("{e:?}"))?;
+        std::io::stdout()
+            .write_all(source.as_bytes())
+            .map_err(|e| e.to_string())?;
+        eprintln!("RUST_CHECKED_ENVIRONMENT; LEAN_NOT_RUN");
+    } else {
+        println!(
+            "RUST_CHECKED_ENVIRONMENT; {} declarations; explicit_axioms=0",
+            v.definitions().len()
+        );
+        for (i, d) in v.dependencies().iter().enumerate() {
+            println!(
+                "{i}\tsort={}\tdirect={:?}\ttransitive={:?}",
+                d.sort, d.direct, d.transitive
+            );
+        }
+    }
+    Ok(())
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}

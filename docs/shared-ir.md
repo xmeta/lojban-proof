@@ -42,6 +42,8 @@ FLP-1 integration suite exercises the migrated builder with the pinned PEG
 and Lean. The M0 gate makes the witness translation a preservation check,
 not an independent comparison of M0 rejection behavior.
 
+The [LPCORE01 certificate](proof-certificate.md) adds canonical structural
+serialization and a shared Lean renderer for checked declarations.
 Remaining #42 work includes source-occurrence maps, profile-level mappings,
 canonical serialization, common Lean elaboration/rendering, interactive
 integration, and explicit coverage/differential corpora. Equality,
