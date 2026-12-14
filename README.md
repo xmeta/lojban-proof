@@ -19,6 +19,9 @@ The separate [dependent core experiment](docs/dependent-core.md) checks
 closed definitions with Pi, lambda, application and a hierarchy of sorts.
 It is not used by the implication demo.
 
+[Shared IR phase 1](docs/shared-ir.md) reuses that representation for
+checked implication witnesses and the FLP-1 Rust proof path.
+
 The opt-in [FLP-1 experiment](docs/flp-1.md) explores typed, deterministic
 references, indexed pro-bridi and quantifiers. It does not change FLP-0.
 
