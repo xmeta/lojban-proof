@@ -7,12 +7,13 @@ struct Input {
     types: Vec<Type>,
     terms: Vec<Term>,
     invalid: bool,
+    limit: bool,
 }
 
 impl Input {
     fn push(&mut self, op: u32, a: u32, b: u32, c: u32) {
         if self.types.len() + self.terms.len() >= 2 * MAX_NODES {
-            self.invalid = true;
+            self.limit = true;
             return;
         }
         let ty = a as usize;
@@ -38,6 +39,9 @@ impl Input {
     }
 
     fn finish(self, goal: u32, root: u32) -> u32 {
+        if self.limit {
+            return 2;
+        }
         if self.invalid {
             return 1;
         }

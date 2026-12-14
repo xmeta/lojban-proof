@@ -25,11 +25,22 @@ audit() {
   esac
   cmp -s "$log" <(printf '%s\n' "'flpTheorem' does not depend on any axioms") || { echo LEAN_AUDIT_FAILED >&2; return 9; }
 }
+flp_failure() {
+  case "$1" in
+    3) return 3;;
+    124|137) echo FLP_TIMEOUT >&2; return 4;;
+    *) echo "FLP_PROCESS_FAILED ($1)" >&2; return 5;;
+  esac
+}
 verify() {
   local env=$1 index=$2 source=$3 status=0 verdict
   # Bound even a path replacement race during open; the verifier uses a
   # single bounded read and elaboration for both backends.
-  timeout -k 2s 15s "$tmp/flp1" verify "$env" "$index" "$source" > "$tmp/Proof.lean" 2> "$tmp/status" || { cat "$tmp/status" >&2; return 3; }
+  timeout -k 2s 15s "$tmp/flp1" verify "$env" "$index" "$source" > "$tmp/Proof.lean" 2> "$tmp/status" || status=$?
+  if (( status != 0 )); then
+    cat "$tmp/status" >&2
+    flp_failure "$status" || return $?
+  fi
   case "$(cat "$tmp/status")" in
     'ELABORATED; LEAN_NOT_RUN; RUST=Verified') verdict=RUST_VERIFIED;;
     'ELABORATED; LEAN_NOT_RUN; RUST=Unsupported') verdict=RUST_UNSUPPORTED;;
@@ -86,6 +97,19 @@ verify "$tmp/env" 1 "ko'a cu blanu .i go'a" > "$tmp/rejected" 2> "$tmp/rejected.
 test "$status" = 3
 test ! -s "$tmp/rejected"
 grep -F UnsupportedReference "$tmp/rejected.err"
+# A missing environment is an operational failure, not a rejected proof input.
+status=0
+verify "$tmp/missing-env" 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 5
+test ! -s "$tmp/rejected"
+grep -F 'environment metadata' "$tmp/rejected.err"
+# Malformed environment contents remain an input rejection.
+printf 'not-a-tsv-row\n' > "$tmp/env-malformed"
+status=0
+verify "$tmp/env-malformed" 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -F 'expected base, index and type TSV fields' "$tmp/rejected.err"
 # Regression for two inconsistent environment reads: reject a FIFO rather
 # than consuming separate A- and B-domain snapshots. No writer is needed.
 mkfifo "$tmp/env-fifo"
@@ -113,4 +137,16 @@ status=0
 printf "%s\n" "'flpTheorem' depends on axioms: [sorryAx]" > "$tmp/fake"
 audit 0 "$tmp/fake" || status=$?
 test "$status" = 9
+# Inject frontend process outcomes at the wrapper boundary, including a
+# partial candidate. Failure must never release that candidate to stdout.
+for pair in '1 5' '2 5' '3 3' '124 4' '137 4' '125 5' '126 5' '127 5' '101 5'; do
+  read -r child expected <<< "$pair"
+  (
+    timeout() { printf 'partial candidate\n'; return "$child"; }
+    status=0
+    verify "$tmp/env" 0 unused > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+    test "$status" = "$expected"
+    test ! -s "$tmp/rejected"
+  )
+done
 echo FLP1_INTEGRATION_PASSED

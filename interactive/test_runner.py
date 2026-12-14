@@ -1,5 +1,6 @@
 import contextlib
 from io import StringIO
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,10 +10,40 @@ import unittest
 from unittest.mock import patch
 
 import proof
-from runner import MAX_OUTPUT, OutputLimit, run_bounded
+from runner import MAX_OUTPUT, OutputLimit, _wait_bounded, run_bounded
 
 
 class Runner(unittest.TestCase):
+    def test_bounded_wait_kills_a_stuck_launcher(self):
+        class Process:
+            def __init__(self):
+                self.alive = True
+                self.wait_timeouts = []
+
+            def wait(self, timeout=None):
+                self.wait_timeouts.append(timeout)
+                if self.alive:
+                    raise subprocess.TimeoutExpired("checker", timeout)
+                return 0
+
+            def kill(self):
+                self.alive = False
+
+        process = Process()
+        self.assertEqual(_wait_bounded(process), 0)
+        self.assertEqual(process.wait_timeouts, [5, 1])
+
+    def test_bounded_wait_reports_unstoppable_launcher(self):
+        class Process:
+            def wait(self, timeout=None):
+                raise subprocess.TimeoutExpired("checker", timeout)
+
+            def kill(self):
+                pass
+
+        with self.assertRaisesRegex(OSError, "did not exit after forced termination"):
+            _wait_bounded(Process())
+
     def test_boundary_and_stderr(self):
         code, output = run_bounded(
             [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],
@@ -42,6 +73,39 @@ class Runner(unittest.TestCase):
             self.assertGreater(size, 0)
             time.sleep(0.3)
             self.assertEqual(marker.stat().st_size, size)
+
+    def test_normal_exit_stops_descendant_with_closed_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp, "running")
+            stop = Path(tmp, "stop")
+            child = (
+                "import pathlib,sys,time\n"
+                "p,stop=map(pathlib.Path,sys.argv[1:])\n"
+                "for i in range(300):\n"
+                "    if stop.exists(): break\n"
+                "    with p.open('ab') as f: f.write(b'x')\n"
+                "    time.sleep(0.03)\n")
+            parent = (
+                "import pathlib,subprocess,sys,time\n"
+                "subprocess.Popen([sys.executable,'-c',*sys.argv[1:]],"
+                "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
+                "while not pathlib.Path(sys.argv[2]).exists(): time.sleep(0.01)\n")
+            try:
+                self.assertEqual(run_bounded(
+                    [sys.executable, "-c", parent, child, str(marker), str(stop)],
+                    b"", timeout=10), (0, b""))
+                size = marker.stat().st_size
+                self.assertGreater(size, 0)
+                time.sleep(0.3)
+                self.assertEqual(marker.stat().st_size, size)
+            finally:
+                stop.touch()
+
+    @unittest.skipIf(os.name == "nt", "POSIX closed file descriptors")
+    def test_closed_output_preserves_checker_exit_status(self):
+        self.assertEqual(run_bounded(
+            [sys.executable, "-c", "import os,time; os.close(1); os.close(2); time.sleep(0.1); os._exit(17)"],
+            b"", timeout=10), (17, b""))
 
     def test_missing_checker(self):
         with patch.dict("os.environ", {"PATH": ""}):

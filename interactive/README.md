@@ -69,9 +69,13 @@ and makes no incremental performance claim.
 
 The runner caps combined stdout and stderr at 65536 bytes. Exceeding that
 cap, exhausting Lean heartbeats or reaching the process deadline returns
-LIMIT (4). On timeout or output overflow the runner stops the POSIX process
-group or Windows Job Object. Windows uses a gated CPython launcher so that
-the checker starts only after job assignment. This assumes a trusted
+LIMIT (4). On completion, timeout or output overflow the runner stops the
+POSIX process group or Windows Job Object. On POSIX, exit is observed before
+the group leader is reaped to avoid targeting a reused PID (via waitid or
+kqueue). Windows uses a gated CPython launcher so that the checker starts
+only after job assignment, waits for job termination, and retries transient
+source-file sharing violations during cleanup; each wait is capped at five
+seconds. This assumes a trusted
 toolchain whose processes stay in the group. It is not an OS sandbox.
 If an edit hits a limit or Lean becomes unavailable, the previous OPEN
 prefix remains available for show, undo or retry. A failure before the

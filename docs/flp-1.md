@@ -66,6 +66,12 @@ the same immutable document and selected statement. It rejects special files
 and bounds the combined process even if the path changes during open.
 Separate invocations after edits are separate verification results.
 
+For `verify`, exit 3 denotes a rejected frontend input, 4 a frontend
+deadline or forced kill, 5 an unexpected frontend process or status,
+7 a Lean timeout, 8 a missing toolchain or failed Lean invocation, and
+9 a failed axiom audit. Exit 0 alone indicates successful combined
+verification; build/setup errors also fail before any proof is emitted.
+
 Limits: 16 KiB source, 32 KiB environment, 8192 AST nodes, 192 AST
 depth, 64 index digits, 256 declarations/binders/aliases/statements,
 48 elaboration/render depth, 4096 Rust input nodes, bounded Lean
