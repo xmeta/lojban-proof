@@ -10,10 +10,40 @@ import unittest
 from unittest.mock import patch
 
 import proof
-from runner import MAX_OUTPUT, OutputLimit, run_bounded
+from runner import MAX_OUTPUT, OutputLimit, _wait_bounded, run_bounded
 
 
 class Runner(unittest.TestCase):
+    def test_bounded_wait_kills_a_stuck_launcher(self):
+        class Process:
+            def __init__(self):
+                self.alive = True
+                self.wait_timeouts = []
+
+            def wait(self, timeout=None):
+                self.wait_timeouts.append(timeout)
+                if self.alive:
+                    raise subprocess.TimeoutExpired("checker", timeout)
+                return 0
+
+            def kill(self):
+                self.alive = False
+
+        process = Process()
+        self.assertEqual(_wait_bounded(process), 0)
+        self.assertEqual(process.wait_timeouts, [5, 1])
+
+    def test_bounded_wait_reports_unstoppable_launcher(self):
+        class Process:
+            def wait(self, timeout=None):
+                raise subprocess.TimeoutExpired("checker", timeout)
+
+            def kill(self):
+                pass
+
+        with self.assertRaisesRegex(OSError, "did not exit after forced termination"):
+            _wait_bounded(Process())
+
     def test_boundary_and_stderr(self):
         code, output = run_bounded(
             [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],

@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+use std::{ffi::OsString, fmt, io::Read};
+
 pub mod ast;
 pub mod elab;
 pub mod ir;
@@ -6,42 +8,97 @@ pub mod proof;
 #[cfg(test)]
 mod tests;
 
-fn run() -> std::result::Result<(), String> {
+#[derive(Debug, PartialEq, Eq)]
+enum RunError {
+    Usage(String),
+    Input(String),
+    Operational(String),
+}
+
+impl RunError {
+    fn exit_code(&self) -> i32 {
+        match self {
+            Self::Usage(_) => 2,
+            Self::Input(_) => 3,
+            Self::Operational(_) => 5,
+        }
+    }
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Usage(message) | Self::Input(message) | Self::Operational(message) => {
+                f.write_str(message)
+            }
+        }
+    }
+}
+
+fn generate_candidate(doc: &ir::Document, index: usize) -> Result<String, RunError> {
+    proof::lean_candidate(doc, index)
+        .map_err(|e| RunError::Operational(format!("generate Lean candidate: {e:?}")))
+}
+
+fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
     // Report non-UTF-8 arguments as usage errors instead of panicking.
-    let args = std::env::args_os()
-        .skip(1)
-        .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
+    let args = raw_args
+        .into_iter()
+        .map(|a| {
+            a.into_string()
+                .map_err(|_| RunError::Usage("arguments must be UTF-8".into()))
+        })
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
-        return Err("usage: flp1 explain|lean|rust|verify ENV INDEX SOURCE".into());
+        return Err(RunError::Usage(
+            "usage: flp1 explain|lean|rust|verify ENV INDEX SOURCE".into(),
+        ));
     }
-    use std::io::Read;
     // Reject special files before opening, and validate the opened handle too.
     // A path replacement must never cause a second read or elaboration.
-    let meta = std::fs::symlink_metadata(&args[1]).map_err(|e| e.to_string())?;
+    let meta = std::fs::symlink_metadata(&args[1])
+        .map_err(|e| RunError::Operational(format!("environment metadata: {e}")))?;
     if !meta.is_file() || meta.len() > 32768 {
-        return Err("environment must be a regular file of at most 32768 bytes".into());
+        return Err(RunError::Input(
+            "environment must be a regular file of at most 32768 bytes".into(),
+        ));
     }
-    let file = std::fs::File::open(&args[1]).map_err(|e| e.to_string())?;
-    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err("environment must be a regular file".into());
+    let file = std::fs::File::open(&args[1])
+        .map_err(|e| RunError::Operational(format!("open environment: {e}")))?;
+    if !file
+        .metadata()
+        .map_err(|e| RunError::Operational(format!("opened environment metadata: {e}")))?
+        .is_file()
+    {
+        return Err(RunError::Input("environment must be a regular file".into()));
     }
-    let mut data = String::new();
+    let mut bytes = Vec::new();
     file.take(32769)
-        .read_to_string(&mut data)
-        .map_err(|e| e.to_string())?;
-    let env = ir::Environment::from_tsv(&data).map_err(|e| format!("{e:?}"))?;
-    let index = args[2].parse::<usize>().map_err(|_| "invalid index")?;
+        .read_to_end(&mut bytes)
+        .map_err(|e| RunError::Operational(format!("read environment: {e}")))?;
+    if bytes.len() > 32768 {
+        return Err(RunError::Input("environment exceeds 32768 bytes".into()));
+    }
+    let data = String::from_utf8(bytes)
+        .map_err(|e| RunError::Input(format!("environment is not UTF-8: {e}")))?;
+    let env = ir::Environment::from_tsv(&data).map_err(|e| RunError::Input(format!("{e:?}")))?;
+    let index = args[2]
+        .parse::<usize>()
+        .map_err(|_| RunError::Input("invalid index".into()))?;
     let doc = elab::elaborate(&mut lojban_peg_rs::LojbanParser::new(), &args[3], &env)
-        .map_err(|e| format!("{e:?}"))?;
-    let s = doc.statements.get(index).ok_or("statement out of range")?;
+        .map_err(|e| RunError::Input(format!("{e:?}")))?;
+    let s = doc
+        .statements
+        .get(index)
+        .ok_or_else(|| RunError::Input("statement out of range".into()))?;
     match args[0].as_str() {
         "explain" => {
             println!(
                 "{}\t{:?}\t{}",
                 index,
                 s.span,
-                proof::render(&s.formula).map_err(|e| format!("{e:?}"))?
+                proof::render(&s.formula)
+                    .map_err(|e| RunError::Operational(format!("render formula: {e:?}")))?
             );
             for edge in &s.references {
                 println!(
@@ -52,34 +109,31 @@ fn run() -> std::result::Result<(), String> {
             eprintln!("ELABORATED; PROOF_NOT_RUN");
         }
         "lean" => {
-            print!(
-                "{}",
-                proof::lean_candidate(&doc, index).map_err(|e| format!("{e:?}"))?
-            );
+            print!("{}", generate_candidate(&doc, index)?);
             eprintln!("ELABORATED; LEAN_NOT_RUN");
         }
         "rust" => {
             let v = proof::rust_check(&doc, index);
             println!("{v:?}");
             if v != proof::Verdict::Verified {
-                return Err("Rust did not verify".into());
+                return Err(RunError::Operational(format!("Rust did not verify: {v:?}")));
             }
         }
         "verify" => {
             // Both backends consume this exact document and statement. Do not
             // reread the environment or reparse source between checks.
-            let candidate = proof::lean_candidate(&doc, index).map_err(|e| format!("{e:?}"))?;
+            let candidate = generate_candidate(&doc, index)?;
             let verdict = proof::rust_check(&doc, index);
             print!("{candidate}");
             eprintln!("ELABORATED; LEAN_NOT_RUN; RUST={verdict:?}");
         }
-        _ => return Err("invalid command".into()),
+        _ => return Err(RunError::Usage("invalid command".into())),
     }
     Ok(())
 }
 fn main() {
-    if let Err(e) = run() {
+    if let Err(e) = run(std::env::args_os().skip(1).collect()) {
         eprintln!("{e}");
-        std::process::exit(1);
+        std::process::exit(e.exit_code());
     }
 }

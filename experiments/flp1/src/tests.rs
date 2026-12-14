@@ -1,5 +1,32 @@
 use crate::{ast::Kind, elab::elaborate, ir::*, proof::*};
 use lojban_peg_rs::LojbanParser;
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
+    sync::Arc,
+};
+
+fn temporary_environment(bytes: &[u8]) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "lojban-proof-flp1-{}-{}.tsv",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn invoke_cli(path: &Path, source: &str) -> std::result::Result<(), crate::RunError> {
+    crate::run(vec![
+        OsString::from("verify"),
+        path.as_os_str().to_owned(),
+        OsString::from("0"),
+        OsString::from(source),
+    ])
+}
 
 fn env() -> Environment {
     Environment::from_tsv("ko'a\t-\tA\nko'e\t-\tA\nko'i\t-\tB\nblanu\t-\tA\nxunre\t-\tA\npelxu\t-\tA\nprami\t-\tA,B\nbu'a\t-\tA\nbu'e\t-\tA,B\nbu'i\t-\tA\nbu'a\t1\tA\nbu'a\t2\tA\nbu'a\t3\tA\nda\t-\tA\nde\t-\tA\ndi\t-\tB\nda\t1\tA\n").unwrap()
@@ -187,4 +214,60 @@ fn rejected_semantics_and_boundaries() {
         Kind::Limit,
     );
     reject(&"a".repeat(crate::ast::MAX_BYTES + 1), Kind::Limit);
+}
+
+#[test]
+fn cli_distinguishes_invalid_input_from_environment_io_failure() {
+    let invalid_utf8 = temporary_environment(&[0xff]);
+    let error = invoke_cli(&invalid_utf8, "ko'a cu blanu").unwrap_err();
+    assert!(matches!(error, crate::RunError::Input(_)));
+    assert_eq!(error.exit_code(), 3);
+    fs::remove_file(invalid_utf8).unwrap();
+
+    let valid = temporary_environment(b"ko'a\t-\tA\nblanu\t-\tA\n");
+    let error = invoke_cli(&valid, "not a supported Lojban sentence").unwrap_err();
+    assert!(matches!(error, crate::RunError::Input(_)));
+    assert_eq!(error.exit_code(), 3);
+    fs::remove_file(valid).unwrap();
+
+    let missing = std::env::temp_dir().join(format!(
+        "lojban-proof-flp1-missing-{}-{}.tsv",
+        std::process::id(),
+        1
+    ));
+    let error = invoke_cli(&missing, "ko'a cu blanu").unwrap_err();
+    assert!(matches!(error, crate::RunError::Operational(_)));
+    assert_eq!(error.exit_code(), 5);
+}
+
+#[test]
+fn lean_candidate_generation_errors_are_operational() {
+    let atom = Arc::new(Formula::Atom(Atom {
+        predicate: Symbol::Param(0),
+        arguments: vec![],
+    }));
+    let mut formula = atom.clone();
+    for _ in 0..crate::ir::MAX_DEPTH {
+        formula = Arc::new(Formula::Arrow(formula, atom.clone()));
+    }
+    let revision = Arc::new(Revision {
+        source: String::new(),
+        environment: Environment::default(),
+    });
+    let doc = Document {
+        revision: revision.clone(),
+        statements: vec![Statement {
+            id: StatementId {
+                revision,
+                ordinal: 0,
+            },
+            span: 0..0,
+            formula,
+            dependencies: vec![],
+            references: vec![],
+        }],
+    };
+    let error = crate::generate_candidate(&doc, 0).unwrap_err();
+    assert!(matches!(error, crate::RunError::Operational(_)));
+    assert_eq!(error.exit_code(), 5);
 }

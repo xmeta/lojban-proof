@@ -27,7 +27,7 @@ audit() {
 }
 flp_failure() {
   case "$1" in
-    1) return 3;;
+    3) return 3;;
     124|137) echo FLP_TIMEOUT >&2; return 4;;
     *) echo "FLP_PROCESS_FAILED ($1)" >&2; return 5;;
   esac
@@ -97,6 +97,19 @@ verify "$tmp/env" 1 "ko'a cu blanu .i go'a" > "$tmp/rejected" 2> "$tmp/rejected.
 test "$status" = 3
 test ! -s "$tmp/rejected"
 grep -F UnsupportedReference "$tmp/rejected.err"
+# A missing environment is an operational failure, not a rejected proof input.
+status=0
+verify "$tmp/missing-env" 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 5
+test ! -s "$tmp/rejected"
+grep -F 'environment metadata' "$tmp/rejected.err"
+# Malformed environment contents remain an input rejection.
+printf 'not-a-tsv-row\n' > "$tmp/env-malformed"
+status=0
+verify "$tmp/env-malformed" 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -F 'expected base, index and type TSV fields' "$tmp/rejected.err"
 # Regression for two inconsistent environment reads: reject a FIFO rather
 # than consuming separate A- and B-domain snapshots. No writer is needed.
 mkfifo "$tmp/env-fifo"
@@ -126,7 +139,7 @@ audit 0 "$tmp/fake" || status=$?
 test "$status" = 9
 # Inject frontend process outcomes at the wrapper boundary, including a
 # partial candidate. Failure must never release that candidate to stdout.
-for pair in '1 3' '124 4' '137 4' '125 5' '126 5' '127 5' '101 5'; do
+for pair in '1 5' '2 5' '3 3' '124 4' '137 4' '125 5' '126 5' '127 5' '101 5'; do
   read -r child expected <<< "$pair"
   (
     timeout() { printf 'partial candidate\n'; return "$child"; }
