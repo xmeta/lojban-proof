@@ -68,6 +68,20 @@ test('offline Wasm matches native Rust on actual certificates and mutations', ()
   console.log(cases.length,'native/Wasm comparisons');
 });
 
+test('raw adapter distinguishes input overflow from invalid opcodes', () => {
+  const boundary = [[0,0,0,0],[1,0,0,0],...Array(4094).fill([0,0,0,0]),
+    [2,0,0,0],[3,1,0,0],...Array(4094).fill([2,0,0,0])];
+  const cases = [
+    {rows:boundary,goal:1,root:1},
+    {rows:[...boundary,[0,0,0,0]],goal:1,root:1},
+    {rows:[[99,0,0,0]],goal:0,root:0},
+  ];
+  const input = cases.map(c=>[...c.rows,[c.goal,c.root]].map(r=>r.join(' ')).join('\n')).join('\n')+'\n';
+  const exe = 'target/release/examples/editor_kernel' + (process.platform==='win32'?'.exe':'');
+  assert.deepEqual(execFileSync(exe,[],{input,encoding:'utf8'}).trim().split(/\s+/).map(Number),[0,2,1]);
+  assert.deepEqual(cases.map(check),[0,2,1]);
+});
+
 test('CR, LF and CRLF line breaks give the same lines', () => {
   const lf = 'a : P -> P := intro h0; exact h0\nb : P -> P := exact a\nc : Q -> P := exact a';
   const expected = observable(new Document(check).update(lf));

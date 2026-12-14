@@ -1,5 +1,6 @@
 import contextlib
 from io import StringIO
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -42,6 +43,39 @@ class Runner(unittest.TestCase):
             self.assertGreater(size, 0)
             time.sleep(0.3)
             self.assertEqual(marker.stat().st_size, size)
+
+    def test_normal_exit_stops_descendant_with_closed_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp, "running")
+            stop = Path(tmp, "stop")
+            child = (
+                "import pathlib,sys,time\n"
+                "p,stop=map(pathlib.Path,sys.argv[1:])\n"
+                "for i in range(300):\n"
+                "    if stop.exists(): break\n"
+                "    with p.open('ab') as f: f.write(b'x')\n"
+                "    time.sleep(0.03)\n")
+            parent = (
+                "import pathlib,subprocess,sys,time\n"
+                "subprocess.Popen([sys.executable,'-c',*sys.argv[1:]],"
+                "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
+                "while not pathlib.Path(sys.argv[2]).exists(): time.sleep(0.01)\n")
+            try:
+                self.assertEqual(run_bounded(
+                    [sys.executable, "-c", parent, child, str(marker), str(stop)],
+                    b"", timeout=10), (0, b""))
+                size = marker.stat().st_size
+                self.assertGreater(size, 0)
+                time.sleep(0.3)
+                self.assertEqual(marker.stat().st_size, size)
+            finally:
+                stop.touch()
+
+    @unittest.skipIf(os.name == "nt", "POSIX closed file descriptors")
+    def test_closed_output_preserves_checker_exit_status(self):
+        self.assertEqual(run_bounded(
+            [sys.executable, "-c", "import os,time; os.close(1); os.close(2); time.sleep(0.1); os._exit(17)"],
+            b"", timeout=10), (17, b""))
 
     def test_missing_checker(self):
         with patch.dict("os.environ", {"PATH": ""}):
