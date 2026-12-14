@@ -131,3 +131,40 @@ LPCORE01 verifier, FLP-1 modes and browser contract are unchanged. Full
 source occurrence mapping for all profiles, a unified frontend artifact
 schema, stable dependency identities/hashes and nonempty axiom policies
 remain open; this is a scoped step toward #42–#44, not their acceptance.
+
+## LPFLP101: source and environment bound FLP-1 envelope
+
+The native FLP-1 runner adds opt-in `bound-certificate` and
+`check-bound-certificate` modes. Both use exactly one bounded read of the
+caller-supplied TSV environment and one complete document elaboration.
+The check operation independently lowers the selected closed proposition
+to the shared Pi fragment, verifies its Prop type and rechecks the stored
+LPCORE01 witness; no proof search or Lean execution is performed.
+The existing raw `certificate` mode and LPCORE01 format are unchanged.
+
+Layout: eight-byte magic LPFLP101, four little-endian u32 fields (environment
+byte length, source byte length, core byte length, zero-based statement
+index), exact UTF-8 environment bytes, exact UTF-8 source bytes, canonical
+LPCORE01. Bounds: 32768, 16384, 69648 bytes respectively, total 118824 bytes.
+The receiver must independently supply the intended environment, source
+and statement index. Exact byte comparisons deliberately distinguish even
+semantically equivalent but edited environments or documents. Source
+references are resolved afresh, never trusted from an artifact.
+The checker rejects a forged selection whose proof proves a different
+structural proposition. Existentials remain unsupported in Rust.
+Different names/domain labels can lower to isomorphic closed types; a
+self-consistent rewrite is not authenticated original identity. Compare
+the complete artifact to a separately trusted SHA-256 for that purpose.
+The runner enforces a finite execution deadline; it does not execute any
+code or open any path supplied by the artifact.
+
+```sh
+bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs bound-certificate env.tsv 0 "$source" > proof.lpf
+bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs check-bound-certificate env.tsv 0 "$source" < proof.lpf
+sha256sum proof.lpf
+```
+
+The integration test independently checks the inner witness against a
+written Lean reference proposition and empty axiom audit. These two
+profile envelopes do not yet implement full occurrence maps, an external
+dependency lock, explicit axioms or a unified schema covering Mathlib.
