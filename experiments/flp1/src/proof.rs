@@ -1,7 +1,7 @@
 //! Lean rendering and a bounded proof candidate for the shared Pi fragment.
 use crate::ast::{error, Kind, Result};
 use crate::ir::*;
-use lojban_proof::shared_ir::{Arena, Error, Expr, Id};
+use lojban_proof::shared_ir::{Arena, Definition, Error, Expr, Id};
 use std::fmt::Write;
 
 fn limit() -> crate::ast::Diagnostic {
@@ -290,33 +290,49 @@ impl Lower {
         }
     }
 }
-pub fn rust_check(doc: &Document, index: usize) -> Verdict {
-    fn check(doc: &Document, index: usize) -> R<()> {
-        let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
-        let env = &doc.revision.environment;
-        let mut params: Vec<_> = env
-            .domains()
+fn checked_declaration(doc: &Document, index: usize) -> R<(Arena, Definition)> {
+    let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
+    let env = &doc.revision.environment;
+    let mut params: Vec<_> = env
+        .domains()
+        .into_iter()
+        .map(|d| (Slot::Domain(d), None))
+        .collect();
+    params.extend(
+        env.parameters()
             .into_iter()
-            .map(|d| (Slot::Domain(d), None))
-            .collect();
-        params.extend(
-            env.parameters()
-                .into_iter()
-                .enumerate()
-                .map(|(i, (_, t))| (Slot::Sym(Symbol::Param(i)), Some(t))),
-        );
-        let mut l = Lower {
-            arena: Arena::default(),
-            scope: vec![],
-        };
-        let ty = l.wrap(&params, f, false)?;
-        let value = l.wrap(&params, f, true)?;
-        l.arena.check_closed(ty, value).map_err(ir_error)
-    }
-    match check(doc, index) {
-        Ok(()) => Verdict::Verified,
+            .enumerate()
+            .map(|(i, (_, t))| (Slot::Sym(Symbol::Param(i)), Some(t))),
+    );
+    let mut l = Lower {
+        arena: Arena::default(),
+        scope: vec![],
+    };
+    let ty = l.wrap(&params, f, false)?;
+    let value = l.wrap(&params, f, true)?;
+    l.arena.check_closed(ty, value).map_err(ir_error)?;
+    Ok((l.arena, Definition { ty, value }))
+}
+
+pub fn rust_check(doc: &Document, index: usize) -> Verdict {
+    match checked_declaration(doc, index) {
+        Ok(_) => Verdict::Verified,
         Err(v) => v,
     }
+}
+
+/// Export exactly the selected, elaborated source statement's checked proof.
+/// The certificate proves the IR; source identity must be established by
+/// re-elaborating the original source/environment, not trusting a filename.
+pub fn certificate(doc: &Document, index: usize) -> R<Vec<u8>> {
+    let (arena, decl) = checked_declaration(doc, index)?;
+    lojban_proof::certificate::encode(arena.nodes(), &[decl]).map_err(|e| {
+        if e == lojban_proof::certificate::Error::Limit {
+            Verdict::Limit
+        } else {
+            Verdict::Rejected
+        }
+    })
 }
 
 fn ir_error(error: Error) -> Verdict {

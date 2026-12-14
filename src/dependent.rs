@@ -38,6 +38,23 @@ const WORK: usize = 100_000;
 /// Validate a sequence in order. No declaration can refer to itself or a
 /// later declaration, even through a shared expression.
 pub fn check(nodes: &[Expr], definitions: &[Definition]) -> Result<()> {
+    check_with(nodes, definitions, |_| {})
+}
+
+/// Return the sort level of each checked declaration's type, in order.
+/// A level of zero denotes a proposition; nonzero denotes a typed
+/// definition, not a theorem of that proposition.
+pub fn check_classified(nodes: &[Expr], definitions: &[Definition]) -> Result<Vec<u32>> {
+    let mut sorts = Vec::new();
+    check_with(nodes, definitions, |sort| sorts.push(sort))?;
+    Ok(sorts)
+}
+
+fn check_with(
+    nodes: &[Expr],
+    definitions: &[Definition],
+    mut on_checked: impl FnMut(u32),
+) -> Result<()> {
     if nodes.len() > INPUT || definitions.len() > INPUT {
         return Err(Limit);
     }
@@ -58,10 +75,11 @@ pub fn check(nodes: &[Expr], definitions: &[Definition]) -> Result<()> {
         if decl.ty >= nodes.len() || decl.value >= nodes.len() {
             return Err(Malformed);
         }
-        k.sort(decl.ty, 0)?;
+        let sort = k.sort(decl.ty, 0)?;
         let actual = k.infer(decl.value, 0)?;
         k.equal(actual, decl.ty, 0)?;
         k.globals.push(decl);
+        on_checked(sort);
     }
     Ok(())
 }

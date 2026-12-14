@@ -25,3 +25,4 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: git rev-parse HEAD
       - run: bash scripts/check-dependent.sh
+      - run: bash scripts/check-certificate.sh
