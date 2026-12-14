@@ -85,6 +85,47 @@ fn dependencies_in_declared_type_are_not_omitted() {
     let ds = [def(0, 5), def(8, 7)];
     let v = verify(&encode(&nodes, &ds).unwrap()).unwrap();
     assert_eq!(v.dependencies()[1].direct, [0]);
+    let slice = verify(&v.dependency_certificate(1).unwrap()).unwrap();
+    assert_eq!(slice.definitions().len(), 2);
+    assert_eq!(slice.dependencies()[1].direct, [0]);
+}
+
+#[test]
+fn dependency_slice_preserves_closed_environment_and_ignores_unrelated_definitions() {
+    let nodes = [
+        Sort(0),
+        Sort(1),
+        Var(0),
+        Var(1),
+        Pi(2, 3),
+        Pi(0, 4),
+        Lam(2, 2),
+        Lam(0, 6),
+        Global(0),
+        Global(1),
+        Global(2),
+        Global(3),
+    ];
+    let base = verify(&encode(&nodes, &[def(5, 7), def(5, 8), def(5, 9)]).unwrap()).unwrap();
+    // Insert an unrelated definition before the referenced chain and another
+    // after it; the remapped selected closure must be byte-identical.
+    let larger = verify(
+        &encode(
+            &nodes,
+            &[def(1, 0), def(5, 7), def(5, 9), def(5, 10), def(1, 0)],
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let expected = base.dependency_certificate(2).unwrap();
+    assert_eq!(larger.dependency_certificate(3).unwrap(), expected);
+    let rechecked = verify(&expected).unwrap();
+    assert_eq!(rechecked.definitions().len(), 3);
+    assert_eq!(rechecked.dependencies()[2].direct, [1]);
+    assert_eq!(rechecked.dependencies()[2].transitive, [0, 1]);
+    assert_eq!(rechecked.dependency_certificate(2).unwrap(), expected);
+    assert_ne!(larger.dependency_certificate(4).unwrap(), expected);
+    assert_eq!(larger.dependency_certificate(5), Err(Error::Malformed));
 }
 
 #[test]
@@ -122,4 +163,34 @@ fn malformed_mutated_and_noncanonical_inputs_fail() {
     assert!(encode(&[Sort(0)], &[]).is_err());
     assert!(encode(&[Sort(0), Global(0)], &[def(0, 1)]).is_err());
     assert!(encode(&[Sort(0), Pi(1, 0)], &[]).is_err());
+}
+
+#[test]
+fn independently_lowered_goal_matches_only_the_intended_theorem() {
+    use lojban_proof::{shared_ir::lower_implication_goal, Type};
+    // Same closed theorem as the first certificate test, with different
+    // sharing/renumbering from the independently lowered source goal.
+    let nodes = [
+        Sort(0),
+        Var(0),
+        Var(1),
+        Pi(1, 2),
+        Pi(0, 3),
+        Lam(1, 1),
+        Lam(0, 5),
+    ];
+    let v = verify(&encode(&nodes, &[def(4, 6)]).unwrap()).unwrap();
+    let same = lower_implication_goal(&[Type::Atom(0), Type::Arrow(0, 0)], 1, &[0]).unwrap();
+    assert!(v.matches_implication_goal(&same).unwrap());
+    let different = lower_implication_goal(
+        &[Type::Atom(0), Type::Atom(1), Type::Arrow(0, 1)],
+        2,
+        &[0, 1],
+    )
+    .unwrap();
+    assert!(!v.matches_implication_goal(&different).unwrap());
+    let extra = verify(&encode(&nodes, &[def(4, 6), def(4, 6)]).unwrap()).unwrap();
+    assert!(!extra.matches_implication_goal(&same).unwrap());
+    let non_theorem = verify(&encode(&[Sort(1), Sort(0)], &[def(0, 1)]).unwrap()).unwrap();
+    assert!(!non_theorem.matches_implication_goal(&same).unwrap());
 }

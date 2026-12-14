@@ -15,6 +15,8 @@ pub(crate) enum Failure {
     Limit,
     CheckerRejected,
     Internal,
+    #[cfg(not(target_arch = "wasm32"))]
+    CertificateRejected,
 }
 
 fn checker_failure(error: lojban_proof::Error) -> Failure {
@@ -133,7 +135,7 @@ pub(crate) fn explain(parsed: &crate::profile::Parsed, source: &str) -> Result<S
 
 /// Produce Lean source only after the Rust kernel checks a witness at the
 /// original FLP proposition. Success does NOT mean Lean has run.
-pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
+fn checked_witness(formula: &Formula) -> Result<(Witness, String), Failure> {
     let mut types = Vec::new();
     let goal = lower(formula, &mut types, 0)?;
     let witness = match prove(&types, goal) {
@@ -155,14 +157,111 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
     if original.0 != selected.0 || original.0 != formula.lean() {
         return Err(Failure::Internal);
     }
+    Ok((witness, original.0))
+}
+
+pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
+    let (witness, original) = checked_witness(formula)?;
     let mut out = Output(String::new());
     out.push("set_option warningAsError true\nset_option linter.unusedVariables false\n")?;
     out.push("theorem flpTheorem (P0 P1 P2 : Prop) : ")?;
-    out.push(&original.0)?;
+    out.push(&original)?;
     out.push(" := ")?;
     out.term(&witness, witness.root, 0, 0)?;
     out.push("\n#print axioms flpTheorem\n")?;
     Ok(out.0)
+}
+
+// The envelope binds exact source bytes and an existing LPCORE01 payload.
+// This is not publisher authentication; the receiver supplies the intended
+// source separately and reparses it before checking the certificate.
+#[cfg(not(target_arch = "wasm32"))]
+const SOURCE_MAGIC: &[u8; 8] = b"LPFLP001";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const MAX_CERT_BYTES: usize =
+    16 + crate::profile::MAX_BYTES + lojban_proof::certificate::MAX_BYTES;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn certificate_error(e: lojban_proof::certificate::Error) -> Failure {
+    if e == lojban_proof::certificate::Error::Limit {
+        Failure::Limit
+    } else {
+        Failure::CertificateRejected
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn shared_error(e: lojban_proof::shared_ir::Error) -> Failure {
+    if e == lojban_proof::shared_ir::Error::Limit {
+        Failure::Limit
+    } else {
+        Failure::CheckerRejected
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn source_certificate(
+    parsed: &crate::profile::Parsed,
+    source: &str,
+) -> Result<Vec<u8>, Failure> {
+    use lojban_proof::{certificate, shared_ir};
+    if source.len() > crate::profile::MAX_BYTES {
+        return Err(Failure::Limit);
+    }
+    let (w, _) = checked_witness(&parsed.formula)?;
+    let p = shared_ir::lower_implication(&w.types, &w.terms, w.goal, w.root, &[0, 1, 2])
+        .map_err(shared_error)?;
+    let core =
+        certificate::encode(p.arena().nodes(), &[p.declaration()]).map_err(certificate_error)?;
+    let mut out = SOURCE_MAGIC.to_vec();
+    out.extend((source.len() as u32).to_le_bytes());
+    out.extend((core.len() as u32).to_le_bytes());
+    out.extend(source.as_bytes());
+    out.extend(core);
+    check_source_certificate(parsed, source, &out)?;
+    Ok(out)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn check_source_certificate(
+    parsed: &crate::profile::Parsed,
+    source: &str,
+    input: &[u8],
+) -> Result<(), Failure> {
+    use lojban_proof::{certificate, shared_ir};
+    if input.len() > MAX_CERT_BYTES || source.len() > crate::profile::MAX_BYTES {
+        return Err(Failure::Limit);
+    }
+    if input.len() < 16 || !input.starts_with(SOURCE_MAGIC) {
+        return Err(Failure::CertificateRejected);
+    }
+    let n = u32::from_le_bytes(input[8..12].try_into().unwrap()) as usize;
+    let c = u32::from_le_bytes(input[12..16].try_into().unwrap()) as usize;
+    if n > crate::profile::MAX_BYTES || c > certificate::MAX_BYTES {
+        return Err(Failure::Limit);
+    }
+    // Bounds above make these additions safe on supported targets.
+    if input.len() != 16 + n + c || input[16..16 + n] != *source.as_bytes() {
+        return Err(Failure::CertificateRejected);
+    }
+    let mut types = Vec::new();
+    let goal = lower(&parsed.formula, &mut types, 0)?;
+    if types.len() != parsed.spans.len()
+        || parsed.spans[goal] != (0..source.len())
+        || parsed.spans.iter().any(|s| source.get(s.clone()).is_none())
+    {
+        return Err(Failure::Internal);
+    }
+    let expected =
+        shared_ir::lower_implication_goal(&types, goal, &[0, 1, 2]).map_err(shared_error)?;
+    let checked = certificate::verify(&input[16 + n..]).map_err(certificate_error)?;
+    if !checked
+        .matches_implication_goal(&expected)
+        .map_err(certificate_error)?
+    {
+        return Err(Failure::CertificateRejected);
+    }
+    Ok(())
 }
 
 /// Explicit finite-model mode, separate from proof search.
@@ -221,6 +320,73 @@ mod tests {
         let s = certify(&f).unwrap();
         assert!(s.contains(": (P0 -> P0) := (fun (h0 : P0) => h0)\n"));
         assert!(s.ends_with("#print axioms flpTheorem\n"));
+    }
+
+    #[test]
+    fn source_certificate_recheck_and_bounded_mutations() {
+        // Synthetic event tests separately validate the parser's spans.
+        // End-to-end tests use the real pinned PEG.
+        let src = "lo du'u broda kei cu nibli lo du'u broda kei";
+        let other = "lo du'u brode kei cu nibli lo du'u brode kei";
+        let parsed = |atom| crate::profile::Parsed {
+            formula: arrow(Formula::Atom(atom), Formula::Atom(atom)),
+            spans: vec![8..13, 35..40, 0..src.len()],
+        };
+        let p = parsed(0);
+        let cert = source_certificate(&p, src).unwrap();
+        assert_eq!(source_certificate(&p, src).unwrap(), cert);
+        assert_eq!(check_source_certificate(&p, src, &cert), Ok(()));
+        let other_cert = source_certificate(&parsed(1), other).unwrap();
+        assert_eq!(
+            check_source_certificate(&p, src, &other_cert),
+            Err(Failure::CertificateRejected)
+        );
+        let mut forged = other_cert.clone();
+        forged[16..16 + src.len()].copy_from_slice(src.as_bytes());
+        assert_eq!(
+            check_source_certificate(&p, src, &forged),
+            Err(Failure::CertificateRejected)
+        );
+        for len in 0..cert.len() {
+            assert!(
+                check_source_certificate(&p, src, &cert[..len]).is_err(),
+                "length={len}"
+            );
+        }
+        let mut bad = cert.clone();
+        bad.push(0);
+        assert!(check_source_certificate(&p, src, &bad).is_err());
+        let mut bad = cert.clone();
+        bad[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(check_source_certificate(&p, src, &bad), Err(Failure::Limit));
+        let mut bad = cert.clone();
+        bad[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(check_source_certificate(&p, src, &bad), Err(Failure::Limit));
+        let mut bad = cert.clone();
+        bad[7] = b'2';
+        assert_eq!(
+            check_source_certificate(&p, src, &bad),
+            Err(Failure::CertificateRejected)
+        );
+        let mut bad = cert.clone();
+        bad[16] = 255;
+        assert_eq!(
+            check_source_certificate(&p, src, &bad),
+            Err(Failure::CertificateRejected)
+        );
+        let mut bad = cert.clone();
+        let end = bad.len();
+        bad[end - 4..].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(check_source_certificate(&p, src, &bad).is_err());
+        assert_eq!(
+            check_source_certificate(&p, src, &vec![0; MAX_CERT_BYTES + 1]),
+            Err(Failure::Limit)
+        );
+        let no_proof = crate::profile::Parsed {
+            formula: arrow(Formula::Atom(0), Formula::Atom(1)),
+            spans: vec![8..13, 35..40, 0..src.len()],
+        };
+        assert_eq!(source_certificate(&no_proof, src), Err(Failure::NotFound));
     }
 
     #[test]
