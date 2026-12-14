@@ -1,7 +1,7 @@
 //! Lean rendering and a bounded proof candidate for the shared Pi fragment.
 use crate::ast::{error, Kind, Result};
 use crate::ir::*;
-use lojban_proof::dependent::{self, Definition, Expr, Id};
+use lojban_proof::shared_ir::{Arena, Error, Expr, Id};
 use std::fmt::Write;
 
 fn limit() -> crate::ast::Diagnostic {
@@ -172,18 +172,13 @@ enum Slot {
     Anonymous,
 }
 struct Lower {
-    nodes: Vec<Expr>,
+    arena: Arena,
     scope: Vec<Slot>,
 }
 type R<T> = std::result::Result<T, Verdict>;
 impl Lower {
     fn add(&mut self, e: Expr) -> R<Id> {
-        if self.nodes.len() >= 4096 {
-            return Err(Verdict::Limit);
-        }
-        let i = self.nodes.len();
-        self.nodes.push(e);
-        Ok(i)
+        self.arena.push(e).map_err(ir_error)
     }
     fn var(&mut self, s: Slot) -> R<Id> {
         let n = self
@@ -311,21 +306,23 @@ pub fn rust_check(doc: &Document, index: usize) -> Verdict {
                 .map(|(i, (_, t))| (Slot::Sym(Symbol::Param(i)), Some(t))),
         );
         let mut l = Lower {
-            nodes: vec![],
+            arena: Arena::default(),
             scope: vec![],
         };
         let ty = l.wrap(&params, f, false)?;
         let value = l.wrap(&params, f, true)?;
-        dependent::check(&l.nodes, &[Definition { ty, value }]).map_err(|e| {
-            if e == dependent::Error::Limit {
-                Verdict::Limit
-            } else {
-                Verdict::Rejected
-            }
-        })
+        l.arena.check_closed(ty, value).map_err(ir_error)
     }
     match check(doc, index) {
         Ok(()) => Verdict::Verified,
         Err(v) => v,
+    }
+}
+
+fn ir_error(error: Error) -> Verdict {
+    if error == Error::Limit {
+        Verdict::Limit
+    } else {
+        Verdict::Rejected
     }
 }
