@@ -51,7 +51,7 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
         return Err(RunError::Usage(
-            "usage: flp1 explain|lean|rust|verify ENV INDEX SOURCE".into(),
+            "usage: flp1 explain|lean|rust|verify|certificate ENV INDEX SOURCE".into(),
         ));
     }
     // Reject special files before opening, and validate the opened handle too.
@@ -118,6 +118,18 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
             if v != proof::Verdict::Verified {
                 return Err(RunError::Operational(format!("Rust did not verify: {v:?}")));
             }
+        }
+        "certificate" => {
+            use std::io::Write;
+            let bytes = proof::certificate(&doc, index)
+                .map_err(|e| RunError::Operational(format!("generate certificate: {e:?}")))?;
+            std::io::stdout()
+                .write_all(&bytes)
+                .map_err(|e| RunError::Operational(format!("write certificate: {e}")))?;
+            eprintln!(
+                "RUST_CHECKED_ENVIRONMENT; LEAN_NOT_RUN; statement={index}; span={:?}",
+                s.span
+            );
         }
         "verify" => {
             // Both backends consume this exact document and statement. Do not

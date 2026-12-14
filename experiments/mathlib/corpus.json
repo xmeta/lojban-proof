@@ -1,0 +1,56 @@
+{
+  "schema": "lojban-proof.mathlib-corpus.v1",
+  "mathlib_revision": "56a005855ea17e0b0958f73ec801ae140b0a1679",
+  "lean_toolchain": "leanprover/lean4:v4.35.0",
+  "license": "Apache-2.0",
+  "license_sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+  "toolchain_sha256": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+  "theorem_count": 17,
+  "declaration_count": 2,
+  "success_target": 12,
+  "modules": [
+    {
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "sha256": "df44e8afc83ec30028818c1fd59383bf9266a5b5cc38e6443e7fb984aa0ff0fb",
+      "candidates": [
+        {"name":"AddConstMap","kind":"structure","line":43,"gaps":["structure","typeclass","equality","universe-polymorphism"]},
+        {"name":"AddConstMapClass","kind":"class","line":58,"gaps":["typeclass","projection","equality","universe-polymorphism"]},
+        {"name":"AddConstMapClass.semiconj","kind":"theorem","line":76,"gaps":["typeclass","projection","equality","universe-polymorphism"]},
+        {"name":"AddConstMapClass.map_const","kind":"theorem","line":110,"gaps":["typeclass","equality","universe-polymorphism"]},
+        {"name":"AddConstMapClass.map_const_add","kind":"theorem","line":144,"gaps":["typeclass","equality","universe-polymorphism"]},
+        {"name":"AddConstMapClass.map_add_nsmul","kind":"theorem","line":82,"gaps":["typeclass","equality","nat","induction","universe-polymorphism"]},
+        {"name":"AddConstMapClass.map_sub_const","kind":"theorem","line":184,"gaps":["typeclass","equality","universe-polymorphism"]},
+        {"name":"AddConstMapClass.map_add_zsmul","kind":"theorem","line":207,"gaps":["typeclass","equality","int","induction","universe-polymorphism"]}
+      ]
+    },
+    {
+      "module": "Mathlib.Logic.Function.Basic",
+      "sha256": "ff4855cf0c959870c20a4ade8c2d0025f24a5088218e4bd715346332597cd64d",
+      "candidates": [
+        {"name":"Function.eval_apply","kind":"theorem","line":37,"gaps":["equality","universe-polymorphism"]},
+        {"name":"Function.const_def","kind":"theorem","line":40,"gaps":["equality","universe-polymorphism"]},
+        {"name":"Function.const_injective","kind":"theorem","line":43,"gaps":["equality","nonempty","universe-polymorphism"]},
+        {"name":"Function.onFun_apply","kind":"theorem","line":57,"gaps":["equality","universe-polymorphism"]}
+      ]
+    },
+    {
+      "module": "Mathlib.Data.Nat.Basic",
+      "sha256": "3acde740ae618c93431f89b06d0b00904e9d6565330667085bb713536e409295",
+      "candidates": [
+        {"name":"Nat.succ_injective","kind":"theorem","line":54,"gaps":["nat","equality","induction"]},
+        {"name":"Nat.pow_left_injective","kind":"theorem","line":65,"gaps":["nat","equality","order","induction"]},
+        {"name":"Nat.set_induction","kind":"theorem","line":114,"gaps":["nat","set","induction"]}
+      ]
+    },
+    {
+      "module": "Mathlib.Algebra.Group.Defs",
+      "sha256": "2862e96c66aea952864a5016bb106ca4cf043000a8915d89e24623132e12fb6c",
+      "candidates": [
+        {"name":"inv_mul_cancel","kind":"theorem","line":54,"gaps":["typeclass","projection","equality","universe-polymorphism"]},
+        {"name":"mul_inv_cancel","kind":"theorem","line":62,"gaps":["typeclass","equality","universe-polymorphism"]},
+        {"name":"inv_mul_cancel_left","kind":"theorem","line":69,"gaps":["typeclass","equality","universe-polymorphism"]},
+        {"name":"mul_div_cancel_right","kind":"theorem","line":81,"gaps":["typeclass","equality","universe-polymorphism"]}
+      ]
+    }
+  ]
+}

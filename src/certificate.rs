@@ -1,0 +1,371 @@
+//! Bounded, canonical structural certificates for the transparent Pi fragment.
+//! No postulates, external references, or stored verification flags.
+use crate::dependent::{self, Definition, Expr, Id};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+
+const MAGIC: &[u8; 8] = b"LPCORE01";
+const MAX: usize = 4096;
+const DEPTH: usize = 96;
+const WORK: usize = 1_000_000;
+pub const MAX_BYTES: usize = 16 + MAX * 9 + MAX * 8;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Limit,
+    Malformed,
+    NonCanonical,
+    Kernel(dependent::Error),
+}
+
+fn kernel(e: dependent::Error) -> Error {
+    if e == dependent::Error::Limit {
+        Error::Limit
+    } else {
+        Error::Kernel(e)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Dependency {
+    /// Sort of the declaration's type. Zero means a proved proposition.
+    pub sort: u32,
+    /// Prior declaration ordinals referenced in the type or value.
+    pub direct: Vec<usize>,
+    /// All recursively referenced prior declarations, sorted.
+    pub transitive: Vec<usize>,
+}
+
+#[derive(Debug)]
+pub struct Verified {
+    nodes: Vec<Expr>,
+    definitions: Vec<Definition>,
+    dependencies: Vec<Dependency>,
+}
+
+impl Verified {
+    pub fn nodes(&self) -> &[Expr] {
+        &self.nodes
+    }
+    pub fn definitions(&self) -> &[Definition] {
+        &self.definitions
+    }
+    pub fn dependencies(&self) -> &[Dependency] {
+        &self.dependencies
+    }
+
+    /// Exact structural type matches in this checked, canonical environment.
+    /// This is not conversion, unification, or a proof-search decision.
+    pub fn matching_theorems(&self, declaration: usize) -> R<Vec<usize>> {
+        let ty = self
+            .definitions
+            .get(declaration)
+            .ok_or(Error::Malformed)?
+            .ty;
+        Ok(self
+            .definitions
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| (d.ty == ty && self.dependencies[i].sort == 0).then_some(i))
+            .collect())
+    }
+
+    /// The declaration itself and every transitive dependent, in order.
+    /// The result is an invalidation set, never a cached verification result.
+    pub fn affected_by(&self, declaration: usize) -> R<Vec<usize>> {
+        if declaration >= self.definitions.len() {
+            return Err(Error::Malformed);
+        }
+        Ok(self
+            .dependencies
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| {
+                (i == declaration || d.transitive.binary_search(&declaration).is_ok()).then_some(i)
+            })
+            .collect())
+    }
+
+    /// Emit a Lean candidate using only checked structural nodes and
+    /// generated identifiers. This does not execute Lean.
+    pub fn lean_candidate(&self) -> R<String> {
+        let mut out = String::from(
+            "set_option linter.unusedVariables false\nset_option maxHeartbeats 100000\n",
+        );
+        let mut fuel = WORK;
+        for (i, d) in self.definitions.iter().enumerate() {
+            let kind = if self.dependencies[i].sort == 0 {
+                "theorem"
+            } else {
+                "def"
+            };
+            writeln!(&mut out, "{kind} lp{i} :").map_err(|_| Error::Malformed)?;
+            render(&self.nodes, d.ty, 0, 0, &mut fuel, &mut out)?;
+            out.push_str(" :=\n");
+            render(&self.nodes, d.value, 0, 0, &mut fuel, &mut out)?;
+            writeln!(&mut out, "\n#print axioms lp{i}").map_err(|_| Error::Malformed)?;
+            if out.len() > MAX_LEAN_BYTES {
+                return Err(Error::Limit);
+            }
+        }
+        Ok(out)
+    }
+}
+
+type R<T> = Result<T, Error>;
+const MAX_LEAN_BYTES: usize = 65_536;
+
+fn render(
+    nodes: &[Expr],
+    id: Id,
+    scope: usize,
+    depth: usize,
+    fuel: &mut usize,
+    out: &mut String,
+) -> R<()> {
+    charge(fuel)?;
+    if depth >= DEPTH || out.len() > MAX_LEAN_BYTES {
+        return Err(Error::Limit);
+    }
+    match nodes[id] {
+        Expr::Sort(n) => write!(out, "(Sort {n})").map_err(|_| Error::Malformed)?,
+        Expr::Var(n) => {
+            let n = scope
+                .checked_sub(n)
+                .and_then(|n| n.checked_sub(1))
+                .ok_or(Error::Malformed)?;
+            write!(out, "x{n}").map_err(|_| Error::Malformed)?;
+        }
+        Expr::Global(g) => write!(out, "lp{g}").map_err(|_| Error::Malformed)?,
+        Expr::Pi(a, b) | Expr::Lam(a, b) => {
+            let (start, end) = if matches!(nodes[id], Expr::Pi(..)) {
+                ("∀", ", ")
+            } else {
+                ("fun", " => ")
+            };
+            write!(out, "({start} (x{scope} : ").map_err(|_| Error::Malformed)?;
+            render(nodes, a, scope, depth + 1, fuel, out)?;
+            out.push(')');
+            out.push_str(end);
+            render(nodes, b, scope + 1, depth + 1, fuel, out)?;
+            out.push(')');
+        }
+        Expr::App(a, b) => {
+            out.push('(');
+            render(nodes, a, scope, depth + 1, fuel, out)?;
+            out.push(' ');
+            render(nodes, b, scope, depth + 1, fuel, out)?;
+            out.push(')');
+        }
+    }
+    if out.len() > MAX_LEAN_BYTES {
+        return Err(Error::Limit);
+    }
+    Ok(())
+}
+
+fn word(n: usize) -> R<u32> {
+    u32::try_from(n).map_err(|_| Error::Limit)
+}
+
+fn record(e: Expr) -> R<(u8, u32, u32)> {
+    Ok(match e {
+        Expr::Sort(n) => (0, n, 0),
+        Expr::Var(n) => (1, word(n)?, 0),
+        Expr::Global(n) => (2, word(n)?, 0),
+        Expr::Pi(a, b) => (3, word(a)?, word(b)?),
+        Expr::Lam(a, b) => (4, word(a)?, word(b)?),
+        Expr::App(a, b) => (5, word(a)?, word(b)?),
+    })
+}
+
+struct Canon<'a> {
+    old: &'a [Expr],
+    mapped: Vec<Option<Id>>,
+    nodes: Vec<Expr>,
+    intern: BTreeMap<(u8, u32, u32), Id>,
+}
+
+impl Canon<'_> {
+    fn visit(&mut self, id: Id, depth: usize) -> R<Id> {
+        if depth >= DEPTH {
+            return Err(Error::Limit);
+        }
+        if let Some(n) = self.mapped[id] {
+            return Ok(n);
+        }
+        let expr = match self.old[id] {
+            Expr::Pi(a, b) => Expr::Pi(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
+            Expr::Lam(a, b) => Expr::Lam(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
+            Expr::App(a, b) => Expr::App(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
+            e => e,
+        };
+        let key = record(expr)?;
+        let n = *self.intern.entry(key).or_insert_with(|| {
+            let n = self.nodes.len();
+            self.nodes.push(expr);
+            n
+        });
+        self.mapped[id] = Some(n);
+        Ok(n)
+    }
+}
+
+fn normalize(nodes: &[Expr], definitions: &[Definition]) -> R<(Vec<Expr>, Vec<Definition>)> {
+    // Check before dropping any nodes or changing the representation.
+    if definitions.is_empty() {
+        return Err(Error::Malformed);
+    }
+    dependent::check(nodes, definitions).map_err(kernel)?;
+    let mut c = Canon {
+        old: nodes,
+        mapped: vec![None; nodes.len()],
+        nodes: Vec::new(),
+        intern: BTreeMap::new(),
+    };
+    let mut ds = Vec::new();
+    for d in definitions {
+        ds.push(Definition {
+            ty: c.visit(d.ty, 0)?,
+            value: c.visit(d.value, 0)?,
+        });
+    }
+    Ok((c.nodes, ds))
+}
+
+fn put(out: &mut Vec<u8>, n: u32) {
+    out.extend(n.to_le_bytes());
+}
+
+fn bytes(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<u8>> {
+    let mut out = MAGIC.to_vec();
+    put(&mut out, word(nodes.len())?);
+    put(&mut out, word(definitions.len())?);
+    for &e in nodes {
+        let (tag, a, b) = record(e)?;
+        out.push(tag);
+        put(&mut out, a);
+        put(&mut out, b);
+    }
+    for d in definitions {
+        put(&mut out, word(d.ty)?);
+        put(&mut out, word(d.value)?);
+    }
+    Ok(out)
+}
+
+fn charge(fuel: &mut usize) -> R<()> {
+    *fuel = fuel.checked_sub(1).ok_or(Error::Limit)?;
+    Ok(())
+}
+
+fn audit(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<Dependency>> {
+    let sorts = dependent::check_classified(nodes, definitions).map_err(kernel)?;
+    let mut out: Vec<Dependency> = Vec::new();
+    let mut fuel = WORK;
+    for (ordinal, (d, sort)) in definitions.iter().zip(sorts).enumerate() {
+        let mut seen = vec![false; nodes.len()];
+        let mut stack = vec![d.ty, d.value];
+        let mut direct = BTreeSet::new();
+        while let Some(id) = stack.pop() {
+            charge(&mut fuel)?;
+            if std::mem::replace(&mut seen[id], true) {
+                continue;
+            }
+            match nodes[id] {
+                Expr::Global(g) => {
+                    if g >= ordinal {
+                        return Err(Error::Malformed);
+                    }
+                    direct.insert(g);
+                }
+                Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) => stack.extend([a, b]),
+                _ => {}
+            }
+        }
+        let mut transitive = direct.clone();
+        for &g in &direct {
+            for &prior in &out[g].transitive {
+                charge(&mut fuel)?;
+                transitive.insert(prior);
+            }
+        }
+        out.push(Dependency {
+            sort,
+            direct: direct.into_iter().collect(),
+            transitive: transitive.into_iter().collect(),
+        });
+    }
+    Ok(out)
+}
+
+/// Serialize checked declarations in canonical structural form. The output
+/// is checked again, including dependency audit, before being released.
+pub fn encode(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<u8>> {
+    let (nodes, definitions) = normalize(nodes, definitions)?;
+    audit(&nodes, &definitions)?;
+    bytes(&nodes, &definitions)
+}
+
+fn get(input: &[u8], pos: &mut usize) -> R<u32> {
+    let end = *pos + 4;
+    let word = input.get(*pos..end).ok_or(Error::Malformed)?;
+    *pos = end;
+    Ok(u32::from_le_bytes(
+        word.try_into().map_err(|_| Error::Malformed)?,
+    ))
+}
+
+/// Decode, verify canonical form, and recheck every declaration from an
+/// empty environment. No trust in an encoder, cached verdict, or filename.
+pub fn verify(input: &[u8]) -> R<Verified> {
+    if input.len() > MAX_BYTES {
+        return Err(Error::Limit);
+    }
+    if !input.starts_with(MAGIC) {
+        return Err(Error::Malformed);
+    }
+    let mut pos = MAGIC.len();
+    let n = get(input, &mut pos)? as usize;
+    let d = get(input, &mut pos)? as usize;
+    if n > MAX || d > MAX {
+        return Err(Error::Limit);
+    }
+    if d == 0 || input.len() != 16 + n * 9 + d * 8 {
+        return Err(Error::Malformed);
+    }
+    let mut nodes = Vec::with_capacity(n);
+    for _ in 0..n {
+        let tag = input[pos];
+        pos += 1;
+        let a = get(input, &mut pos)?;
+        let b = get(input, &mut pos)?;
+        let e = match (tag, b) {
+            (0, 0) => Expr::Sort(a),
+            (1, 0) => Expr::Var(a as usize),
+            (2, 0) => Expr::Global(a as usize),
+            (3, _) => Expr::Pi(a as usize, b as usize),
+            (4, _) => Expr::Lam(a as usize, b as usize),
+            (5, _) => Expr::App(a as usize, b as usize),
+            _ => return Err(Error::Malformed),
+        };
+        nodes.push(e);
+    }
+    let mut definitions = Vec::with_capacity(d);
+    for _ in 0..d {
+        definitions.push(Definition {
+            ty: get(input, &mut pos)? as usize,
+            value: get(input, &mut pos)? as usize,
+        });
+    }
+    let (canonical, ds) = normalize(&nodes, &definitions)?;
+    if bytes(&canonical, &ds)? != input {
+        return Err(Error::NonCanonical);
+    }
+    let dependencies = audit(&nodes, &definitions)?;
+    Ok(Verified {
+        nodes,
+        definitions,
+        dependencies,
+    })
+}

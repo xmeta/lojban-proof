@@ -1,0 +1,52 @@
+# Shared IR, phase 1 (#42)
+
+This is a deliberately limited integration step, not a new logic or a
+completed common frontend. The existing dependent kernel's Expr/Definition
+representation is reused; no new typing rule is introduced.
+
+| Legacy representation | Shared representation |
+| --- | --- |
+| proposition atom | de Bruijn variable bound by an explicit Prop parameter |
+| implication | non-dependent Pi (codomain shifted under the new binder) |
+| proof hypothesis | de Bruijn variable |
+| introduction | Lam with explicit domain |
+| application | App |
+| FLP-1 universal quantification | Pi (existing lowering) |
+| FLP-1 existential quantification | unsupported by the Rust fragment |
+
+The shared builder checks backward edges and the 4096-node input bound.
+It does not establish typing, scoping, or theoremhood. Only a successful
+closed dependent-kernel check in the empty global environment does so.
+The implication adapter first checks legacy input shape and reachable
+proof annotations with the M0 kernel, then lowers the goal and witness
+separately. Unreachable nodes are not claimed proved. Its caller
+supplies a strictly increasing list of proposition IDs covering the entire
+submitted type arena (including unused types). The first ID denotes the
+outermost Prop parameter. Every arrow adds a binder, even if its codomain
+does not depend on it. The resulting type and value are wrapped in the
+same parameter order using Pi and Lam respectively. The translated witness
+is a candidate until the dependent checker accepts it.
+
+Construction is deterministic for identical inputs, not a canonical
+serialization or a test of definitional equivalence between arbitrary
+arenas. Expansion is bounded by 4096 nodes and depth/scope below 64;
+the dependent kernel can impose tighter limits during verification.
+An adapter limit is inconclusive and does not change the original M0
+verdict. No automatic fallback or new proof status is added to FLP-0.
+FLP-1 now uses the shared builder and closed-check entry point, preserving
+its existing formula lowering, scope rules, search, and result categories.
+
+Run `cargo test --locked --offline --test shared_ir` for explicit binder
+shape, cross-kernel witness, malformed-input and limit checks. The regular
+FLP-1 integration suite exercises the migrated builder with the pinned PEG
+and Lean. The M0 gate makes the witness translation a preservation check,
+not an independent comparison of M0 rejection behavior.
+
+The [LPCORE01 certificate](proof-certificate.md) adds canonical structural
+serialization and a shared Lean renderer for checked declarations.
+Remaining #42 work includes source-occurrence maps, profile-level mappings,
+canonical serialization, common Lean elaboration/rendering, interactive
+integration, and explicit coverage/differential corpora. Equality,
+structures, type classes, universe polymorphism and inductive eliminators
+required for #51 Mathlib are not implemented here. No Mathlib theorem is
+claimed converted or verified.
