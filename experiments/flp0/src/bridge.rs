@@ -165,6 +165,24 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
     Ok(out.0)
 }
 
+/// Explicit finite-model mode, separate from proof search.
+pub(crate) fn countermodel(formula: &Formula) -> Result<String, Failure> {
+    use lojban_proof::countermodel::{find, Search};
+    let mut types = Vec::new();
+    let goal = lower(formula, &mut types, 0)?;
+    match find(&types, goal, &[0, 1, 2], 8).map_err(|_| Failure::Internal)? {
+        Search::RefutedWithModel(model) => {
+            let mut out = String::from("REFUTED_WITH_MODEL\n");
+            for (a, value) in model {
+                out.push_str(&format!("P{a}={value}\n"));
+            }
+            Ok(out)
+        }
+        Search::NoCountermodelWithinBound => Ok("NO_COUNTERMODEL_WITHIN_BOUND\n".into()),
+        Search::Limit => Err(Failure::Limit),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +229,26 @@ mod tests {
             Err(Failure::NotFound)
         );
         assert_eq!(certify(&Formula::Atom(3)), Err(Failure::Internal));
+    }
+
+    #[test]
+    fn finite_model_mode_is_separate_from_proof_search() {
+        let p = || Formula::Atom(0);
+        let q = || Formula::Atom(1);
+        assert_eq!(
+            countermodel(&arrow(p(), q())).unwrap(),
+            "REFUTED_WITH_MODEL\nP0=true\nP1=false\nP2=false\n"
+        );
+        assert_eq!(
+            countermodel(&arrow(p(), p())).unwrap(),
+            "NO_COUNTERMODEL_WITHIN_BOUND\n"
+        );
+        let peirce = arrow(arrow(arrow(p(), q()), p()), p());
+        assert_eq!(
+            countermodel(&peirce).unwrap(),
+            "NO_COUNTERMODEL_WITHIN_BOUND\n"
+        );
+        assert!(certify(&peirce).is_err());
     }
 
     #[test]

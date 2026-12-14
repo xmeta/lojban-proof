@@ -60,6 +60,67 @@ pub struct ClosedProof {
     value: Id,
 }
 
+/// A checked proposition in the implicational fragment, not a proof.
+#[derive(Debug)]
+pub struct ClosedGoal {
+    arena: Arena,
+    root: Id,
+    atoms: Vec<u32>,
+}
+
+impl ClosedGoal {
+    pub fn arena(&self) -> &Arena {
+        &self.arena
+    }
+    pub fn root(&self) -> Id {
+        self.root
+    }
+    pub fn atoms(&self) -> &[u32] {
+        &self.atoms
+    }
+}
+
+/// Validate and lower an unproved implication goal. Its closed type
+/// is checked against Prop; this is not an inhabitance check.
+pub fn lower_implication_goal(
+    types: &[Type],
+    goal: TypeId,
+    atoms: &[u32],
+) -> Result<ClosedGoal, Error> {
+    if types.len() > MAX_NODES || atoms.len() >= MAX_DEPTH {
+        return Err(Error::Limit);
+    }
+    if goal >= types.len() || atoms.windows(2).any(|p| p[0] >= p[1]) {
+        return Err(Error::Malformed);
+    }
+    for (i, ty) in types.iter().enumerate() {
+        match *ty {
+            Type::Arrow(a, b) if a >= i || b >= i => return Err(Error::Malformed),
+            Type::Atom(a) if atoms.binary_search(&a).is_err() => {
+                return Err(Error::UnknownAtom(a));
+            }
+            _ => {}
+        }
+    }
+    let mut l = Lower {
+        arena: Arena::default(),
+        types,
+        terms: &[],
+        atoms,
+    };
+    let mut root = l.ty(goal, 0, 0)?;
+    let prop = l.arena.push(Expr::Sort(0))?;
+    for _ in atoms {
+        root = l.arena.push(Expr::Pi(prop, root))?;
+    }
+    l.arena.check_closed(prop, root)?;
+    Ok(ClosedGoal {
+        arena: l.arena,
+        root,
+        atoms: atoms.to_vec(),
+    })
+}
+
 impl ClosedProof {
     pub fn arena(&self) -> &Arena {
         &self.arena

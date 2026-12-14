@@ -7,6 +7,7 @@ pub mod search;
 use std::collections::BTreeMap;
 
 pub mod certificate;
+pub mod countermodel;
 pub mod dependent;
 pub mod shared_ir;
 
