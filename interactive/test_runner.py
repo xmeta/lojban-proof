@@ -1,6 +1,7 @@
 import contextlib
 from io import StringIO
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -106,6 +107,38 @@ class Runner(unittest.TestCase):
         self.assertEqual(run_bounded(
             [sys.executable, "-c", "import os,time; os.close(1); os.close(2); time.sleep(0.1); os._exit(17)"],
             b"", timeout=10), (17, b""))
+
+    @unittest.skipIf(os.name == "nt", "POSIX process group and signals")
+    def test_posix_status_and_inherited_output_cleanup(self):
+        self.assertEqual(run_bounded(
+            [sys.executable, "-c", "import os,signal; os.kill(os.getpid(),signal.SIGTERM)"],
+            b"", timeout=10), (-signal.SIGTERM, b""))
+        self.assertEqual(run_bounded(["/nonexistent-checker"], b"", timeout=10), (127, b""))
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp, "running")
+            stop = Path(tmp, "stop")
+            child = (
+                "import pathlib,sys,time\n"
+                "p,stop=map(pathlib.Path,sys.argv[1:])\n"
+                "for i in range(300):\n"
+                "    if stop.exists(): break\n"
+                "    with p.open('ab') as f: f.write(b'x')\n"
+                "    time.sleep(0.03)\n")
+            parent = (
+                "import pathlib,subprocess,sys,time\n"
+                "subprocess.Popen([sys.executable,'-c',*sys.argv[1:]])\n"
+                "while not pathlib.Path(sys.argv[2]).exists(): time.sleep(0.01)\n"
+                "print('done',flush=True)\n")
+            try:
+                self.assertEqual(run_bounded(
+                    [sys.executable, "-c", parent, child, str(marker), str(stop)],
+                    b"", timeout=3), (0, b"done\n"))
+                size = marker.stat().st_size
+                self.assertGreater(size, 0)
+                time.sleep(0.3)
+                self.assertEqual(marker.stat().st_size, size)
+            finally:
+                stop.touch()
 
     def test_missing_checker(self):
         with patch.dict("os.environ", {"PATH": ""}):

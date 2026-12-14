@@ -1,10 +1,10 @@
 """Run the trusted checker with a bounded combined log and a tree deadline."""
 from contextlib import contextmanager
-import errno
 import os
 from pathlib import Path
 import select
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -124,34 +124,62 @@ with open('source', 'rb') as source:
 """
 
 
-def _wait_posix_exit(proc, deadline, command, timeout):
-    """Observe exit without reaping the process-group leader."""
-    if hasattr(os, "waitid"):
-        while True:
-            result = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-            if result is not None and result.si_pid:
-                return
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired(command, timeout)
-            time.sleep(min(0.01, remaining))
-    elif hasattr(select, "kqueue"):
-        # BSD/macOS: the child remains unreaped even if it has already exited.
-        with select.kqueue() as queue:
-            event = select.kevent(proc.pid, filter=select.KQ_FILTER_PROC,
-                                  flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
-                                  fflags=select.KQ_NOTE_EXIT)
-            try:
-                events = queue.control([event], 1, max(0, deadline - time.monotonic()))
-            except ProcessLookupError:
-                return
-            if not events:
-                raise subprocess.TimeoutExpired(command, timeout)
-            for event in events:
-                if event.flags & select.KQ_EV_ERROR and event.data != errno.ESRCH:
-                    raise OSError(event.data, os.strerror(event.data))
-    else:
-        raise OSError("POSIX exit observation without reaping is unavailable")
+# Keep a *live* trusted group leader until cleanup. On macOS, signaling
+# a group containing only an unreaped zombie can return EPERM, even
+# when the checker exited normally. Never suppress PermissionError.
+# The checker cannot inherit the private return-code pipe.
+_POSIX_LAUNCH = """
+import os, signal, struct, subprocess, sys
+fd = int(sys.argv[1])
+try:
+    code = subprocess.call(sys.argv[2:], close_fds=True)
+except OSError:
+    code = 127
+os.write(fd, struct.pack('<i', code))
+os.close(fd)
+os.close(1)
+os.close(2)
+while True:
+    signal.pause()
+"""
+
+
+def _spawn_checker(command, directory, stream, windows):
+    common = dict(cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if windows:
+        return subprocess.Popen(
+            [sys.executable, "-I", "-S", "-c", _LAUNCH, *command],
+            stdin=subprocess.PIPE, **common), None
+    read_fd, write_fd = os.pipe()
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-c", _POSIX_LAUNCH, str(write_fd), *command],
+            stdin=stream, start_new_session=True, pass_fds=(write_fd,), **common)
+    except BaseException:
+        os.close(read_fd)
+        raise
+    finally:
+        os.close(write_fd)
+    return proc, read_fd
+
+
+def _read_posix_result(fd, reader, output, deadline, command, timeout):
+    """Observe the checker's result while the group leader remains alive."""
+    while True:
+        if not reader.is_alive():
+            if not output:
+                raise OSError("checker output unavailable")
+            if len(output[0]) > MAX_OUTPUT:
+                raise OutputLimit
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(command, timeout)
+        ready, _, _ = select.select([fd], [], [], min(remaining, 0.01))
+        if ready:
+            data = os.read(fd, 5)
+            if len(data) != 4:
+                raise OSError("missing or malformed checker exit status")
+            return struct.unpack("<i", data)[0]
 
 
 def _wait_bounded(proc, timeout=5):
@@ -195,15 +223,12 @@ def run_bounded(command, source, timeout=120):
         path.write_bytes(source)
         with path.open("rb") as stream:
             windows = os.name == "nt"
-            argv = [sys.executable, "-I", "-S", "-c", _LAUNCH, *command] if windows else command
             deadline = time.monotonic() + timeout
-            proc = subprocess.Popen(
-                argv, cwd=directory, stdin=subprocess.PIPE if windows else stream,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                start_new_session=not windows)
+            proc, status_fd = _spawn_checker(command, directory, stream, windows)
             cleanup = None
             reader = None
             output = []
+            checker_code = None
 
             def read():
                 output.append(proc.stdout.read(MAX_OUTPUT + 1))
@@ -215,17 +240,18 @@ def run_bounded(command, source, timeout=120):
                     proc.stdin.close()
                 reader = threading.Thread(target=read, daemon=True)
                 reader.start()
-                reader.join(max(0, deadline - time.monotonic()))
-                if reader.is_alive():
-                    raise subprocess.TimeoutExpired(command, timeout)
-                if not output:
-                    raise OSError("checker output unavailable")
-                if len(output[0]) > MAX_OUTPUT:
-                    raise OutputLimit
                 if windows:
-                    proc.wait(timeout=max(0, deadline - time.monotonic()))
+                    reader.join(max(0, deadline - time.monotonic()))
+                    if reader.is_alive():
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    if not output:
+                        raise OSError("checker output unavailable")
+                    if len(output[0]) > MAX_OUTPUT:
+                        raise OutputLimit
+                    checker_code = proc.wait(timeout=max(0, deadline - time.monotonic()))
                 else:
-                    _wait_posix_exit(proc, deadline, command, timeout)
+                    checker_code = _read_posix_result(
+                        status_fd, reader, output, deadline, command, timeout)
             finally:
                 cleanup_error = None
                 try:
@@ -235,7 +261,8 @@ def run_bounded(command, source, timeout=120):
                         else:
                             proc.kill()
                     else:
-                        # While unreaped, the leader PID cannot be reused.
+                        # The trusted live launcher keeps the group anchored
+                        # until the signal; its PID is not reaped beforehand.
                         try:
                             os.killpg(proc.pid, signal.SIGKILL)
                         except ProcessLookupError:
@@ -250,6 +277,8 @@ def run_bounded(command, source, timeout=120):
                         except OSError:
                             pass
                 finally:
+                    if status_fd is not None:
+                        os.close(status_fd)
                     _wait_bounded(proc)
                     if proc.stdin:
                         proc.stdin.close()
@@ -260,4 +289,8 @@ def run_bounded(command, source, timeout=120):
                     proc.stdout.close()
                 if cleanup_error:
                     raise cleanup_error
-            return proc.returncode, output[0]
+            if not output or checker_code is None:
+                raise OSError("checker result unavailable")
+            if len(output[0]) > MAX_OUTPUT:
+                raise OutputLimit
+            return checker_code, output[0]
