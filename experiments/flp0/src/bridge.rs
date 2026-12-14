@@ -17,6 +17,10 @@ pub(crate) enum Failure {
     Internal,
     #[cfg(not(target_arch = "wasm32"))]
     CertificateRejected,
+    #[cfg(not(target_arch = "wasm32"))]
+    ModelRejected,
+    #[cfg(not(target_arch = "wasm32"))]
+    NoCountermodel,
 }
 
 fn checker_failure(error: lojban_proof::Error) -> Failure {
@@ -281,6 +285,43 @@ pub(crate) fn countermodel(formula: &Formula) -> Result<String, Failure> {
         Search::NoCountermodelWithinBound => Ok("NO_COUNTERMODEL_WITHIN_BOUND\n".into()),
         Search::Limit => Err(Failure::Limit),
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn model_error(e: lojban_proof::countermodel::Error) -> Failure {
+    use lojban_proof::countermodel::Error;
+    match e {
+        Error::Limit => Failure::Limit,
+        Error::InvalidModel => Failure::ModelRejected,
+        Error::InvalidGoal(_) | Error::Unsupported | Error::CheckerDisagreement => {
+            Failure::Internal
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn model_artifact(formula: &Formula) -> Result<Vec<u8>, Failure> {
+    use lojban_proof::{countermodel, shared_ir};
+    let mut types = Vec::new();
+    let root = lower(formula, &mut types, 0)?;
+    let goal = shared_ir::lower_implication_goal(&types, root, &[0, 1, 2]).map_err(shared_error)?;
+    match countermodel::find(&types, root, &[0, 1, 2], 8).map_err(model_error)? {
+        countermodel::Search::RefutedWithModel(model) => {
+            countermodel::encode_artifact(&goal, &[], &model).map_err(model_error)
+        }
+        countermodel::Search::NoCountermodelWithinBound => Err(Failure::NoCountermodel),
+        countermodel::Search::Limit => Err(Failure::Limit),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn check_model_artifact(formula: &Formula, bytes: &[u8]) -> Result<(), Failure> {
+    use lojban_proof::{countermodel, shared_ir};
+    let mut types = Vec::new();
+    let root = lower(formula, &mut types, 0)?;
+    let goal = shared_ir::lower_implication_goal(&types, root, &[0, 1, 2]).map_err(shared_error)?;
+    countermodel::verify_artifact(&goal, &[], bytes).map_err(model_error)?;
+    Ok(())
 }
 
 #[cfg(test)]
