@@ -166,6 +166,7 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
 }
 
 /// Explicit finite-model mode, separate from proof search.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn countermodel(formula: &Formula) -> Result<String, Failure> {
     use lojban_proof::countermodel::{find, Search};
     let mut types = Vec::new();
