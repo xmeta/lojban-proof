@@ -460,6 +460,30 @@ mod tests {
     }
 
     #[test]
+    fn portable_model_mode_is_separate_from_proof_search() {
+        let formula = arrow(Formula::Atom(0), Formula::Atom(1));
+        let artifact = model_artifact(&formula).unwrap();
+        assert_eq!(model_artifact(&formula).unwrap(), artifact);
+        assert_eq!(check_model_artifact(&formula, &artifact), Ok(()));
+        assert_eq!(
+            check_model_artifact(&Formula::Atom(1), &artifact),
+            Err(Failure::ModelRejected)
+        );
+        let identity = arrow(Formula::Atom(0), Formula::Atom(0));
+        assert_eq!(model_artifact(&identity), Err(Failure::NoCountermodel));
+        assert_eq!(
+            model_error(lojban_proof::countermodel::Error::Limit),
+            Failure::Limit
+        );
+        let mut corrupt = artifact;
+        corrupt.push(0);
+        assert_eq!(
+            check_model_artifact(&formula, &corrupt),
+            Err(Failure::ModelRejected)
+        );
+    }
+
+    #[test]
     fn composition_and_binders() {
         let p = || Formula::Atom(0);
         let q = || Formula::Atom(1);
