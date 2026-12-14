@@ -29,6 +29,33 @@ alias/history references; a document does not assert its earlier
 statements as proof assumptions. Quantified main statements cannot be
 used as discourse antecedents.
 
+### CEI antecedents and inherited places (#40)
+
+[CLL 7.5, examples 5.5–5.6](https://lojban.github.io/cll/7/5/) describes
+pro-bridi assignment with `cei` and inheritance of the antecedent sumti;
+[CLL 7.6](https://lojban.github.io/cll/7/6/) also describes long-term
+reference via `go'i cei broda`. In this restricted profile an assignment
+captures a fully resolved typed atom, not a proof or just a predicate name.
+For example, after `ko'a cu prami cei broda ko'i`:
+
+| Reference | Resolved equivalent |
+|---|---|
+| `broda` | `ko'a cu prami ko'i` |
+| `ko'e cu broda` | `ko'e cu prami ko'i` |
+| `broda ko'o` | `ko'a cu prami ko'o` |
+| `ko'e cu broda ko'o` | `ko'e cu prami ko'o` |
+
+The omitted initial x1 and explicit following x2 follow
+[CLL 9.2](https://lojban.github.io/cll/9/2/). Each override is type checked.
+Re-aliasing a resolved atom is allowed at document root; definitions are
+immutable and cannot point forward. The above examples use the experimental
+binary signature A,B for prami, with ko'a/ko'e of type A and ko'i/ko'o of type B.
+CLL permits broader selbri/tanru, descriptions, contextual referents,
+tense/negation inheritance and explicit `ra'o` recontextualization. These are
+not approximated by the profile: unsupported syntax, incomplete antecedents
+and wrong-domain arguments are rejected. This comparison is limited to the
+specified fragment and is not a proof of full CLL translation soundness.
+
 The fixed parser greedily consumes PA tokens after XI: e.g.
 `ro bu'a xi pa ro da` parses the second ro as part of the index.
 Use `boi` before the next quantifier, not a heuristic split.

@@ -10,14 +10,15 @@ mode uses the same offline editor and kernel as the stdio language server.
 
 ## Build and check
 
-Use Python 3, Node 24, Rust and a clean checkout of the revision below.
+Use Python 3, Node 24, pinned Rust 1.100.1 and a clean checkout of the revision below.
 Run these commands at the repository root.
 
 ```sh
 git clone -c core.autocrlf=false --no-checkout https://github.com/xmeta/lojban_peg_rs.git target/peg
 git -C target/peg checkout --detach bf8760c5fbc25a64a760a59f2cd082e447a7d455
-rustup target add wasm32-unknown-unknown
-python3 web/build.py target/peg
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+rustup target add --toolchain 1.100.1 wasm32-unknown-unknown
+rustup run 1.100.1 python3 web/build.py target/peg
 node web/test.mjs
 python3 -m http.server 8175 --bind 127.0.0.1 --directory target/site
 ```
@@ -42,7 +43,7 @@ SHA-256 for every allowed file, including the licenses and complete notices.
 revision=$(git rev-parse HEAD)
 python3 web/artifact.py target/site --source "$revision"
 python3 web/test_artifact.py target/site
-python3 web/build.py target/peg --output site-repeat
+rustup run 1.100.1 python3 web/build.py target/peg --output site-repeat
 python3 web/artifact.py target/site --source "$revision" --against target/site-repeat
 ```
 
