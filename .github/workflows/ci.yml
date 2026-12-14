@@ -20,3 +20,5 @@ jobs:
       - run: cargo test --locked
       - run: cargo test --release --locked
       - run: cargo run --locked -- demo
+      - name: Validate fixed Mathlib corpus and baseline ledger (not Mathlib execution)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s experiments/mathlib -p test_corpus.py
