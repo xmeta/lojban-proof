@@ -1,0 +1,1175 @@
+{
+  "schema": "lojban-proof.mathlib-results.v1",
+  "manifest_sha256": "16c0f567f37b3b8fda21084bd7f664381b1726551fec843cd2c53c0709cd9b32",
+  "theorem_denominator": 17,
+  "declaration_denominator": 2,
+  "results": [
+    {
+      "name": "AddConstMap",
+      "kind": "structure",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 43,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "structure",
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "0a00f0b21f7c63c8f599cbdc885cb5d95ffe689fca084c0ce7ee0e4a4b36d22d",
+      "level_parameters": [
+        "u_1",
+        "u_2"
+      ],
+      "type_constants": [
+        "Add"
+      ],
+      "value_present": false,
+      "value_constants": [],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass",
+      "kind": "class",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 58,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "projection",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "6cee2ede19fafa9ce7d19068818ff4b7e7f084d1d9d64a8c8847b91256fb495d",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "outParam",
+        "Add",
+        "FunLike"
+      ],
+      "value_present": false,
+      "value_constants": [],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass.semiconj",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 76,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "projection",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "baa2a311ad264e62e6ac12054adbaebf77f2002455f75e278351b4c63e27900d",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "FunLike",
+        "Add",
+        "AddConstMapClass",
+        "Function.Semiconj",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "FunLike",
+        "Add",
+        "AddConstMapClass",
+        "AddConstMapClass.map_add_const"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass.map_const",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 110,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "ec77579b40a5e6d7e41bbe69767af5fc53c801e2e78dd7238a3b2b1c0b717c7a",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "FunLike",
+        "AddZeroClass",
+        "Add",
+        "AddConstMapClass",
+        "AddZero.toAdd",
+        "AddZeroClass.toAddZero",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd",
+        "OfNat.ofNat",
+        "Zero.toOfNat0",
+        "AddZero.toZero"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "FunLike",
+        "AddZeroClass",
+        "Add",
+        "AddConstMapClass",
+        "AddZero.toAdd",
+        "AddZeroClass.toAddZero",
+        "Eq.mp",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "outParam",
+        "instHAdd",
+        "OfNat.ofNat",
+        "Zero.toOfNat0",
+        "AddZero.toZero",
+        "congrFun'",
+        "congrArg",
+        "zero_add",
+        "AddConstMapClass.map_add_const"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass.map_const_add",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 144,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "40e9e709c2c4b6e5b69427daa743cf7c6161bc916ea2dd8495c0d199063089be",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "FunLike",
+        "AddCommMagma",
+        "Add",
+        "AddConstMapClass",
+        "AddCommMagma.toAdd",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "FunLike",
+        "AddCommMagma",
+        "Add",
+        "AddConstMapClass",
+        "AddCommMagma.toAdd",
+        "Eq.mpr",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd",
+        "id",
+        "congrArg",
+        "add_comm",
+        "outParam",
+        "AddConstMapClass.map_add_const",
+        "Eq.refl"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass.map_add_nsmul",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 82,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "nat",
+        "induction",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "0bcc46f92b24e9d34045d7c20d0498dae908ce5953a995a49512c73d756a9f68",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "FunLike",
+        "AddMonoid",
+        "AddConstMapClass",
+        "AddSemigroup.toAdd",
+        "AddMonoid.toAddSemigroup",
+        "Nat",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd",
+        "HSMul.hSMul",
+        "instHSMul",
+        "NSMul.toSMul",
+        "AddMonoid.toNSMul"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "FunLike",
+        "AddMonoid",
+        "AddConstMapClass",
+        "AddSemigroup.toAdd",
+        "AddMonoid.toAddSemigroup",
+        "Nat",
+        "Eq.mp",
+        "Eq",
+        "DFunLike.coe",
+        "Nat.iterate",
+        "HAdd.hAdd",
+        "instHAdd",
+        "AddZero.toAdd",
+        "AddZeroClass.toAddZero",
+        "AddMonoid.toAddZeroClass",
+        "HSMul.hSMul",
+        "instHSMul",
+        "NSMul.toSMul",
+        "AddMonoid.toNSMul",
+        "congr",
+        "congrArg",
+        "congrFun",
+        "add_right_iterate",
+        "Function.Semiconj.iterate_right",
+        "AddConstMapClass.semiconj"
+      ],
+      "original_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass.map_sub_const",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 184,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "6cca014128c1c08cdf3cc8e77380824bc1d243da7cf3faf85b36e28db82f8366",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "FunLike",
+        "AddGroup",
+        "AddConstMapClass",
+        "AddSemigroup.toAdd",
+        "AddMonoid.toAddSemigroup",
+        "SubNegMonoid.toAddMonoid",
+        "AddGroup.toSubNegMonoid",
+        "Eq",
+        "DFunLike.coe",
+        "HSub.hSub",
+        "instHSub",
+        "SubNegMonoid.toSub"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "FunLike",
+        "AddGroup",
+        "AddConstMapClass",
+        "AddSemigroup.toAdd",
+        "AddMonoid.toAddSemigroup",
+        "SubNegMonoid.toAddMonoid",
+        "AddGroup.toSubNegMonoid",
+        "Eq.mp",
+        "Eq",
+        "DFunLike.coe",
+        "HSub.hSub",
+        "instHSub",
+        "SubNegMonoid.toSub",
+        "HSMul.hSMul",
+        "Nat",
+        "instHSMul",
+        "NSMul.toSMul",
+        "AddMonoid.toNSMul",
+        "OfNat.ofNat",
+        "instOfNatNat",
+        "congr",
+        "congrArg",
+        "one_smul",
+        "Nat.instMonoid",
+        "instMulActionNatOfAddMonoid",
+        "AddConstMapClass.map_sub_nsmul"
+      ],
+      "original_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "AddConstMapClass.map_add_zsmul",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.AddConstMap.Basic",
+      "source_line": 207,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "int",
+        "induction",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "14687b449bd265b9463b50be1b376b9af6f5d79d093e0eddbabe0bb34bbf3b5a",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "FunLike",
+        "AddGroup",
+        "AddConstMapClass",
+        "AddSemigroup.toAdd",
+        "AddMonoid.toAddSemigroup",
+        "SubNegMonoid.toAddMonoid",
+        "AddGroup.toSubNegMonoid",
+        "Int",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd",
+        "HSMul.hSMul",
+        "instHSMul",
+        "ZSMul.toSMul",
+        "SubNegMonoid.toZSMul"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "FunLike",
+        "AddGroup",
+        "AddConstMapClass",
+        "AddSemigroup.toAdd",
+        "AddMonoid.toAddSemigroup",
+        "SubNegMonoid.toAddMonoid",
+        "AddGroup.toSubNegMonoid",
+        "Int",
+        "_private.Mathlib.Algebra.AddConstMap.Basic.0.AddConstMapClass.map_add_zsmul.match_1_1",
+        "Eq",
+        "DFunLike.coe",
+        "HAdd.hAdd",
+        "instHAdd",
+        "HSMul.hSMul",
+        "instHSMul",
+        "ZSMul.toSMul",
+        "SubNegMonoid.toZSMul",
+        "Nat",
+        "of_eq_true",
+        "Nat.cast",
+        "instNatCastInt",
+        "Eq.trans",
+        "NSMul.toSMul",
+        "AddMonoid.toNSMul",
+        "True",
+        "congr",
+        "congrArg",
+        "natCast_zsmul",
+        "AddConstMapClass.map_add_nsmul",
+        "eq_self",
+        "Int.negSucc",
+        "HSub.hSub",
+        "instHSub",
+        "SubNegMonoid.toSub",
+        "instAddNat",
+        "OfNat.ofNat",
+        "instOfNatNat",
+        "Neg.neg",
+        "SubNegMonoid.toNeg",
+        "negSucc_zsmul",
+        "_private.Mathlib.Algebra.AddConstMap.Basic.0.AddConstMapClass.map_add_zsmul._simp_1_3",
+        "AddConstMapClass.map_sub_nsmul"
+      ],
+      "original_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "Function.eval_apply",
+      "kind": "theorem",
+      "module": "Mathlib.Logic.Function.Basic",
+      "source_line": 37,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "4bab4809d3a39a0f9c9501cbb43a157cb0b94653093dd09ac40bbeee2e034fb7",
+      "level_parameters": [
+        "u_1",
+        "u_4"
+      ],
+      "type_constants": [
+        "Eq",
+        "Function.eval"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "rfl",
+        "Function.eval"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "axioms": [],
+        "proof_constants": [
+          "Eq.refl",
+          "Function.eval"
+        ],
+        "proof_repr_utf8_bytes": 1175,
+        "status": "LEAN_REPROVED_ORIGINAL_TYPE"
+      }
+    },
+    {
+      "name": "Function.const_def",
+      "kind": "theorem",
+      "module": "Mathlib.Logic.Function.Basic",
+      "source_line": 40,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "18d85c41609ba6b3ec1b087e849b663d65e28f6e8489621c4916b41675ebff78",
+      "level_parameters": [
+        "u_1",
+        "u_2"
+      ],
+      "type_constants": [
+        "Eq",
+        "Function.const"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "rfl"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "axioms": [],
+        "proof_constants": [
+          "Eq.refl"
+        ],
+        "proof_repr_utf8_bytes": 983,
+        "status": "LEAN_REPROVED_ORIGINAL_TYPE"
+      }
+    },
+    {
+      "name": "Function.const_injective",
+      "kind": "theorem",
+      "module": "Mathlib.Logic.Function.Basic",
+      "source_line": 43,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "equality",
+        "nonempty",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "d1e9031dedb4677306be49c6ad34c96755b72ad193dbbd9207e0c1a280e3f064",
+      "level_parameters": [
+        "u_1",
+        "u_2"
+      ],
+      "type_constants": [
+        "Nonempty",
+        "Function.Injective",
+        "Function.const"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Nonempty",
+        "Eq",
+        "Function.const",
+        "_private.Mathlib.Logic.Function.Basic.0.Function.const_injective.match_1_1",
+        "congr_fun"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "Function.onFun_apply",
+      "kind": "theorem",
+      "module": "Mathlib.Logic.Function.Basic",
+      "source_line": 57,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "bc434daf9433ccb977b41840670fd85b73f8d7421d37e94b5b9f3cbfb0efd1cf",
+      "level_parameters": [
+        "u_1",
+        "u_2",
+        "u_3"
+      ],
+      "type_constants": [
+        "Eq",
+        "Function.onFun"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "rfl",
+        "Function.onFun"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "axioms": [],
+        "proof_constants": [
+          "Eq.refl",
+          "Function.onFun"
+        ],
+        "proof_repr_utf8_bytes": 2078,
+        "status": "LEAN_REPROVED_ORIGINAL_TYPE"
+      }
+    },
+    {
+      "name": "Nat.succ_injective",
+      "kind": "theorem",
+      "module": "Mathlib.Data.Nat.Basic",
+      "source_line": 54,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "nat",
+        "equality",
+        "induction"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "7e6ac7e3129e23bd0dbf8cabff31550c8087c5a7d6c31412d5436d6f700cb9b8",
+      "level_parameters": [],
+      "type_constants": [
+        "Function.Injective",
+        "Nat",
+        "Nat.succ"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Nat.succ.inj"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "Nat.pow_left_injective",
+      "kind": "theorem",
+      "module": "Mathlib.Data.Nat.Basic",
+      "source_line": 65,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "nat",
+        "equality",
+        "order",
+        "induction"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "91cf8a1ad30a39afcf721c81a9f5fc625a80ad7cf9ea6f2cb67b688a84bd849a",
+      "level_parameters": [],
+      "type_constants": [
+        "Nat",
+        "Ne",
+        "OfNat.ofNat",
+        "instOfNatNat",
+        "Function.Injective",
+        "HPow.hPow",
+        "instHPow",
+        "instPowNat",
+        "instNatPowNat"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Nat",
+        "Ne",
+        "OfNat.ofNat",
+        "instOfNatNat",
+        "of_eq_true",
+        "Eq",
+        "HPow.hPow",
+        "instHPow",
+        "instPowNat",
+        "instNatPowNat",
+        "Eq.trans",
+        "True",
+        "forall_congr",
+        "And",
+        "LE.le",
+        "instLENat",
+        "Preorder.toLE",
+        "PartialOrder.toPreorder",
+        "Nat.instPartialOrder",
+        "implies_congr",
+        "_private.Mathlib.Data.Nat.Basic.0.Nat.pow_left_injective._simp_1_2",
+        "congr",
+        "congrArg",
+        "propext",
+        "Nat.pow_le_pow_iff_left",
+        "imp_self._simp_1",
+        "implies_true"
+      ],
+      "original_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "Nat.set_induction",
+      "kind": "theorem",
+      "module": "Mathlib.Data.Nat.Basic",
+      "source_line": 114,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "nat",
+        "set",
+        "induction"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "b06e5e92c4016c0959e13ba4cd787a5dc46c978df14a633f1317c11a61302442",
+      "level_parameters": [],
+      "type_constants": [
+        "Set",
+        "Nat",
+        "Membership.mem",
+        "Set.instMembership",
+        "OfNat.ofNat",
+        "instOfNatNat",
+        "HAdd.hAdd",
+        "instHAdd",
+        "instAddNat"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Set",
+        "Nat",
+        "Membership.mem",
+        "Set.instMembership",
+        "OfNat.ofNat",
+        "instOfNatNat",
+        "HAdd.hAdd",
+        "instHAdd",
+        "instAddNat",
+        "Nat.set_induction_bounded",
+        "Nat.zero_le"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "inv_mul_cancel",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.Group.Defs",
+      "source_line": 54,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "projection",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "610d5f14d69a46895dd37f63b020af727e4ee38e5b4060e34dda927fffbbfe3c",
+      "level_parameters": [
+        "u_1"
+      ],
+      "type_constants": [
+        "Group",
+        "Eq",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid",
+        "Group.toDivInvMonoid",
+        "Inv.inv",
+        "DivInvMonoid.toInv",
+        "OfNat.ofNat",
+        "One.toOfNat1",
+        "MulOne.toOne"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Group",
+        "Group.inv_mul_cancel"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "mul_inv_cancel",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.Group.Defs",
+      "source_line": 62,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "bd1d7522dfb1dca763b2ff3d284763feb3209b44e710702c43baa57be0716f63",
+      "level_parameters": [
+        "u_1"
+      ],
+      "type_constants": [
+        "Group",
+        "Eq",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid",
+        "Group.toDivInvMonoid",
+        "Inv.inv",
+        "DivInvMonoid.toInv",
+        "OfNat.ofNat",
+        "One.toOfNat1",
+        "MulOne.toOne"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Group",
+        "Eq.mpr",
+        "Eq",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid",
+        "Group.toDivInvMonoid",
+        "Inv.inv",
+        "DivInvMonoid.toInv",
+        "OfNat.ofNat",
+        "One.toOfNat1",
+        "MulOne.toOne",
+        "id",
+        "congrArg",
+        "Eq.symm",
+        "inv_mul_cancel",
+        "_private.Mathlib.Algebra.Group.Defs.0.inv_eq_of_mul",
+        "Eq.refl"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "inv_mul_cancel_left",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.Group.Defs",
+      "source_line": 69,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "40805c986acc9854649721fdfc3e78d76e876a6e66cd1e77adb5910746808b23",
+      "level_parameters": [
+        "u_1"
+      ],
+      "type_constants": [
+        "Group",
+        "Eq",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid",
+        "Group.toDivInvMonoid",
+        "Inv.inv",
+        "DivInvMonoid.toInv"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Group",
+        "Eq.mpr",
+        "Eq",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid",
+        "Group.toDivInvMonoid",
+        "Inv.inv",
+        "DivInvMonoid.toInv",
+        "Semigroup.toMul",
+        "Monoid.toSemigroup",
+        "id",
+        "congrArg",
+        "Eq.symm",
+        "mul_assoc",
+        "OfNat.ofNat",
+        "One.toOfNat1",
+        "MulOne.toOne",
+        "inv_mul_cancel",
+        "one_mul",
+        "Eq.refl"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    },
+    {
+      "name": "mul_div_cancel_right",
+      "kind": "theorem",
+      "module": "Mathlib.Algebra.Group.Defs",
+      "source_line": 81,
+      "source_status": "SOURCE_MATCHED",
+      "elaborated_type": "EXTRACTED",
+      "conversion": "NOT_RUN",
+      "meaning": "NOT_RUN",
+      "lean": "NOT_RUN",
+      "rust": "NOT_RUN",
+      "reason": "Required IR constructors not yet implemented; see inferred gaps.",
+      "inferred_gaps": [
+        "typeclass",
+        "equality",
+        "universe-polymorphism"
+      ],
+      "elapsed_seconds": null,
+      "peak_rss_bytes": null,
+      "proof_bytes": null,
+      "lojban_bytes": null,
+      "type_repr_sha256": "3291137c54f0e31c07f3e3743c34949d561d10e36669d1fe927566eec4d82476",
+      "level_parameters": [
+        "u_1"
+      ],
+      "type_constants": [
+        "Group",
+        "Eq",
+        "HDiv.hDiv",
+        "instHDiv",
+        "DivInvMonoid.toDiv",
+        "Group.toDivInvMonoid",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid"
+      ],
+      "value_present": true,
+      "value_constants": [
+        "Group",
+        "Eq.mpr",
+        "Eq",
+        "HDiv.hDiv",
+        "instHDiv",
+        "DivInvMonoid.toDiv",
+        "Group.toDivInvMonoid",
+        "HMul.hMul",
+        "instHMul",
+        "MulOne.toMul",
+        "MulOneClass.toMulOne",
+        "Monoid.toMulOneClass",
+        "DivInvMonoid.toMonoid",
+        "Inv.inv",
+        "DivInvMonoid.toInv",
+        "id",
+        "congrArg",
+        "div_eq_mul_inv",
+        "mul_inv_cancel_right",
+        "Eq.refl"
+      ],
+      "original_axioms": [],
+      "reference_reproof": {
+        "status": "NOT_RUN"
+      }
+    }
+  ],
+  "run": {
+    "lean_version": "Lean (version 4.35.0, x86_64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+    "packages": [
+      {
+        "name": "plausible",
+        "revision": "dfa4f38190d07c37e315953e08b90fe2d95b3c24",
+        "url": "https://github.com/leanprover-community/plausible"
+      },
+      {
+        "name": "LeanSearchClient",
+        "revision": "d6b4c7be5be75ec4917c873ac50c756dc1436372",
+        "url": "https://github.com/leanprover-community/LeanSearchClient"
+      },
+      {
+        "name": "importGraph",
+        "revision": "a41f0e9a4dea23188ea9cc1c41ac9f8bbafe0b93",
+        "url": "https://github.com/leanprover-community/import-graph"
+      },
+      {
+        "name": "proofwidgets",
+        "revision": "df72b022e558978a1c50264cfc4d7fec86fa8e04",
+        "url": "https://github.com/leanprover-community/ProofWidgets4"
+      },
+      {
+        "name": "aesop",
+        "revision": "4a174c490d8707121c4a9290800489f105d85e07",
+        "url": "https://github.com/leanprover-community/aesop"
+      },
+      {
+        "name": "Qq",
+        "revision": "dce0ad79c486cb1fb504af04f953c3466b0c6db8",
+        "url": "https://github.com/leanprover-community/quote4"
+      },
+      {
+        "name": "batteries",
+        "revision": "66e469188fe07963e5cf666c7d4433f45b8131c5",
+        "url": "https://github.com/leanprover-community/batteries"
+      },
+      {
+        "name": "Cli",
+        "revision": "c24fe6078c630e89b489bffe59b3e20ac30d12c8",
+        "url": "https://github.com/leanprover/lean4-cli"
+      }
+    ],
+    "exit_code": 0,
+    "extract_sha256": "60e9ac08f35e1fe18b01515b5abc06117f569166ba0855ffa51c0305c6fd69b4",
+    "wall_seconds": 92.41065640497254,
+    "elapsed_seconds": 92.33,
+    "peak_rss_bytes": 2320015360
+  },
+  "raw_log_sha256": "1276c3c8feb08004f7be181ba7d8805f95f4df12c9f14b6d4175391d76ed89a1"
+}

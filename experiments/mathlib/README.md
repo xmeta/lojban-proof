@@ -1,0 +1,81 @@
+# Mathlib reference corpus (#51), baseline
+
+This is the **fixed source and reference-side baseline**, not an accepted
+Lojban conversion. The denominator is exactly 17 theorems plus 2 separate
+structure/typeclass declarations in four modules; target 12 complete
+theorem conversions. See corpus.json for explicit candidates, source
+locations, SHA-256 and inferred feature gaps. The manifest is fixed before
+the conversion experiments; a source name is confirmed by Lean's actual
+environment, not just a text match.
+
+## Pinned inputs and rights
+
+Mathlib v4.35.0 at `56a005855ea17e0b0958f73ec801ae140b0a1679`,
+Lean 4.35.0 at `eb6cafb7290e8bd5f2937522d8d804f58f02bafc`.
+The four source files and LICENSE have been checked against both Git blob
+IDs and SHA-256, and their Apache 2.0 headers were checked. Upstream
+[LICENSE](https://github.com/leanprover-community/mathlib4/blob/56a005855ea17e0b0958f73ec801ae140b0a1679/LICENSE)
+and the original file authors (including Yury Kudryashov for AddConstMap)
+remain applicable to upstream material. This repository does not vendor
+the Mathlib source, binary cache, raw expressions or dependency source
+here; the original project code remains MIT. A dependency rights and
+redistribution audit is still required before packaging derived assets.
+
+The experiment used the upstream official cache for the dependency closure
+of the four modules (896 already cached artifacts unpacked); the eight
+Lake dependencies' Git revisions were checked against the pinned manifest.
+Cache artifacts are trusted reference-environment inputs, not separately
+reproduced from source or cryptographically authenticated by this experiment.
+
+## Reproduction
+
+```sh
+# From the lojban-proof root, with installed Lean and gh:
+python3 experiments/mathlib/fetch_sources.py target/mathlib-sources
+python3 experiments/mathlib/corpus.py target/mathlib-sources
+# Prepare a separate checkout; do not update the pinned dependency lock.
+git clone --depth 1 --branch v4.35.0 https://github.com/leanprover-community/mathlib4.git target/mathlib4
+cd target/mathlib4
+test "$(git rev-parse HEAD)" = 56a005855ea17e0b0958f73ec801ae140b0a1679
+elan run leanprover/lean4:v4.35.0 lake exe cache get Mathlib/Algebra/AddConstMap/Basic.lean Mathlib/Logic/Function/Basic.lean Mathlib/Data/Nat/Basic.lean Mathlib/Algebra/Group/Defs.lean
+cd ../..
+PYTHONDONTWRITEBYTECODE=1 python3 experiments/mathlib/run_extract.py target/mathlib4 target/extract-v1
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s experiments/mathlib -p test_corpus.py
+```
+
+The extractor runs Lean directly with a fixed checked package layout and
+180-second deadline. It reads the original elaborated types, universe
+parameters, direct constants in the type and available value, and Lean's
+transitive axiom report. It does not yet export a lossless shared IR or
+the full proof/declaration dependency closure. Raw Lean expression repr
+is diagnostic only (not a canonical interchange format).
+
+For three reflexive Function theorems, the extractor constructs a fresh
+proof using Eq.refl after opening the full original Pi type, checks type
+conversion, closes the binders, rejects a direct reference to the target
+or open/sorry expression, and submits a fresh theorem to Lean's kernel
+with the original universe parameters. It requires an empty axiom audit.
+These are reference-side reproofs, not a proof of translation correctness.
+
+## Observed run
+
+See results-baseline.json for all 19 rows, exact input and extractor
+hashes, dependency revisions and raw-log hash. Actual run on WSL/Linux:
+19/19 source names and elaborated types extracted, 17 theorem bodies
+present in the imported environment, 3/17 original-type Lean reproofs
+(Function.eval_apply, Function.const_def, Function.onFun_apply).
+Whole-process GNU time: 92.33 s, peak RSS 2,320,015,360 bytes.
+The three constructed proof repr lengths are recorded separately and
+are not binary proof certificate sizes. Per-theorem time/RSS and Lojban
+length are unknown. Raw output and time evidence were retained locally
+under target/extract-v1; the script regenerates them without publishing
+third-party expression payloads.
+
+All 17 theorem conversions, semantic roundtrips and converted proof
+checks are NOT_RUN, so the complete conversion success count is 0/17
+(not a measured 0% failure rate). The 12-theorem acceptance target is
+unchanged. Explicit gaps include universe polymorphism, equality,
+structure/record projection, typeclasses, Nat/Int and eliminators.
+Original axiom sets are reported (some depend on propext/Quot.sound);
+never silently introduce additional axioms. Neither original theorem
+import nor reference-side reproof counts as an FLP conversion success.
