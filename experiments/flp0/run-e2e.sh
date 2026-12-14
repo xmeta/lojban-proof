@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify ) ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain FORMULA | --verify FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify && "$2" != --countermodel ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain FORMULA | --verify FORMULA | --countermodel FORMULA]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -19,6 +19,10 @@ core="$tmp/core/release/liblojban_proof.rlib"
 rustc --edition=2021 -D warnings --extern "lojban_peg_rs=$peg" --extern "lojban_proof=$core" "$here/src/prove_main.rs" -o "$tmp/flp0-prove"
 if [[ $# == 3 && "$2" == --explain ]]; then
     "$tmp/flp0-prove" --explain "$3"
+    exit 0
+fi
+if [[ $# == 3 && "$2" == --countermodel ]]; then
+    "$tmp/flp0-prove" --countermodel "$3"
     exit 0
 fi
 toolchain=leanprover/lean4:v4.35.0
@@ -89,6 +93,11 @@ id	bytes	source	ir	lean
 TSV
 diff -u "$tmp/expected" "$tmp/map"
 cat "$tmp/map"
+"$tmp/flp0-prove" --countermodel "lo du'u broda kei cu nibli lo du'u brode kei" > "$tmp/model" 2> "$tmp/status"
+test "$(cat "$tmp/status")" = 'ELABORATED; MODEL_SEARCH_COMPLETE; PROOF_NOT_RUN'
+cmp "$tmp/model" <(printf 'REFUTED_WITH_MODEL\nP0=true\nP1=false\nP2=false\n')
+"$tmp/flp0-prove" --countermodel "lo du'u broda kei cu nibli lo du'u broda kei" > "$tmp/model"
+cmp "$tmp/model" <(printf 'NO_COUNTERMODEL_WITHIN_BOUND\n')
 positive() {
     local name=$1 source=$2 expected=$3
     verify "$source" > "$tmp/$name.lean"
