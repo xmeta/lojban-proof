@@ -12,6 +12,14 @@ cli="$root/target/debug/examples/proof_certificate"
 "$cli" demo > "$tmp/two.lpc"
 cmp "$tmp/one.lpc" "$tmp/two.lpc"
 "$cli" verify < "$tmp/one.lpc"
+"$cli" slice 0 < "$tmp/one.lpc" > "$tmp/slice.lpc"
+cmp "$tmp/one.lpc" "$tmp/slice.lpc"
+"$cli" verify < "$tmp/slice.lpc"
+if "$cli" slice 1 < "$tmp/one.lpc" > "$tmp/rejected.lpc"; then
+  echo 'out of range declaration accepted' >&2
+  exit 1
+fi
+test ! -s "$tmp/rejected.lpc"
 "$cli" lean < "$tmp/one.lpc" > "$tmp/Proof.lean"
 timeout -k 5s 120s elan run "$toolchain" lean "$tmp/Proof.lean" > "$tmp/lean.log" 2>&1
 cat "$tmp/lean.log"

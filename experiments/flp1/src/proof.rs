@@ -290,8 +290,7 @@ impl Lower {
         }
     }
 }
-fn checked_declaration(doc: &Document, index: usize) -> R<(Arena, Definition)> {
-    let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
+fn parameters(doc: &Document) -> Vec<(Slot, Option<Ty>)> {
     let env = &doc.revision.environment;
     let mut params: Vec<_> = env
         .domains()
@@ -304,6 +303,12 @@ fn checked_declaration(doc: &Document, index: usize) -> R<(Arena, Definition)> {
             .enumerate()
             .map(|(i, (_, t))| (Slot::Sym(Symbol::Param(i)), Some(t))),
     );
+    params
+}
+
+fn checked_declaration(doc: &Document, index: usize) -> R<(Arena, Definition)> {
+    let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
+    let params = parameters(doc);
     let mut l = Lower {
         arena: Arena::default(),
         scope: vec![],
@@ -333,6 +338,89 @@ pub fn certificate(doc: &Document, index: usize) -> R<Vec<u8>> {
             Verdict::Rejected
         }
     })
+}
+
+const MAGIC: &[u8; 8] = b"LPFLP101";
+pub const MAX_ENV_BYTES: usize = 32768;
+pub const MAX_BOUND_BYTES: usize =
+    24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::certificate::MAX_BYTES;
+
+fn cert_error(e: lojban_proof::certificate::Error) -> Verdict {
+    if e == lojban_proof::certificate::Error::Limit {
+        Verdict::Limit
+    } else {
+        Verdict::Rejected
+    }
+}
+
+// The caller obtains doc by elaborating exactly source and env in one
+// invocation. Rechecking deliberately never calls checked_declaration,
+// rust_check, or the proof search.
+pub(crate) fn verify_bound(
+    doc: &Document,
+    index: usize,
+    source: &str,
+    env: &str,
+    bytes: &[u8],
+) -> R<()> {
+    use lojban_proof::certificate;
+    if bytes.len() > MAX_BOUND_BYTES
+        || env.len() > MAX_ENV_BYTES
+        || source.len() > crate::ast::MAX_BYTES
+    {
+        return Err(Verdict::Limit);
+    }
+    if bytes.len() < 24 || !bytes.starts_with(MAGIC) {
+        return Err(Verdict::Rejected);
+    }
+    let field =
+        |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+    let (e, s, c, i) = (field(8), field(12), field(16), field(20));
+    if e > MAX_ENV_BYTES || s > crate::ast::MAX_BYTES || c > certificate::MAX_BYTES {
+        return Err(Verdict::Limit);
+    }
+    if bytes.len() != 24 + e + s + c
+        || i != index
+        || &bytes[24..24 + e] != env.as_bytes()
+        || &bytes[24 + e..24 + e + s] != source.as_bytes()
+    {
+        return Err(Verdict::Rejected);
+    }
+    let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
+    let mut l = Lower {
+        arena: Arena::default(),
+        scope: vec![],
+    };
+    let goal = l.wrap(&parameters(doc), f, false)?;
+    let verified = certificate::verify(&bytes[24 + e + s..]).map_err(cert_error)?;
+    if !verified
+        .matches_closed_goal(l.arena.nodes(), goal)
+        .map_err(cert_error)?
+    {
+        return Err(Verdict::Rejected);
+    }
+    Ok(())
+}
+
+pub(crate) fn bound_certificate(
+    doc: &Document,
+    index: usize,
+    source: &str,
+    env: &str,
+) -> R<Vec<u8>> {
+    if source.len() > crate::ast::MAX_BYTES || env.len() > MAX_ENV_BYTES {
+        return Err(Verdict::Limit);
+    }
+    let core = certificate(doc, index)?;
+    let mut bytes = MAGIC.to_vec();
+    for n in [env.len(), source.len(), core.len(), index] {
+        bytes.extend(u32::try_from(n).map_err(|_| Verdict::Limit)?.to_le_bytes());
+    }
+    bytes.extend(env.as_bytes());
+    bytes.extend(source.as_bytes());
+    bytes.extend(core);
+    verify_bound(doc, index, source, env, &bytes)?;
+    Ok(bytes)
 }
 
 fn ir_error(error: Error) -> Verdict {

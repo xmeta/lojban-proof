@@ -43,6 +43,73 @@ fn same(a: &Document, i: usize, b: &Document, j: usize) -> bool {
 }
 
 #[test]
+fn bound_certificate_binds_environment_source_selection_and_goal() {
+    let raw = "ko'a\t-\tA\nko'e\t-\tA\nblanu\t-\tA\n";
+    let src = "lo du'u ko'a cu blanu kei cu nibli lo du'u ko'a cu blanu kei .i lo du'u ko'e cu blanu kei cu nibli lo du'u ko'e cu blanu kei";
+    let env = Environment::from_tsv(raw).unwrap();
+    let doc = elaborate(&mut LojbanParser::new(), src, &env).unwrap();
+    let a = bound_certificate(&doc, 0, src, raw).unwrap();
+    let b = bound_certificate(&doc, 1, src, raw).unwrap();
+    assert_eq!(verify_bound(&doc, 0, src, raw, &a), Ok(()));
+    assert_eq!(verify_bound(&doc, 1, src, raw, &b), Ok(()));
+    assert_eq!(bound_certificate(&doc, 0, src, raw).unwrap(), a);
+    assert_eq!(verify_bound(&doc, 1, src, raw, &a), Err(Verdict::Rejected));
+    // Altering the header does not turn a proof of one proposition
+    // into a proof of the other.
+    let mut forged = a.clone();
+    forged[20..24].copy_from_slice(&1u32.to_le_bytes());
+    assert_eq!(
+        verify_bound(&doc, 1, src, raw, &forged),
+        Err(Verdict::Rejected)
+    );
+    for n in 0..a.len() {
+        assert!(verify_bound(&doc, 0, src, raw, &a[..n]).is_err());
+    }
+    let mut extra = a.clone();
+    extra.push(0);
+    assert!(verify_bound(&doc, 0, src, raw, &extra).is_err());
+    let mut wrong_version = a.clone();
+    wrong_version[7] = b'2';
+    assert_eq!(
+        verify_bound(&doc, 0, src, raw, &wrong_version),
+        Err(Verdict::Rejected)
+    );
+    let mut oversized = a.clone();
+    oversized[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(
+        verify_bound(&doc, 0, src, raw, &oversized),
+        Err(Verdict::Limit)
+    );
+    let swapped = raw.replace("A", "B");
+    let other = elaborate(
+        &mut LojbanParser::new(),
+        src,
+        &Environment::from_tsv(&swapped).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        verify_bound(&other, 0, src, &swapped, &a),
+        Err(Verdict::Rejected)
+    );
+    let mut forged = a.clone();
+    forged[24..24 + raw.len()].copy_from_slice(swapped.as_bytes());
+    // A and B can lower to isomorphic closed types, so the actual
+    // externally supplied environment bytes are the identity boundary.
+    // A self-consistent rewrite is not an authenticated original artifact.
+    assert_eq!(verify_bound(&other, 0, src, &swapped, &forged), Ok(()));
+    assert_eq!(
+        verify_bound(&doc, 0, src, raw, &forged),
+        Err(Verdict::Rejected)
+    );
+    let changed = src.replace("ko'a", "ko'e");
+    let changed_doc = elaborate(&mut LojbanParser::new(), &changed, &env).unwrap();
+    assert_eq!(
+        verify_bound(&changed_doc, 0, &changed, raw, &a),
+        Err(Verdict::Rejected)
+    );
+}
+
+#[test]
 fn typed_unary_binary_and_alias() {
     let d = parse("ko'a cu blanu cei broda xi pa .i broda xipa .i ko'e cu broda xi pa");
     assert!(same(&d, 0, &d, 1));

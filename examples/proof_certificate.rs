@@ -8,7 +8,22 @@ use std::io::{Read, Write};
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
-    let mode = args.next().ok_or("expected demo, verify or lean")?;
+    let mode = args
+        .next()
+        .ok_or("expected demo, verify, lean or slice INDEX")?;
+    let slice = if mode == "slice" {
+        let n = args.next().ok_or("expected declaration index")?;
+        let n = n.to_str().ok_or("invalid declaration index")?;
+        if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("invalid declaration index".into());
+        }
+        Some(
+            n.parse::<usize>()
+                .map_err(|_| "invalid declaration index")?,
+        )
+    } else {
+        None
+    };
     if args.next().is_some() {
         return Err("unexpected argument".into());
     }
@@ -35,8 +50,8 @@ fn run() -> Result<(), String> {
             .write_all(&bytes)
             .map_err(|e| e.to_string());
     }
-    if mode != "verify" && mode != "lean" {
-        return Err("expected demo, verify or lean".into());
+    if mode != "verify" && mode != "lean" && slice.is_none() {
+        return Err("expected demo, verify, lean or slice INDEX".into());
     }
     let mut input = Vec::new();
     std::io::stdin()
@@ -44,7 +59,14 @@ fn run() -> Result<(), String> {
         .read_to_end(&mut input)
         .map_err(|e| e.to_string())?;
     let v = verify(&input).map_err(|e| format!("{e:?}"))?;
-    if mode == "lean" {
+    if let Some(index) = slice {
+        let bytes = v
+            .dependency_certificate(index)
+            .map_err(|e| format!("{e:?}"))?;
+        std::io::stdout()
+            .write_all(&bytes)
+            .map_err(|e| e.to_string())?;
+    } else if mode == "lean" {
         let source = v.lean_candidate().map_err(|e| format!("{e:?}"))?;
         std::io::stdout()
             .write_all(source.as_bytes())

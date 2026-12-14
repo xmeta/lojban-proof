@@ -54,6 +54,45 @@ impl Verified {
         &self.dependencies
     }
 
+    /// Match the single theorem in this certificate against an independently
+    /// elaborated closed implication goal. This is exact structural equality
+    /// after canonical renumbering, not definitional equality or proof search.
+    /// A checked certificate for a different theorem is not a match.
+    pub fn matches_implication_goal(&self, goal: &crate::shared_ir::ClosedGoal) -> R<bool> {
+        if self.definitions.len() != 1 || self.dependencies[0].sort != 0 {
+            return Ok(false);
+        }
+        Ok(canonical_root(&self.nodes, self.definitions[0].ty)?
+            == canonical_root(goal.arena().nodes(), goal.root())?)
+    }
+
+    /// Compare to a closed, independently lowered proposition from any
+    /// frontend. Validate the supplied arena and its Prop type before
+    /// structural canonicalization. No search or proof synthesis.
+    pub fn matches_closed_goal(&self, nodes: &[Expr], root: Id) -> R<bool> {
+        if nodes.len() >= MAX {
+            return Err(Error::Limit);
+        }
+        if root >= nodes.len() {
+            return Err(Error::Malformed);
+        }
+        let mut goal = nodes.to_vec();
+        let prop = goal.len();
+        goal.push(Expr::Sort(0));
+        dependent::check(
+            &goal,
+            &[Definition {
+                ty: prop,
+                value: root,
+            }],
+        )
+        .map_err(kernel)?;
+        if self.definitions.len() != 1 || self.dependencies[0].sort != 0 {
+            return Ok(false);
+        }
+        Ok(canonical_root(&self.nodes, self.definitions[0].ty)? == canonical_root(nodes, root)?)
+    }
+
     /// Exact structural type matches in this checked, canonical environment.
     /// This is not conversion, unification, or a proof-search decision.
     pub fn matching_theorems(&self, declaration: usize) -> R<Vec<usize>> {
@@ -84,6 +123,36 @@ impl Verified {
                 (i == declaration || d.transitive.binary_search(&declaration).is_ok()).then_some(i)
             })
             .collect())
+    }
+
+    /// Extract only the selected declaration and its type/value dependency
+    /// closure, preserving the relative order of referenced declarations.
+    /// Global ordinals are remapped; the resulting standalone canonical
+    /// certificate is checked again from an empty environment.
+    pub fn dependency_certificate(&self, declaration: usize) -> R<Vec<u8>> {
+        let dependency = self.dependencies.get(declaration).ok_or(Error::Malformed)?;
+        let mut selected = dependency.transitive.clone();
+        selected.push(declaration);
+        let mut globals = vec![None; self.definitions.len()];
+        for (new, &old) in selected.iter().enumerate() {
+            globals[old] = Some(new);
+        }
+        let mut c = Canon {
+            old: &self.nodes,
+            mapped: vec![None; self.nodes.len()],
+            nodes: Vec::new(),
+            intern: BTreeMap::new(),
+            globals: Some(&globals),
+        };
+        let mut defs = Vec::new();
+        for old in selected {
+            let d = self.definitions[old];
+            defs.push(Definition {
+                ty: c.visit(d.ty, 0)?,
+                value: c.visit(d.value, 0)?,
+            });
+        }
+        encode(&c.nodes, &defs)
     }
 
     /// Emit a Lean candidate using only checked structural nodes and
@@ -184,6 +253,7 @@ struct Canon<'a> {
     mapped: Vec<Option<Id>>,
     nodes: Vec<Expr>,
     intern: BTreeMap<(u8, u32, u32), Id>,
+    globals: Option<&'a [Option<usize>]>,
 }
 
 impl Canon<'_> {
@@ -198,6 +268,13 @@ impl Canon<'_> {
             Expr::Pi(a, b) => Expr::Pi(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
             Expr::Lam(a, b) => Expr::Lam(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
             Expr::App(a, b) => Expr::App(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
+            Expr::Global(g) if self.globals.is_some() => Expr::Global(
+                self.globals
+                    .and_then(|map| map.get(g))
+                    .copied()
+                    .flatten()
+                    .ok_or(Error::Malformed)?,
+            ),
             e => e,
         };
         let key = record(expr)?;
@@ -211,6 +288,20 @@ impl Canon<'_> {
     }
 }
 
+// Both callers use checked, backward-edge arenas. Canonicalize the root
+// alone so proof-only nodes and sharing cannot affect the type comparison.
+fn canonical_root(nodes: &[Expr], root: Id) -> R<(Vec<Expr>, Id)> {
+    let mut c = Canon {
+        old: nodes,
+        mapped: vec![None; nodes.len()],
+        nodes: Vec::new(),
+        intern: BTreeMap::new(),
+        globals: None,
+    };
+    let root = c.visit(root, 0)?;
+    Ok((c.nodes, root))
+}
+
 fn normalize(nodes: &[Expr], definitions: &[Definition]) -> R<(Vec<Expr>, Vec<Definition>)> {
     // Check before dropping any nodes or changing the representation.
     if definitions.is_empty() {
@@ -222,6 +313,7 @@ fn normalize(nodes: &[Expr], definitions: &[Definition]) -> R<(Vec<Expr>, Vec<De
         mapped: vec![None; nodes.len()],
         nodes: Vec::new(),
         intern: BTreeMap::new(),
+        globals: None,
     };
     let mut ds = Vec::new();
     for d in definitions {

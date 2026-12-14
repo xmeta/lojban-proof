@@ -12,6 +12,7 @@ mod tests;
 enum RunError {
     Usage(String),
     Input(String),
+    Limit(String),
     Operational(String),
 }
 
@@ -20,6 +21,7 @@ impl RunError {
         match self {
             Self::Usage(_) => 2,
             Self::Input(_) => 3,
+            Self::Limit(_) => 4,
             Self::Operational(_) => 5,
         }
     }
@@ -28,9 +30,10 @@ impl RunError {
 impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Usage(message) | Self::Input(message) | Self::Operational(message) => {
-                f.write_str(message)
-            }
+            Self::Usage(message)
+            | Self::Input(message)
+            | Self::Limit(message)
+            | Self::Operational(message) => f.write_str(message),
         }
     }
 }
@@ -38,6 +41,15 @@ impl fmt::Display for RunError {
 fn generate_candidate(doc: &ir::Document, index: usize) -> Result<String, RunError> {
     proof::lean_candidate(doc, index)
         .map_err(|e| RunError::Operational(format!("generate Lean candidate: {e:?}")))
+}
+
+fn certificate_failure(v: proof::Verdict) -> RunError {
+    let message = format!("bound certificate: {v:?}");
+    match v {
+        proof::Verdict::Limit => RunError::Limit(message),
+        proof::Verdict::Rejected | proof::Verdict::Unsupported => RunError::Input(message),
+        _ => RunError::Operational(message),
+    }
 }
 
 fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
@@ -51,7 +63,7 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
         return Err(RunError::Usage(
-            "usage: flp1 explain|lean|rust|verify|certificate ENV INDEX SOURCE".into(),
+            "usage: flp1 explain|lean|rust|verify|certificate|bound-certificate|check-bound-certificate ENV INDEX SOURCE".into(),
         ));
     }
     // Reject special files before opening, and validate the opened handle too.
@@ -130,6 +142,25 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
                 "RUST_CHECKED_ENVIRONMENT; LEAN_NOT_RUN; statement={index}; span={:?}",
                 s.span
             );
+        }
+        "bound-certificate" => {
+            use std::io::Write;
+            let bytes = proof::bound_certificate(&doc, index, &args[3], &data)
+                .map_err(certificate_failure)?;
+            std::io::stdout()
+                .write_all(&bytes)
+                .map_err(|e| RunError::Operational(format!("write certificate: {e}")))?;
+            eprintln!("BOUND_CERTIFICATE_EXPORTED; RUST_VERIFIED; LEAN_NOT_RUN");
+        }
+        "check-bound-certificate" => {
+            let mut bytes = Vec::new();
+            std::io::stdin()
+                .take((proof::MAX_BOUND_BYTES + 1) as u64)
+                .read_to_end(&mut bytes)
+                .map_err(|e| RunError::Operational(format!("read certificate: {e}")))?;
+            proof::verify_bound(&doc, index, &args[3], &data, &bytes)
+                .map_err(certificate_failure)?;
+            println!("BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN");
         }
         "verify" => {
             // Both backends consume this exact document and statement. Do not
