@@ -97,11 +97,13 @@ function certificate(entry) {
   return {rows,goal,root};
 }
 
-export function wasmChecker(wasm) {
+export function wasmChecker(wasm, {shared=false}={}) {
+  const finish = shared ? wasm.finish_shared : wasm.finish;
+  requireThat(typeof finish === 'function', 'requested kernel unavailable');
   return ({rows,goal,root}) => {
     wasm.reset();
     for (const row of rows) wasm.push(...row);
-    return wasm.finish(goal,root);
+    return finish(goal,root);
   };
 }
 

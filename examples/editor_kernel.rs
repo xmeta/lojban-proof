@@ -38,6 +38,41 @@ impl Input {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn finish_shared(self, goal: u32, root: u32) -> u32 {
+        use lojban_proof::shared_ir::{lower_implication, Error as IrError};
+        if self.limit {
+            return 2;
+        }
+        if self.invalid {
+            return 1;
+        }
+        let mut atoms: Vec<_> = self
+            .types
+            .iter()
+            .filter_map(|ty| match ty {
+                Type::Atom(a) => Some(*a),
+                Type::Arrow(..) => None,
+            })
+            .collect();
+        atoms.sort_unstable();
+        atoms.dedup();
+        // The adapter performs the legacy check before constructing a candidate.
+        match lower_implication(
+            &self.types,
+            &self.terms,
+            goal as usize,
+            root as usize,
+            &atoms,
+        )
+        .and_then(|proof| proof.check())
+        {
+            Ok(()) => 0,
+            Err(IrError::Limit | IrError::Kernel(lojban_proof::dependent::Error::Limit)) => 2,
+            Err(_) => 1,
+        }
+    }
+
     fn finish(self, goal: u32, root: u32) -> u32 {
         if self.limit {
             return 2;
@@ -68,6 +103,10 @@ mod wasm {
     #[no_mangle]
     pub extern "C" fn push(op: u32, a: u32, b: u32, c: u32) {
         STATE.with(|s| s.borrow_mut().push(op, a, b, c));
+    }
+    #[no_mangle]
+    pub extern "C" fn finish_shared(goal: u32, root: u32) -> u32 {
+        STATE.with(|s| s.take().finish_shared(goal, root))
     }
     #[no_mangle]
     pub extern "C" fn finish(goal: u32, root: u32) -> u32 {

@@ -156,3 +156,29 @@ for (const encoding of ['utf-8','utf-16']) test('stdio LSP '+encoding,{timeout:1
   p.stdin.write(frame('exit'));
   assert.equal((await once(p,'exit'))[0],0);
 });
+
+test('shared Pi mode rechecks proofs and never falls back to legacy acceptance', () => {
+  const shared = wasmChecker(instance.exports,{shared:true});
+  const session = new Document(shared);
+  assert.deepEqual(session.update(doc).verified,['id','copy','third','other']);
+  assert.deepEqual(session.update(bad).verified,['other']);
+  assert.throws(()=>wasmChecker({finish:()=>0},{shared:true}),/unavailable/);
+  const rows = [[0,73,0,0],[1,0,0,0],[2,0,0,0],[3,1,0,0]];
+  assert.equal(shared({rows,goal:1,root:1}),0);
+  assert.equal(shared({rows,goal:0,root:1}),1);
+  const padded = rows.concat(Array.from({length:63},(_,i)=>[0,i,0,0]));
+  const cert = {rows:padded,goal:1,root:1};
+  assert.equal(check(cert),0);
+  assert.equal(shared(cert),2);
+  const output = execFileSync(process.execPath,['editor/check.mjs','--shared','editor/sample.lp']);
+  assert.equal(JSON.parse(output).kernel,'m0+shared-pi');
+});
+
+test('a deep actual tactic proof stays inconclusive at the shared limit', () => {
+  const source = 'deep : ' + 'P -> '.repeat(46) + 'P := ' +
+    'intro h0; '.repeat(46) + 'exact h0';
+  assert.deepEqual(new Document(check).update(source).verified,['deep']);
+  const result = new Document(wasmChecker(instance.exports,{shared:true})).update(source);
+  assert.deepEqual(result.verified,[]);
+  assert.equal(result.diagnostics[0].message,'kernel limit');
+});

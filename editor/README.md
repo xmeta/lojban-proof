@@ -64,3 +64,23 @@ HTML. web/playground.html replaces workers on cancellation. We use the
 same isolation pattern with Node worker threads. That parser ABI produces
 grammar events and cannot check typed proof arenas. No upstream assets
 are copied. A browser UI would need a separate worker transport.
+
+## Optional dependent-kernel recheck
+
+```sh
+node editor/build.mjs
+node editor/check.mjs --shared editor/sample.lp
+```
+
+The shared mode uses a fresh document and reports `kernel: "m0+shared-pi"`.
+Each compiled implication witness passes the M0 check inside the adapter,
+then its translated type and proof must pass the dependent checker in an
+empty global environment. Atom IDs are sorted and deduplicated across
+the whole submitted type arena. Prior theorem uses are inlined by the
+editor. They do not become trusted globals or preserve library identities.
+
+A shared limit produces a diagnostic even if M0 alone would accept.
+There is no fallback when the Wasm export is absent. The original CLI,
+LSP and browser retain their default checker. Rebuild the Wasm module
+before using the option. This path covers the offline implication tactic
+language. It does not translate the separate Lean interactive sessions.
