@@ -174,3 +174,29 @@ The integration test independently checks the inner witness against a
 written Lean reference proposition and empty axiom audit. These two
 profile envelopes do not yet implement full occurrence maps, an external
 dependency lock, explicit axioms or a unified schema covering Mathlib.
+
+## Exporting a linked theorem (#44 / #48)
+
+`certificate::export_linked_theorem(&linked, module, item)` extracts a
+public checked theorem and its complete type/value dependency closure
+from an immutable linked library. The result is an ordinary LPCORE01
+certificate, with the selected theorem last and original global ordinals
+remapped. It excludes unrelated declarations, even unrelated postulates.
+A missing name, private target, non-theorem, any transitive postulate or
+private dependency is rejected. The latter is a conservative export
+policy, not a claim that module privacy constitutes confidentiality.
+The extracted closure is checked again by the existing certificate encoder.
+
+A receiver can use `verify` to check the standalone proof or use
+`verify_linked_theorem(&linked, module, item, bytes)` to also compare
+its canonical bytes with the closure independently selected from the
+receiver's checked library. This second API requires the exact canonical
+proof closure, not merely the same proposition. A different valid proof
+of the same proposition can therefore be rejected. No search is invoked.
+
+LPCORE01 has no module name, version, original lock or source envelope.
+Equal closures from distinct snapshots can yield identical bytes; the
+receiver's explicit snapshot and qualified name select the expected
+closure, not authenticated publisher identity. This does not implement
+external assumption certificates, full library artifact identity, or
+automatic publication/license checks. All existing bounds still apply.
