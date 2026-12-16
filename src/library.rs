@@ -205,6 +205,10 @@ pub fn encode(m: &Module) -> Result<Vec<u8>, Error> {
     {
         return Err(Error::Limit);
     }
+    // Validate names before comparing them.
+    if !valid_name(&m.name) || m.imports.iter().any(|i| !valid_name(i)) {
+        return Err(Error::Malformed);
+    }
     if m.imports.windows(2).any(|w| w[0] >= w[1]) || m.imports.contains(&m.name) {
         return Err(Error::Malformed);
     }
@@ -274,6 +278,230 @@ pub fn encode(m: &Module) -> Result<Vec<u8>, Error> {
         }
     }
     Ok(out)
+}
+
+/// Bounded reader over untrusted bytes: every length is checked against
+/// the remaining input and the format's limits before anything is
+/// allocated or compared.
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> Result<&[u8], Error> {
+        let end = self.at.checked_add(n).ok_or(Error::Malformed)?;
+        let out = self.bytes.get(self.at..end).ok_or(Error::Malformed)?;
+        self.at = end;
+        Ok(out)
+    }
+    fn u8(&mut self) -> Result<u8, Error> {
+        Ok(self.take(1)?[0])
+    }
+    fn u32(&mut self) -> Result<u32, Error> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+    /// A count, rejected as `Limit` above `max` before any allocation.
+    fn count(&mut self, max: usize) -> Result<usize, Error> {
+        let n = self.u32()? as usize;
+        if n > max {
+            return Err(Error::Limit);
+        }
+        Ok(n)
+    }
+    fn name(&mut self) -> Result<String, Error> {
+        let n = self.u32()? as usize;
+        if n == 0 || n > MAX_NAME_BYTES {
+            return Err(Error::Malformed);
+        }
+        let s = std::str::from_utf8(self.take(n)?).map_err(|_| Error::Malformed)?;
+        if !valid_name(s) {
+            return Err(Error::Malformed);
+        }
+        Ok(s.to_owned())
+    }
+    fn finish(&self) -> Result<(), Error> {
+        if self.at == self.bytes.len() {
+            Ok(())
+        } else {
+            Err(Error::Malformed)
+        }
+    }
+}
+
+/// Longest accepted encoded module, in bytes. Every module `encode`
+/// accepts fits: the largest name, imports, symbols, nodes and items.
+pub const MAX_MODULE_BYTES: usize = 8
+    + (4 + MAX_NAME_BYTES)
+    + 4
+    + 4
+    + MAX_MODULES * (4 + MAX_NAME_BYTES)
+    + 4
+    + MAX_TOTAL_SYMBOLS * (1 + 2 * (4 + MAX_NAME_BYTES))
+    + 4
+    + MAX_TOTAL_NODES * 9
+    + 4
+    + MAX_TOTAL_ITEMS * (4 + MAX_NAME_BYTES + 2 + 8);
+
+/// Parse an untrusted module encoding. The result re-encodes to exactly
+/// the input, so a module has one accepted byte form and its lock hash is
+/// the hash of the bytes read.
+pub fn decode(bytes: &[u8]) -> Result<Module, Error> {
+    if bytes.len() > MAX_MODULE_BYTES {
+        return Err(Error::Limit);
+    }
+    let mut r = Reader { bytes, at: 0 };
+    if r.take(8)? != MAGIC {
+        return Err(Error::Malformed);
+    }
+    let name = r.name()?;
+    let version = r.u32()?;
+    let n = r.count(MAX_MODULES)?;
+    let imports = (0..n).map(|_| r.name()).collect::<Result<Vec<_>, _>>()?;
+    let n = r.count(MAX_TOTAL_SYMBOLS)?;
+    let mut symbols = Vec::with_capacity(n);
+    for _ in 0..n {
+        symbols.push(match r.u8()? {
+            0 => Symbol::Local(r.u32()? as usize),
+            1 => Symbol::Imported {
+                module: r.name()?,
+                name: r.name()?,
+            },
+            _ => return Err(Error::Malformed),
+        });
+    }
+    let n = r.count(MAX_TOTAL_NODES)?;
+    let mut nodes = Vec::with_capacity(n);
+    for _ in 0..n {
+        let tag = r.u8()?;
+        let a = r.u32()? as usize;
+        nodes.push(match tag {
+            0 => Expr::Sort(a as u32),
+            1 => Expr::Var(a),
+            2 => Expr::Global(a),
+            3 => Expr::Pi(a, r.u32()? as usize),
+            4 => Expr::Lam(a, r.u32()? as usize),
+            5 => Expr::App(a, r.u32()? as usize),
+            _ => return Err(Error::Malformed),
+        });
+    }
+    let n = r.count(MAX_TOTAL_ITEMS)?;
+    let mut items = Vec::with_capacity(n);
+    for _ in 0..n {
+        let name = r.name()?;
+        let public = match r.u8()? {
+            0 => false,
+            1 => true,
+            _ => return Err(Error::Malformed),
+        };
+        let declaration = match r.u8()? {
+            0 => Declaration::Postulate {
+                ty: r.u32()? as usize,
+            },
+            1 => Declaration::Definition(Definition {
+                ty: r.u32()? as usize,
+                value: r.u32()? as usize,
+            }),
+            _ => return Err(Error::Malformed),
+        };
+        items.push(Item {
+            name,
+            public,
+            declaration,
+        });
+    }
+    r.finish()?;
+    let module = Module {
+        name,
+        version,
+        imports,
+        symbols,
+        nodes,
+        items,
+    };
+    // Structural checks (ids, order, back references) live in `encode`;
+    // requiring the exact bytes back also rules out any second form.
+    if encode(&module)? != bytes {
+        return Err(Error::Malformed);
+    }
+    Ok(module)
+}
+
+const LOCK_MAGIC: &[u8; 8] = b"LPLOCK01";
+/// Longest accepted lock file, in bytes.
+pub const MAX_LOCK_BYTES: usize = 8 + 4 + MAX_MODULES * (4 + MAX_NAME_BYTES + 4 + 32);
+
+/// Canonical lock file: entries strictly ascending by name.
+pub fn encode_lock(lock: &[LockEntry]) -> Result<Vec<u8>, Error> {
+    if lock.len() > MAX_MODULES {
+        return Err(Error::Limit);
+    }
+    if lock.iter().any(|e| !valid_name(&e.name)) || lock.windows(2).any(|w| w[0].name >= w[1].name)
+    {
+        return Err(Error::Malformed);
+    }
+    let mut out = LOCK_MAGIC.to_vec();
+    put_u32(&mut out, lock.len())?;
+    for e in lock {
+        put_str(&mut out, &e.name)?;
+        out.extend_from_slice(&e.version.to_le_bytes());
+        out.extend_from_slice(&e.hash);
+    }
+    Ok(out)
+}
+
+/// Parse an untrusted lock file; it must be canonical.
+pub fn decode_lock(bytes: &[u8]) -> Result<Vec<LockEntry>, Error> {
+    if bytes.len() > MAX_LOCK_BYTES {
+        return Err(Error::Limit);
+    }
+    let mut r = Reader { bytes, at: 0 };
+    if r.take(8)? != LOCK_MAGIC {
+        return Err(Error::Malformed);
+    }
+    let n = r.count(MAX_MODULES)?;
+    let mut lock = Vec::with_capacity(n);
+    for _ in 0..n {
+        let name = r.name()?;
+        let version = r.u32()?;
+        let mut hash = [0u8; 32];
+        hash.copy_from_slice(r.take(32)?);
+        lock.push(LockEntry {
+            name,
+            version,
+            hash,
+        });
+    }
+    r.finish()?;
+    if encode_lock(&lock)? != bytes {
+        return Err(Error::Malformed);
+    }
+    Ok(lock)
+}
+
+/// Decode modules and a lock from untrusted bytes and link them. Each
+/// module's hash is taken over the bytes as read.
+pub fn link_bytes(modules: &[&[u8]], lock: &[u8]) -> Result<Linked, Error> {
+    if modules.len() > MAX_MODULES {
+        return Err(Error::Limit);
+    }
+    let lock = decode_lock(lock)?;
+    // Stop at the first module past the aggregate budgets, so at most one
+    // module's worth of decoding happens beyond what `link` would accept.
+    let (mut nodes, mut items, mut symbols) = (0usize, 0usize, 0usize);
+    let mut decoded = Vec::with_capacity(modules.len());
+    for bytes in modules {
+        let m = decode(bytes)?;
+        nodes += m.nodes.len();
+        items += m.items.len();
+        symbols += m.symbols.len();
+        if nodes > MAX_TOTAL_NODES || items > MAX_TOTAL_ITEMS || symbols > MAX_TOTAL_SYMBOLS {
+            return Err(Error::Limit);
+        }
+        decoded.push(m);
+    }
+    link(&decoded, &lock)
 }
 
 /// The lock entry for a module as supplied. Producing a lock is not a

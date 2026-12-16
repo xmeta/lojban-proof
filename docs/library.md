@@ -25,6 +25,20 @@ out-of-range symbol, node or item ids, forward node references), so one
 module has exactly one encoding. A `LockEntry` pins name, version and the
 SHA-256 of that encoding; `lock_entry` computes one but reviews nothing.
 
+## Files
+
+`decode` reads a module file (the `LPMOD001` bytes) and `decode_lock` a
+lock file (`LPLOCK01`, then a u32 count and, per entry, name, u32 version
+and 32 hash bytes, ascending by name). Both treat the input as untrusted:
+the total size is bounded first (`MAX_MODULE_BYTES`, about 5.4 MB, and
+`MAX_LOCK_BYTES`), every count is checked against the format's limits
+before anything is allocated, every length against the remaining input,
+and names are checked for length, UTF-8 and allowed bytes before they are
+compared. The decoded value must re-encode to exactly the input, so each
+module and lock has one accepted byte form and the lock hash is the hash
+of the bytes read. `link_bytes` decodes a lock and module files, stops at
+the first module past the aggregate budgets, and links.
+
 ## Linking
 
 `link(modules, lock)`:
@@ -67,7 +81,7 @@ transitively and so must be relinked after a change.
 
 ## Not yet
 
-A file format and loader for modules and locks, package retrieval and
+Package retrieval and
 licensing checks, the type-directed search of #53 over linked libraries,
 general unification, Mathlib material and #44 artifacts per theorem. The
 SHA-256 here is an in-tree implementation checked against FIPS 180-4 test
