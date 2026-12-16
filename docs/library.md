@@ -44,7 +44,9 @@ decoding each module as it is read with the same aggregate accounting.
 Callers passing bytes directly must bound their own reads the same way.
 The byte budgets are not time limits: a FIFO or device path can block, so
 `link_files` is for trusted regular-file paths, or for callers that
-enforce their own I/O policy. A cap of `usize::MAX` is `Limit`. `link_bytes`
+enforce their own I/O policy. A cap whose value plus one cannot be represented as a `u64` is `Limit`
+before opening the file (including `usize::MAX` on 64-bit targets, but
+not on 32-bit targets). `link_bytes`
 decodes a lock and module files, stops at
 the first module past the aggregate budgets, and links.
 
