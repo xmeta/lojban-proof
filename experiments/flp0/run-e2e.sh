@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel ) ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain-ir && "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain-ir|--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel FORMULA]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -17,8 +17,8 @@ cargo build --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --releas
 peg="$tmp/peg/release/liblojban_peg_rs.rlib"
 core="$tmp/core/release/liblojban_proof.rlib"
 rustc --edition=2021 -D warnings --extern "lojban_peg_rs=$peg" --extern "lojban_proof=$core" "$here/src/prove_main.rs" -o "$tmp/flp0-prove"
-if [[ $# == 3 && "$2" == --explain ]]; then
-    "$tmp/flp0-prove" --explain "$3"
+if [[ $# == 3 && ( "$2" == --explain || "$2" == --explain-ir ) ]]; then
+    "$tmp/flp0-prove" "$2" "$3"
     exit 0
 fi
 if [[ $# == 3 && "$2" == --countermodel ]]; then
@@ -97,6 +97,10 @@ id	bytes	source	ir	lean
 TSV
 diff -u "$tmp/expected" "$tmp/map"
 cat "$tmp/map"
+# P -> (Q -> P) shifts the second P under two implication binders.
+"$tmp/flp0-prove" --explain-ir "lo du'u broda kei cu nibli lo du'u lo du'u brode kei cu nibli lo du'u broda kei kei" > "$tmp/ir" 2> "$tmp/status"
+test "$(cat "$tmp/status")" = 'ELABORATED; PROOF_NOT_RUN'
+diff -u "$here/trace-v1.tsv" "$tmp/ir"
 "$tmp/flp0-prove" --countermodel "lo du'u broda kei cu nibli lo du'u brode kei" > "$tmp/model" 2> "$tmp/status"
 test "$(cat "$tmp/status")" = 'ELABORATED; MODEL_SEARCH_COMPLETE; PROOF_NOT_RUN'
 cmp "$tmp/model" <(printf 'REFUTED_WITH_MODEL\nP0=true\nP1=false\nP2=false\n')

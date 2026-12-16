@@ -50,3 +50,31 @@ integration, and explicit coverage/differential corpora. Equality,
 structures, type classes, universe polymorphism and inductive eliminators
 required for #51 Mathlib are not implemented here. No Mathlib theorem is
 claimed converted or verified.
+
+## FLP-0 goal occurrence trace (v1)
+
+Run with the pinned parser checkout described in [the FLP-0 guide](flp0-auto-proof.md).
+
+```sh
+bash experiments/flp0/run-e2e.sh target/peg --explain-ir "lo du'u broda kei cu nibli lo du'u broda kei"
+```
+
+The native command follows the checked goal's actual Pi edges. Standard
+output is TSV, with the whole formula first, then domain before codomain.
+The existing `--explain` format is unchanged. Each row records one Prop
+subformula in the accepted canonical ASCII subset of UTF-8.
+
+- `profile` identifies the FLP-0 mapping revision. `occurrence` is the
+  postorder ID from the original source map. `bytes` is a zero-based,
+  half-open range into the input. `source` is its exact slice.
+- `shared_id` is local to this uninterned goal. For `Pi`, `args` lists
+  domain and codomain shared IDs. For `Var`, it is the de Bruijn index.
+  The three synthetic Prop binders P0, P1, P2 have no source spans and
+  are omitted. `local_depth` counts only enclosing implication codomains.
+  Thus the two occurrences of broda in the example refer to the same
+  parameter at indices 2 and 3. See the [nested fixture](../experiments/flp0/trace-v1.tsv).
+
+The command checks that the closed proposition is well formed. It runs
+neither proof search nor Lean. No trace is emitted on rejection or limit.
+IDs do not identify nodes in a normalized certificate. FLP-1, interactive
+proofs and diagnostics for rejected input still need separate mappings.

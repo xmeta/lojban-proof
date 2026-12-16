@@ -1,0 +1,6 @@
+profile	occurrence	bytes	source	shared_id	constructor	args	local_depth
+FLP-0/v1	4	0..83	lo du'u broda kei cu nibli lo du'u lo du'u brode kei cu nibli lo du'u broda kei kei	4	Pi	0,3	0
+FLP-0/v1	0	8..13	broda	0	Var	2	0
+FLP-0/v1	3	35..79	lo du'u brode kei cu nibli lo du'u broda kei	3	Pi	1,2	1
+FLP-0/v1	1	43..48	brode	1	Var	2	1
+FLP-0/v1	2	70..75	broda	2	Var	4	2

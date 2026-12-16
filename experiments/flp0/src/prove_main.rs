@@ -23,7 +23,8 @@ fn fail(failure: bridge::Failure) -> ! {
 }
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
-    let explain = args.next_if(|arg| arg == "--explain").is_some();
+    let trace = args.next_if(|arg| arg == "--explain-ir").is_some();
+    let explain = trace || args.next_if(|arg| arg == "--explain").is_some();
     let model = !explain && args.next_if(|arg| arg == "--countermodel").is_some();
     let export = !explain && !model && args.next_if(|arg| arg == "--certificate").is_some();
     let recheck =
@@ -42,7 +43,7 @@ fn main() {
         && !model_export
         && args.next_if(|arg| arg == "--check-countermodel").is_some();
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove [--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel] 'canonical formula'");
+        eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel] 'canonical formula'");
         std::process::exit(2);
     };
     if args.next().is_some() {
@@ -96,7 +97,9 @@ fn main() {
         println!("REFUTED_WITH_MODEL; ARTIFACT_VERIFIED; PROOF_NOT_RUN");
         return;
     }
-    let result = if explain {
+    let result = if trace {
+        bridge::explain_ir(&parsed, &source)
+    } else if explain {
         bridge::explain(&parsed, &source)
     } else if model {
         bridge::countermodel(&parsed.formula)

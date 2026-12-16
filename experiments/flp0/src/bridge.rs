@@ -137,6 +137,60 @@ pub(crate) fn explain(parsed: &crate::profile::Parsed, source: &str) -> Result<S
     Ok(out.0)
 }
 
+/// Map validated FLP-0 occurrences to the actual checked, uninterned goal.
+/// Follow edges instead of assuming the two arenas use the same IDs.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn explain_ir(parsed: &crate::profile::Parsed, source: &str) -> Result<String, Failure> {
+    use lojban_proof::shared_ir::{lower_implication_goal, Expr};
+    let mut types = Vec::new();
+    let root = lower(&parsed.formula, &mut types, 0)?;
+    if types.len() != parsed.spans.len() || parsed.spans[root] != (0..source.len()) {
+        return Err(Failure::Internal);
+    }
+    let goal = lower_implication_goal(&types, root, &[0, 1, 2]).map_err(shared_error)?;
+    let nodes = goal.arena().nodes();
+    let mut body = goal.root();
+    for _ in goal.atoms() {
+        match nodes[body] {
+            Expr::Pi(domain, next) if nodes[domain] == Expr::Sort(0) => body = next,
+            _ => return Err(Failure::Internal),
+        }
+    }
+    let mut out = Output(String::new());
+    out.push("profile\toccurrence\tbytes\tsource\tshared_id\tconstructor\targs\tlocal_depth\n")?;
+    let mut stack = vec![(root, body, 0usize)];
+    while let Some((id, node, depth)) = stack.pop() {
+        let span = &parsed.spans[id];
+        let text = source.get(span.clone()).ok_or(Failure::Internal)?;
+        let (kind, args) = match (types[id], &nodes[node]) {
+            (Type::Atom(a), Expr::Var(index))
+                if *index == depth + 2 - a as usize
+                    && text == ["broda", "brode", "brodi"][a as usize] =>
+            {
+                ("Var", index.to_string())
+            }
+            (Type::Arrow(a, b), Expr::Pi(left, right)) => {
+                let x = &parsed.spans[a];
+                let y = &parsed.spans[b];
+                if source.get(span.start..x.start) != Some("lo du'u ")
+                    || source.get(x.end..y.start) != Some(" kei cu nibli lo du'u ")
+                    || source.get(y.end..span.end) != Some(" kei")
+                {
+                    return Err(Failure::Internal);
+                }
+                stack.push((b, *right, depth + 1));
+                stack.push((a, *left, depth));
+                ("Pi", format!("{left},{right}"))
+            }
+            _ => return Err(Failure::Internal),
+        };
+        out.push(&format!(
+            "FLP-0/v1\t{id}\t{span:?}\t{text}\t{node}\t{kind}\t{args}\t{depth}\n"
+        ))?;
+    }
+    Ok(out.0)
+}
+
 /// Produce Lean source only after the Rust kernel checks a witness at the
 /// original FLP proposition. Success does NOT mean Lean has run.
 fn checked_witness(formula: &Formula) -> Result<(Witness, String), Failure> {
@@ -340,6 +394,30 @@ mod tests {
         );
         parsed.spans.clear();
         assert_eq!(explain(&parsed, "broda"), Err(Failure::Internal));
+    }
+
+    #[test]
+    fn shared_trace_tracks_occurrences_and_rejects_misbound_spans() {
+        let source = "lo du'u broda kei cu nibli lo du'u broda kei";
+        let mut parsed = crate::profile::Parsed {
+            formula: arrow(Formula::Atom(0), Formula::Atom(0)),
+            spans: vec![8..13, 35..40, 0..44],
+        };
+        let report = explain_ir(&parsed, source).unwrap();
+        assert_eq!(report, explain_ir(&parsed, source).unwrap());
+        assert!(report.contains("8..13\tbroda\t0\tVar\t2\t0\n"));
+        assert!(report.contains("35..40\tbroda\t1\tVar\t3\t1\n"));
+        assert_eq!(
+            explain_ir(&parsed, &source.replace("broda", "brodi")),
+            Err(Failure::Internal)
+        );
+        parsed.spans.swap(0, 1);
+        assert_eq!(explain_ir(&parsed, source), Err(Failure::Internal));
+        parsed.spans[0] = 8..13;
+        parsed.spans[1] = 35..usize::MAX;
+        assert_eq!(explain_ir(&parsed, source), Err(Failure::Internal));
+        parsed.spans.pop();
+        assert_eq!(explain_ir(&parsed, source), Err(Failure::Internal));
     }
 
     #[test]
