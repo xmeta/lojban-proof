@@ -642,3 +642,82 @@ fn lock_files_reject_trailing_bytes_and_every_mutation_is_caught() {
         }
     }
 }
+
+#[test]
+fn files_are_read_with_bounded_reads_and_appended_bytes_are_rejected() {
+    use library::{encode_lock, link_files, read_bounded, MAX_LOCK_BYTES};
+    let dir = fresh_dir();
+    let modules = vec![logic(), user("app", &["logic"])];
+    let logic_path = dir.join("logic.lpm");
+    let app_path = dir.join("app.lpm");
+    let lock_path = dir.join("lock.lpl");
+    std::fs::write(&logic_path, encode(&modules[0]).unwrap()).unwrap();
+    std::fs::write(&app_path, encode(&modules[1]).unwrap()).unwrap();
+    let lock_bytes = encode_lock(&lock(&modules)).unwrap();
+    std::fs::write(&lock_path, &lock_bytes).unwrap();
+    let l = link_files(&[&app_path, &logic_path], &lock_path).unwrap();
+    assert_eq!(
+        l.declarations(),
+        link(&modules, &lock(&modules)).unwrap().declarations()
+    );
+    // Exactly at the cap is read; one byte more is a limit, not a prefix.
+    let n = lock_bytes.len();
+    assert_eq!(read_bounded(&lock_path, n).unwrap(), lock_bytes);
+    assert_eq!(read_bounded(&lock_path, n - 1).unwrap_err(), Error::Limit);
+    // A genuinely maximal canonical lock (256 entries, 64-byte names) is
+    // read and decoded at the cap; one appended byte is a limit, never a
+    // truncation back to the valid prefix.
+    let max_lock: Vec<LockEntry> = (0..library::MAX_MODULES)
+        .map(|i| LockEntry {
+            name: format!("m{i:063}"),
+            version: u32::MAX,
+            hash: [0xab; 32],
+        })
+        .collect();
+    let max_bytes = encode_lock(&max_lock).unwrap();
+    assert_eq!(max_bytes.len(), MAX_LOCK_BYTES);
+    let big = dir.join("max.lpl");
+    std::fs::write(&big, &max_bytes).unwrap();
+    let read = read_bounded(&big, MAX_LOCK_BYTES).unwrap();
+    assert_eq!(library::decode_lock(&read).unwrap(), max_lock);
+    let mut appended = max_bytes.clone();
+    appended.push(0);
+    std::fs::write(&big, &appended).unwrap();
+    assert_eq!(
+        read_bounded(&big, MAX_LOCK_BYTES).unwrap_err(),
+        Error::Limit
+    );
+    assert_eq!(
+        link_files(&[&app_path, &logic_path], &big).unwrap_err(),
+        Error::Limit
+    );
+    // Caps at the edges.
+    let empty = dir.join("empty");
+    std::fs::write(&empty, b"").unwrap();
+    assert_eq!(read_bounded(&empty, 0).unwrap(), Vec::<u8>::new());
+    assert_eq!(read_bounded(&lock_path, 0).unwrap_err(), Error::Limit);
+    if usize::BITS >= 64 {
+        assert_eq!(
+            read_bounded(&lock_path, usize::MAX).unwrap_err(),
+            Error::Limit
+        );
+    }
+    // Appended bytes within the cap are rejected by the decoder.
+    let mut longer = lock_bytes.clone();
+    longer.push(0);
+    std::fs::write(&lock_path, &longer).unwrap();
+    assert_eq!(
+        link_files(&[&app_path, &logic_path], &lock_path).unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        link_files(&[&dir.join("missing.lpm")], &lock_path).unwrap_err(),
+        Error::Malformed
+    );
+    std::fs::write(&lock_path, &lock_bytes).unwrap();
+    assert_eq!(
+        link_files(&[&dir.join("missing.lpm")], &lock_path).unwrap_err(),
+        Error::Io
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
