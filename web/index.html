@@ -51,7 +51,7 @@
 <details class="guide"><summary>入力方法と証明のしくみ</summary>
 <div class="columns"><div><h3>自動証明 · FLP-0</h3>
 <p><code>broda</code>、<code>brode</code>、<code>brodi</code> はそれぞれ命題 P₀、P₁、P₂ を表します。<code>lo du'u A kei cu nibli lo du'u B kei</code> は「A ならば B」です。A と B を命題に置き換え、単語の間に半角スペースを1つ入れます。</p>
-<p>固定版の PEG で解析し、構成的含意の範囲で証明を探索します。探索の失敗から命題が偽だとは判断できません。</p></div>
+<p>構成的な証明が見つからなければ、3つの命題に真偽を割り当て、最大8通りを調べます。含意は前提が真で結論が偽のときだけ偽になります。式全体を偽にする割り当てを再検査して表示します。</p></div>
 <div><h3>手動検査 · 含意の証明</h3>
 <p>1行に1つ <code>名前 : 命題 := 手順</code> と書きます。<code>intro h0</code> で仮定を置き、<code>apply h0</code> で含意を適用し、<code>exact h0</code> でゴールを閉じます。手順はセミコロンで区切ります。</p>
 <p>どちらのモードでも Rust 検査器をブラウザ内で実行します。入力内容はサーバーに送信しません。Lean は実行しません。</p></div></div>

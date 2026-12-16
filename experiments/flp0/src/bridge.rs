@@ -264,13 +264,21 @@ pub(crate) fn check_source_certificate(
     Ok(())
 }
 
-/// Explicit finite-model mode, separate from proof search.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn countermodel(formula: &Formula) -> Result<String, Failure> {
-    use lojban_proof::countermodel::{find, Search};
+/// All eight assignments for the fixed FLP-0 vocabulary.
+pub(crate) fn find_model(formula: &Formula) -> Result<lojban_proof::countermodel::Search, Failure> {
+    use lojban_proof::countermodel::{find, Error};
     let mut types = Vec::new();
     let goal = lower(formula, &mut types, 0)?;
-    match find(&types, goal, &[0, 1, 2], 8).map_err(|_| Failure::Internal)? {
+    find(&types, goal, &[0, 1, 2], 8).map_err(|e| match e {
+        Error::Limit => Failure::Limit,
+        _ => Failure::Internal,
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn countermodel(formula: &Formula) -> Result<String, Failure> {
+    use lojban_proof::countermodel::Search;
+    match find_model(formula)? {
         Search::RefutedWithModel(model) => {
             let mut out = String::from("REFUTED_WITH_MODEL\n");
             for (a, value) in model {

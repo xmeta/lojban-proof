@@ -8,6 +8,13 @@ uses the pinned parser rule-name table and the existing bounded search,
 goal comparison and Rust kernel. Lean source is an export only. Manual
 mode uses the same offline editor and kernel as the stdio language server.
 
+Try 恒等 (identity), 反例 (counterexample) and パースの法則 (Peirce's law).
+Only a completed proof search returning NotFound triggers Boolean search.
+Rust checks a candidate assignment against the lowered original goal before
+the UI shows its relevant atoms. No Boolean counterexample leaves the
+constructive question open. Limits and checker failures remain separate.
+Only a checked proof enables Lean export.
+
 ## Build and check
 
 Use Python 3, Node 24, Rust and a clean checkout of the revision below.

@@ -69,7 +69,22 @@ fn solve(s: &mut Request, end: i32, limited: bool, truncated: bool) -> Result<u3
             s.output.push_str(&proof);
             Ok(0)
         }
-        Err(bridge::Failure::NotFound) => Ok(1),
+        Err(bridge::Failure::NotFound) => {
+            use lojban_proof::countermodel::Search;
+            match bridge::find_model(&parsed.formula) {
+                Ok(Search::RefutedWithModel(model)) => {
+                    // Fixed P0, P1, P2 order, checked by countermodel::verify.
+                    s.output.push('\0');
+                    for (_, value) in model {
+                        s.output.push(if value { '1' } else { '0' });
+                    }
+                    Ok(9)
+                }
+                Ok(Search::NoCountermodelWithinBound) => Ok(1),
+                Ok(Search::Limit) | Err(bridge::Failure::Limit) => Err(Error::Limit),
+                Err(_) => Ok(7),
+            }
+        }
         Err(bridge::Failure::Limit) => Err(Error::Limit),
         Err(bridge::Failure::CheckerRejected) => Ok(6),
         Err(bridge::Failure::Internal) => Ok(7),
