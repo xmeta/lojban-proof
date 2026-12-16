@@ -108,3 +108,24 @@ fn budget_is_inclusive() {
         Error::Limit
     );
 }
+
+#[test]
+fn list_map_preserves_order_multiplicity_and_limits() {
+    use lojban_proof::structural::ListMap;
+    let m = ListMap::check(&[
+        Field(0),
+        Alias(0),
+        Parameter,
+        Mul(1, 2),
+        Literal(1),
+        Add(3, 4),
+    ])
+    .unwrap();
+    assert_eq!(m.apply(&[], 2), Ok(vec![]));
+    assert_eq!(m.apply(&[3, 1, 3, 2], 2), Ok(vec![7, 3, 7, 5]));
+    assert_eq!(m.apply(&[u64::MAX, 0], 1), Err(Error::Limit));
+    assert_eq!(m.apply(&[1; 4096], 1), Err(Error::Limit));
+    for op in [Scrutinee, Field(1), Recur(0), Alias(1)] {
+        assert!(ListMap::check(&[Field(0), op, Literal(1)]).is_err());
+    }
+}

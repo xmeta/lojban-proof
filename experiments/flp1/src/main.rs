@@ -14,6 +14,7 @@ enum RunError {
     Input(String),
     Limit(String),
     Operational(String),
+    NoModel,
 }
 
 impl RunError {
@@ -23,6 +24,7 @@ impl RunError {
             Self::Input(_) => 3,
             Self::Limit(_) => 4,
             Self::Operational(_) => 5,
+            Self::NoModel => 6,
         }
     }
 }
@@ -34,6 +36,7 @@ impl fmt::Display for RunError {
             | Self::Input(message)
             | Self::Limit(message)
             | Self::Operational(message) => f.write_str(message),
+            Self::NoModel => f.write_str("NO_COUNTERMODEL_WITHIN_BOUND"),
         }
     }
 }
@@ -52,6 +55,31 @@ fn certificate_failure(v: proof::Verdict) -> RunError {
     }
 }
 
+fn model_failure(v: proof::Verdict) -> RunError {
+    match v {
+        proof::Verdict::Limit => RunError::Limit("LIMIT".into()),
+        proof::Verdict::Unsupported => RunError::Input("UNSUPPORTED".into()),
+        proof::Verdict::Rejected => RunError::Input("COUNTERMODEL_REJECTED".into()),
+        _ => RunError::Operational(format!("countermodel: {v:?}")),
+    }
+}
+
+fn hypotheses(command: &str) -> proof::Hypotheses {
+    if command.contains("assuming") {
+        proof::Hypotheses::Earlier
+    } else {
+        proof::Hypotheses::None
+    }
+}
+
+/// The hypotheses line of a report: which earlier statements are assumed.
+fn assuming(hyps: proof::Hypotheses, index: usize) -> String {
+    match hyps {
+        proof::Hypotheses::None => String::new(),
+        proof::Hypotheses::Earlier => format!("ASSUMING\t0..{index}\n"),
+    }
+}
+
 fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
     // Report non-UTF-8 arguments as usage errors instead of panicking.
     let args = raw_args
@@ -63,7 +91,7 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
         return Err(RunError::Usage(
-            "usage: flp1 explain-ir|explain|lean|rust|verify|certificate|bound-certificate|check-bound-certificate ENV INDEX SOURCE".into(),
+            "usage: flp1 explain-ir|explain|lean|rust|verify|certificate|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel|countermodel-assuming|countermodel-assuming-artifact|check-countermodel-assuming ENV INDEX SOURCE".into(),
         ));
     }
     // Reject special files before opening, and validate the opened handle too.
@@ -170,6 +198,44 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
             proof::verify_bound(&doc, index, &args[3], &data, &bytes)
                 .map_err(certificate_failure)?;
             println!("BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN");
+        }
+        "countermodel" | "countermodel-assuming" => {
+            let hyps = hypotheses(&args[0]);
+            match proof::countermodel(&doc, index, &args[3], &data, hyps).map_err(model_failure)? {
+                Some((_, report)) => {
+                    print!("REFUTED_WITH_MODEL\n{}{report}", assuming(hyps, index));
+                    eprintln!("RUST_MODEL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN");
+                }
+                None => {
+                    println!("NO_COUNTERMODEL_WITHIN_BOUND");
+                    eprintln!("NOT_A_PROOF; domain sizes 1..={}", proof::MODEL_SIZE);
+                }
+            }
+        }
+        "countermodel-artifact" | "countermodel-assuming-artifact" => {
+            use std::io::Write;
+            let hyps = hypotheses(&args[0]);
+            let (bytes, _) = proof::countermodel(&doc, index, &args[3], &data, hyps)
+                .map_err(model_failure)?
+                .ok_or(RunError::NoModel)?;
+            std::io::stdout()
+                .write_all(&bytes)
+                .map_err(|e| RunError::Operational(format!("write countermodel: {e}")))?;
+            eprintln!("COUNTERMODEL_EXPORTED; RUST_MODEL_CHECKED; LEAN_NOT_RUN");
+        }
+        "check-countermodel" | "check-countermodel-assuming" => {
+            let hyps = hypotheses(&args[0]);
+            let mut bytes = Vec::new();
+            std::io::stdin()
+                .take((proof::MAX_MODEL_BYTES + 1) as u64)
+                .read_to_end(&mut bytes)
+                .map_err(|e| RunError::Operational(format!("read countermodel: {e}")))?;
+            let report = proof::check_countermodel(&doc, index, &args[3], &data, &bytes, hyps)
+                .map_err(model_failure)?;
+            print!(
+                "COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED; LEAN_NOT_RUN\n{}{report}",
+                assuming(hyps, index)
+            );
         }
         "verify" => {
             // Both backends consume this exact document and statement. Do not

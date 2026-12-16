@@ -130,16 +130,16 @@ impl Fold {
         if self.family != Family::Nat {
             return Err(Error::Malformed);
         }
-        self.run(n, &[], parameter)
+        Ok(self.run(n, &[], parameter)?[n])
     }
     pub fn list(&self, items: &[u64], parameter: u64) -> Result<u64> {
         if self.family != Family::List {
             return Err(Error::Malformed);
         }
-        self.run(items.len(), items, parameter)
+        Ok(self.run(items.len(), items, parameter)?[items.len()])
     }
 
-    fn run(&self, n: usize, items: &[u64], parameter: u64) -> Result<u64> {
+    fn run(&self, n: usize, items: &[u64], parameter: u64) -> Result<Vec<u64>> {
         use Argument::{Child, Local};
         use Field::{Parameter, Recursive};
         use Instruction as I;
@@ -201,6 +201,41 @@ impl Fold {
             }
             results.push(*registers.last().ok_or(Error::Malformed)?);
         }
-        Ok(results[n])
+        Ok(results)
+    }
+}
+
+/// List-valued primitive recursion with fixed nil and cons equations.
+/// The scalar head expression has no access to the recursive result.
+#[derive(Debug)]
+pub struct ListMap(Fold);
+
+impl ListMap {
+    pub fn check(head: &[Op]) -> Result<Self> {
+        if head.len() > MAX_NODES {
+            return Err(Error::Limit);
+        }
+        for op in head {
+            match op {
+                Op::Field(0)
+                | Op::Parameter
+                | Op::Literal(_)
+                | Op::Alias(_)
+                | Op::Add(_, _)
+                | Op::Mul(_, _) => {}
+                Op::Recur(_) => return Err(Error::NonStructural),
+                _ => return Err(Error::Malformed),
+            }
+        }
+        Ok(Self(Fold::check(Family::List, &[Op::Literal(0)], head)?))
+    }
+
+    pub fn apply(&self, items: &[u64], parameter: u64) -> Result<Vec<u64>> {
+        // Index zero is the empty tail. Each further entry is the mapped
+        // head of the next larger suffix. Reverse once to realize cons.
+        let mut heads = self.0.run(items.len(), items, parameter)?;
+        heads.reverse();
+        heads.pop();
+        Ok(heads)
     }
 }
