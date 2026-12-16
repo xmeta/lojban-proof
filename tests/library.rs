@@ -369,3 +369,35 @@ fn aggregate_budgets_are_checked_before_encoding() {
         .collect();
     assert_eq!(link(&[wide], &[]).unwrap_err(), Error::Limit);
 }
+
+#[test]
+fn item_budget_and_lock_identity() {
+    use library::MAX_TOTAL_ITEMS;
+    let postulates = |name: &str, n: usize| Module {
+        name: name.into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![Sort(0)],
+        items: (0..n)
+            .map(|i| item(&format!("p{i}"), false, Declaration::Postulate { ty: 0 }))
+            .collect(),
+    };
+    let used = logic().items.len();
+    let m = vec![logic(), postulates("many", MAX_TOTAL_ITEMS - used)];
+    let l = link(&m, &lock(&m)).unwrap();
+    assert_eq!(l.declarations().len(), MAX_TOTAL_ITEMS);
+    assert_eq!(l.lock(), lock(&m).as_slice());
+    let m = vec![logic(), postulates("many", MAX_TOTAL_ITEMS - used + 1)];
+    assert_eq!(link(&m, &[]).unwrap_err(), Error::Limit);
+    // An invalid lock name is malformed before it is compared.
+    let bad = vec![LockEntry {
+        name: "bad name".into(),
+        version: 1,
+        hash: [0; 32],
+    }];
+    assert_eq!(link(&[logic()], &bad).unwrap_err(), Error::Malformed);
+    let mut unnamed = logic();
+    unnamed.name = String::new();
+    assert_eq!(lock_entry(&unnamed).unwrap_err(), Error::Malformed);
+}
