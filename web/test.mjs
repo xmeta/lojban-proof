@@ -19,7 +19,19 @@ for (const [source,status] of [[imp(p,p),0],[imp(p,imp(q,p)),0],
   if (status===0) {
     assert.match(result.lean,/theorem flpTheorem/);
     assert.equal(result.nodes.at(-1)[2],source);
-  } else assert.equal(result.lean,undefined);
+    // LPFLP001: magic, source length, core length, exact source, LPCORE01.
+    const c=result.certificate, view=new DataView(c.buffer);
+    const bytes=new TextEncoder().encode(source);
+    assert.equal(new TextDecoder().decode(c.subarray(0,8)),'LPFLP001');
+    assert.equal(view.getUint32(8,true),bytes.length);
+    assert.equal(c.length,16+bytes.length+view.getUint32(12,true));
+    assert.deepEqual(c.subarray(16,16+bytes.length),bytes);
+    assert.equal(new TextDecoder().decode(c.subarray(16+bytes.length,24+bytes.length)),'LPCORE01');
+    assert.deepEqual(run('auto',source).certificate,c,'deterministic certificate');
+  } else {
+    assert.equal(result.lean,undefined);
+    assert.equal(result.certificate,undefined);
+  }
 }
 assert.deepEqual(run('auto',imp(p,q)).model,[true,false,false]);
 assert.deepEqual(run('auto',imp(r,imp(q,p))).model,[false,true,true]);
@@ -44,7 +56,8 @@ const assignments=Array.from({length:8},(_,k)=>[1,2,4].map(bit=>!!(k&bit)));
 const counts={};
 assert.equal(levels.flat().length,471);
 for(const {source,evalAt} of levels.flat()){
-  const {status,model,lean}=run('auto',source);
+  const {status,model,lean,certificate}=run('auto',source);
+  assert.equal(status===0,certificate!==undefined,source);
   counts[status]=(counts[status]??0)+1;
   if(assignments.every(evalAt)){
     // Classical validity alone cannot establish constructive provability.

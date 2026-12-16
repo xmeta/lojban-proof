@@ -15,6 +15,8 @@ struct Request {
     events: Vec<(u32, usize)>,
     overflow: bool,
     output: String,
+    // LPFLP001 bytes, present only after a checked proof of this request.
+    certificate: Vec<u8>,
 }
 
 thread_local! {static STATE: RefCell<Request> = RefCell::default();}
@@ -50,6 +52,7 @@ pub extern "C" fn event(tag: u32, pos: usize) {
 
 fn solve(s: &mut Request, end: i32, limited: bool, truncated: bool) -> Result<u32, Error> {
     s.output.clear();
+    s.certificate.clear();
     if s.overflow {
         return Err(Error::Limit);
     }
@@ -78,15 +81,20 @@ fn solve(s: &mut Request, end: i32, limited: bool, truncated: bool) -> Result<u3
         Ok(Search::Limit) | Err(bridge::Failure::Limit) => return Err(Error::Limit),
         Err(_) => return Ok(7),
     }
-    match bridge::certify(&parsed.formula) {
-        Ok(proof) => {
+    // The envelope is built from the checked witness and rechecked against
+    // the goal lowered again from these exact source bytes before export.
+    let proved = bridge::certify(&parsed.formula)
+        .and_then(|proof| Ok((proof, bridge::source_certificate(&parsed, source)?)));
+    match proved {
+        Ok((proof, certificate)) => {
             s.output.push('\0');
             s.output.push_str(&proof);
+            s.certificate = certificate;
             Ok(0)
         }
         Err(bridge::Failure::NotFound) => Ok(1),
         Err(bridge::Failure::Limit) => Err(Error::Limit),
-        Err(bridge::Failure::CheckerRejected) => Ok(6),
+        Err(bridge::Failure::CheckerRejected | bridge::Failure::CertificateRejected) => Ok(6),
         Err(bridge::Failure::Internal) => Ok(7),
     }
 }
@@ -105,6 +113,14 @@ pub extern "C" fn prove(end: i32, limited: i32, truncated: i32) -> u32 {
 #[no_mangle]
 pub extern "C" fn result_ptr() -> *const u8 {
     STATE.with_borrow(|s| s.output.as_ptr())
+}
+#[no_mangle]
+pub extern "C" fn certificate_ptr() -> *const u8 {
+    STATE.with_borrow(|s| s.certificate.as_ptr())
+}
+#[no_mangle]
+pub extern "C" fn certificate_len() -> usize {
+    STATE.with_borrow(|s| s.certificate.len())
 }
 #[no_mangle]
 pub extern "C" fn result_len() -> usize {

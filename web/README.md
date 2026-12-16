@@ -15,6 +15,39 @@ the UI shows its relevant atoms. No Boolean counterexample leaves the
 constructive question open. Limits and checker failures remain separate.
 Only a checked proof enables Lean export.
 
+## 証明書の保存と再検査 (#63)
+
+自動証明で「証明を検証しました」と表示されたときだけ、結果欄に
+「証明書を保存 (.lpf)」が出ます。保存されるのは、ブラウザ内の Rust が
+検査した証明から作る [LPFLP001](../docs/proof-certificate.md) 証明書です。
+原文の UTF-8 バイト列と LPCORE01 の証明項を含み、ネイティブ CLI の
+`--certificate` と同じバイト列になります。保存は Blob から行い、外部へは
+通信しません。反例、判定保留、上限、エラー、手動検査では保存できません。
+入力の編集、モードの切り替え、再実行の後は、古い結果のボタンを押しても
+保存されません。
+
+受け取った人は、送り手とは別に意図した原文を用意し、固定版の PEG で
+再検査します。証明探索も Lean も実行しません。
+
+```sh
+source="lo du'u broda kei cu nibli lo du'u broda kei"
+bash experiments/flp0/run-e2e.sh /path/to/pinned/lojban_peg_rs --check-certificate "$source" < flp0-proof.lpf
+# SOURCE_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN
+sha256sum flp0-proof.lpf
+```
+
+別の原文、証明項の改変、切り詰め、末尾の追加は終了コード 6
+(`CERTIFICATE_REJECTED`) で拒否されます。この検査は Rust の検査器だけで
+行い、`LEAN_NOT_RUN` のとおり Lean では検査していません。Lean で確認する
+場合は `--verify` を別に使います。証明書は送り手を認証しません。同じ
+ファイルであることを確かめるには、別経路で受け取った SHA-256 と比べます。
+
+Browser CI saves the identity and composition certificates through real
+downloads (`browser_test.py URL DIR`), then `web/check_certificates.sh`
+rechecks them in a separate native process, compares them with the native
+export and rejects truncation, a flipped proof byte, trailing data, a
+swapped source and a forged source header.
+
 ## Build and check
 
 Use Python 3, Node 24, pinned Rust 1.100.1 and a clean checkout of the revision below.

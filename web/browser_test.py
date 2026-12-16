@@ -1,5 +1,10 @@
-"""End-to-end test against a local server or the public Pages URL."""
+"""End-to-end test against a local server or the public Pages URL.
+
+With a second argument (an existing directory), real proof certificate
+downloads are saved there for the native checker (web/check_certificates.sh).
+"""
 from playwright.sync_api import sync_playwright
+from pathlib import Path
 import sys
 
 # Instrument the real Worker constructor only in fault-injection pages. Normal
@@ -115,6 +120,62 @@ def faults(browser, url):
     print("timeout, stale response, rapid edits, byte caps and worker recovery passed")
 
 
+def certificates(browser, url, out):
+    """Save real downloads for identity and composition, then probe stale saves."""
+    page = browser.new_page(accept_downloads=True)
+    downloads = []
+    page.on("download", lambda d: downloads.append(d))
+    page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    result = page.locator("#result")
+    for name, index in (("identity", 0), ("composition", 2)):
+        page.locator("#examples button").nth(index).click()
+        page.locator("#result.good").wait_for()
+        assert "Lean は実行していません" in result.inner_text()
+        before = len(downloads)
+        with page.expect_download() as info:
+            page.locator("#save").click()
+        download = info.value
+        assert download.suggested_filename == "flp0-proof.lpf"
+        assert download.url.startswith("blob:")
+        assert len(downloads) == before + 1
+        download.save_as(out / (name + ".lpf"))
+        (out / (name + ".src")).write_bytes(page.locator("#src").input_value().encode())
+    # A counterexample, undecided result, rejection or limit never offers a save.
+    for index, kind in ((3, "bad"), (4, ""), (5, "bad")):
+        page.locator("#examples button").nth(index).click()
+        page.locator("#result" + ("." + kind if kind else "")).get_by_text(
+            ("反例を検証", "判定保留", "対象外")[index - 3], exact=False).wait_for()
+        assert not page.locator("#save").count()
+    page.locator("#src").fill("x" * 4097)
+    page.locator("#run").click()
+    page.locator("#result.bad").wait_for()
+    assert not page.locator("#save").count()
+    # A button kept from an older proof refuses after an edit, a mode change
+    # or a rerun whose response has not arrived. Nothing is downloaded.
+    count = len(downloads)
+    for change in ("edit", "mode", "rerun"):
+        page.locator("#examples button").first.click()
+        page.locator("#result.good").wait_for()
+        page.evaluate("window.oldSave = document.querySelector('#save')")
+        if change == "edit":
+            page.locator("#src").fill(page.locator("#src").input_value() + " ")
+            assert not page.locator("#save").count()
+        elif change == "mode":
+            page.locator("#manual").click()
+            page.locator("#result.good").wait_for()
+            assert not page.locator("#save").count()
+            page.locator("#auto").click()
+        else:
+            page.evaluate("document.querySelector('#run').click()")
+        page.evaluate("window.oldSave.click()")
+        page.wait_for_timeout(300)
+        assert len(downloads) == count, change
+        assert page.evaluate("window.oldSave.disabled"), change
+    page.locator("#result.good").wait_for()
+    page.close()
+    print("certificate downloads saved to", out)
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     for width in (1280, 390):
@@ -165,4 +226,6 @@ with sync_playwright() as pw:
         print(width,"passed",page.url)
         page.close()
     faults(browser, sys.argv[1])
+    if len(sys.argv) > 2:
+        certificates(browser, sys.argv[1], Path(sys.argv[2]))
     browser.close()

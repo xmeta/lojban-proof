@@ -15,7 +15,6 @@ pub(crate) enum Failure {
     Limit,
     CheckerRejected,
     Internal,
-    #[cfg(not(target_arch = "wasm32"))]
     CertificateRejected,
     #[cfg(not(target_arch = "wasm32"))]
     ModelRejected,
@@ -233,13 +232,10 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
 // The envelope binds exact source bytes and an existing LPCORE01 payload.
 // This is not publisher authentication; the receiver supplies the intended
 // source separately and reparses it before checking the certificate.
-#[cfg(not(target_arch = "wasm32"))]
 const SOURCE_MAGIC: &[u8; 8] = b"LPFLP001";
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const MAX_CERT_BYTES: usize =
     16 + crate::profile::MAX_BYTES + lojban_proof::certificate::MAX_BYTES;
 
-#[cfg(not(target_arch = "wasm32"))]
 fn certificate_error(e: lojban_proof::certificate::Error) -> Failure {
     if e == lojban_proof::certificate::Error::Limit {
         Failure::Limit
@@ -248,7 +244,6 @@ fn certificate_error(e: lojban_proof::certificate::Error) -> Failure {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn shared_error(e: lojban_proof::shared_ir::Error) -> Failure {
     if e == lojban_proof::shared_ir::Error::Limit {
         Failure::Limit
@@ -257,7 +252,6 @@ fn shared_error(e: lojban_proof::shared_ir::Error) -> Failure {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn source_certificate(
     parsed: &crate::profile::Parsed,
     source: &str,
@@ -280,7 +274,6 @@ pub(crate) fn source_certificate(
     Ok(out)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn check_source_certificate(
     parsed: &crate::profile::Parsed,
     source: &str,

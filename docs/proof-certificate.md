@@ -125,11 +125,15 @@ bash experiments/flp0/run-e2e.sh /path/to/pinned/lojban_peg_rs --check-certifica
 sha256sum proof.lpf
 ```
 
+The browser demo offers the same bytes for download after a checked proof
+(see [web/README.md](../web/README.md), #63); its CI rechecks real downloads
+with this native verifier.
+
 The integration suite exports twice, rechecks in a separate process,
 rejects substitution of another valid theorem even with a forged source
 header, and checks the exact inner witness in Lean against an independently
 written goal and empty axiom audit. The existing FLP-0 default output,
-LPCORE01 verifier, FLP-1 modes and browser contract are unchanged. Full
+LPCORE01 verifier and FLP-1 modes are unchanged. Full
 source occurrence mapping for all profiles, a unified frontend artifact
 schema, stable dependency identities/hashes and nonempty axiom policies
 remain open; this is a scoped step toward #42–#44, not their acceptance.
