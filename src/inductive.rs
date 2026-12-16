@@ -14,6 +14,8 @@ pub enum Field {
 pub struct Signature {
     arena: Arena,
     root: Id,
+    parameters: usize,
+    constructors: Vec<Vec<Field>>,
 }
 
 impl Signature {
@@ -129,5 +131,97 @@ pub fn signature(parameters: usize, constructors: &[&[Field]]) -> Result<Signatu
     Ok(Signature {
         arena: b.arena,
         root,
+        parameters,
+        constructors: constructors.iter().map(|c| c.to_vec()).collect(),
     })
+}
+
+/// A position in the external context or a strictly earlier constructor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Argument {
+    Local(usize),
+    Child(usize),
+}
+
+#[derive(Debug, Clone)]
+pub struct Constructor {
+    pub tag: usize,
+    pub arguments: Vec<Argument>,
+}
+
+/// Symbolic one-step elimination: apply case tag to the original arguments,
+/// followed by recursive calls at exactly the listed child positions.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Case<'a> {
+    pub tag: usize,
+    pub arguments: &'a [Argument],
+    pub calls: Vec<usize>,
+}
+
+/// All indices belong to one checked family instance and local context.
+#[derive(Debug)]
+pub struct Values<'a> {
+    terms: &'a [Constructor],
+    classes: Vec<usize>,
+}
+
+impl Signature {
+    /// Each local is bound at the indicated type parameter. No local is
+    /// assumed to inhabit the carrier. Check the entire submitted arena.
+    pub fn values<'a>(
+        &self,
+        locals: &[usize],
+        terms: &'a [Constructor],
+    ) -> Result<Values<'a>, Error> {
+        use std::collections::BTreeMap;
+        if locals.len() > crate::MAX_NODES || terms.len() > crate::MAX_NODES {
+            return Err(Error::Limit);
+        }
+        if locals.iter().any(|p| *p >= self.parameters) {
+            return Err(Error::Malformed);
+        }
+        let mut classes = Vec::with_capacity(terms.len());
+        let mut intern = BTreeMap::new();
+        for (id, term) in terms.iter().enumerate() {
+            let fields = self.constructors.get(term.tag).ok_or(Error::Malformed)?;
+            if fields.len() != term.arguments.len() {
+                return Err(Error::Malformed);
+            }
+            let mut args = Vec::with_capacity(fields.len());
+            for (field, arg) in fields.iter().zip(&term.arguments) {
+                args.push(match (*field, *arg) {
+                    (Field::Parameter(p), Argument::Local(i)) if locals.get(i) == Some(&p) => *arg,
+                    (Field::Recursive, Argument::Child(i)) if i < id => Argument::Child(classes[i]),
+                    _ => return Err(Error::Malformed),
+                });
+            }
+            classes.push(*intern.entry((term.tag, args)).or_insert(id));
+        }
+        Ok(Values { terms, classes })
+    }
+}
+
+impl Values<'_> {
+    /// Syntactic constructor equality modulo sharing, with rigid locals.
+    pub fn same(&self, left: usize, right: usize) -> Result<bool, Error> {
+        Ok(self.classes.get(left).ok_or(Error::Malformed)?
+            == self.classes.get(right).ok_or(Error::Malformed)?)
+    }
+
+    pub fn case(&self, id: usize) -> Result<Case<'_>, Error> {
+        let term = self.terms.get(id).ok_or(Error::Malformed)?;
+        let calls = term
+            .arguments
+            .iter()
+            .filter_map(|a| match a {
+                Argument::Child(i) => Some(*i),
+                Argument::Local(_) => None,
+            })
+            .collect();
+        Ok(Case {
+            tag: term.tag,
+            arguments: &term.arguments,
+            calls,
+        })
+    }
 }

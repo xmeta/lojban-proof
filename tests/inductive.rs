@@ -44,3 +44,123 @@ fn boundaries() {
     signature(0, &[&[][..]; 16]).unwrap();
     signature(0, &[&[], &[R, R]]).unwrap();
 }
+
+use lojban_proof::inductive::{
+    Argument::{self, Child as C, Local as L},
+    Constructor, Field,
+};
+fn node(tag: usize, args: &[Argument]) -> Constructor {
+    Constructor {
+        tag,
+        arguments: args.to_vec(),
+    }
+}
+
+#[test]
+fn constructor_equality_and_case_selection() {
+    fn compare(
+        n: usize,
+        ctors: &[&[Field]],
+        locals: &[usize],
+        terms: &[Constructor],
+        calls: &[usize],
+    ) {
+        let s = signature(n, ctors).unwrap();
+        let v = s.values(locals, terms).unwrap();
+        assert!(!v.same(0, 1).unwrap());
+        assert!(v.same(1, 2).unwrap());
+        assert_eq!(v.case(1).unwrap().calls, calls);
+        assert_eq!(v.case(1).unwrap().tag, terms[1].tag);
+        assert_eq!(v.case(1).unwrap().arguments, terms[1].arguments);
+        assert!(v.same(999, 999).is_err());
+        assert!(v.case(terms.len()).is_err());
+    }
+    compare(
+        0,
+        &[&[], &[R]],
+        &[],
+        &[node(0, &[]), node(1, &[C(0)]), node(1, &[C(0)])],
+        &[0],
+    );
+    compare(
+        0,
+        &[&[], &[]],
+        &[],
+        &[node(0, &[]), node(1, &[]), node(1, &[])],
+        &[],
+    );
+    compare(
+        1,
+        &[&[], &[P(0), R]],
+        &[0],
+        &[node(0, &[]), node(1, &[L(0), C(0)]), node(1, &[L(0), C(0)])],
+        &[0],
+    );
+    compare(
+        1,
+        &[&[], &[P(0)]],
+        &[0],
+        &[node(0, &[]), node(1, &[L(0)]), node(1, &[L(0)])],
+        &[],
+    );
+    compare(
+        2,
+        &[&[P(0), P(1)]],
+        &[0, 1, 0],
+        &[
+            node(0, &[L(0), L(1)]),
+            node(0, &[L(2), L(1)]),
+            node(0, &[L(2), L(1)]),
+        ],
+        &[],
+    );
+    compare(
+        2,
+        &[&[P(0)], &[P(1)]],
+        &[0, 1],
+        &[node(0, &[L(0)]), node(1, &[L(1)]), node(1, &[L(1)])],
+        &[],
+    );
+}
+
+#[test]
+fn branching_preserves_hypothesis_order_and_sharing() {
+    let s = signature(1, &[&[P(0)], &[R, P(0), R]]).unwrap();
+    let terms = [
+        node(0, &[L(0)]),
+        node(0, &[L(1)]),
+        node(0, &[L(0)]),
+        node(1, &[C(1), L(1), C(0)]),
+        node(1, &[C(1), L(1), C(2)]),
+        node(1, &[C(0), L(1), C(1)]),
+        node(1, &[C(3), L(1), C(3)]),
+    ];
+    let v = s.values(&[0, 0], &terms).unwrap();
+    assert_eq!(v.case(3).unwrap().calls, [1, 0]);
+    assert_eq!(v.case(6).unwrap().calls, [3, 3]);
+    assert!(v.same(3, 4).unwrap());
+    assert!(!v.same(3, 5).unwrap());
+    let shape = render(s.nodes(), s.root(), 0);
+    assert!(shape.contains("(v9:(v4 v6))(v10:(v4 v8))"), "{shape}");
+}
+
+#[test]
+fn rejects_wrong_fields_and_forward_edges() {
+    let s = signature(2, &[&[], &[P(0), R]]).unwrap();
+    for bad in [
+        node(2, &[]),
+        node(1, &[]),
+        node(1, &[L(1), C(0)]),
+        node(1, &[L(0), C(1)]),
+        node(1, &[C(0), C(0)]),
+        node(1, &[L(0), L(0)]),
+        node(1, &[L(2), C(0)]),
+    ] {
+        assert!(s.values(&[0, 1], &[node(0, &[]), bad]).is_err());
+    }
+    assert!(s.values(&[2], &[]).is_err());
+    let mut large = vec![node(0, &[]); lojban_proof::MAX_NODES];
+    s.values(&[], &large).unwrap();
+    large.push(node(0, &[]));
+    assert_eq!(s.values(&[], &large).unwrap_err(), Error::Limit);
+}

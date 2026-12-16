@@ -27,3 +27,24 @@ Run `cargo test --locked --test inductive` for independent shape fixtures.
 certificate canonicalization and Lean 4.35.0, checking their axiom reports.
 This compares type formation only. Actual constructor introduction,
 eliminator computation, disjointness and injectivity remain open.
+
+## Constructor values and symbolic case selection
+
+`Signature::values` validates one arena against that signature. A local
+context lists the type parameter of each rigid local. Each constructor
+tag is its zero-based declaration position. Every field must match its
+declared parameter or refer to an earlier constructor in the same arena.
+All nodes are checked, including unreachable ones. Each arena and local
+context has at most 4096 entries.
+
+`Values::same` compares finite constructor trees without expanding shared
+subtrees. The key is the tag and ordered argument vector, with child IDs
+replaced by their equivalence classes. Distinct locals remain distinct.
+This is structural equality, not an equality theorem in the dependent core.
+
+`Values::case` gives a symbolic reduction step. For a binary node with
+fields left, label and right it selects the node branch, passes all three
+fields, then requests recursive results at left and right in that order.
+Repeated child occurrences receive separate argument slots. The method
+does not execute a branch, accept a recursive program or check a motive
+application. No new computation rule is installed in kernel conversion.
