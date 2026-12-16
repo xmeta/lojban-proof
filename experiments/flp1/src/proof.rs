@@ -531,8 +531,45 @@ fn describe(doc: &Document, model: &[lojban_proof::finite_model::Value]) -> R<St
 }
 
 const MODEL_MAGIC: &[u8; 8] = b"LPFLP1M1";
+// Same layout; the inner goal is statements 0..index-1 -> statement index.
+const ASSUMING_MAGIC: &[u8; 8] = b"LPFLP1H1";
+
+/// Whether earlier statements of the document are explicit hypotheses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hypotheses {
+    None,
+    Earlier,
+}
+
+/// The goal for a countermodel. With `Earlier`, statements 0..index-1 are
+/// explicit antecedents of statement index, so a model refutes it exactly
+/// when every earlier statement is true and the selected one is false. The
+/// document itself never asserts its statements; this is opt-in.
+fn model_goal(doc: &Document, index: usize, hyps: Hypotheses) -> R<(Arena, Id)> {
+    if hyps == Hypotheses::None {
+        return lower_goal(doc, index);
+    }
+    let statements = doc.statements.get(..=index).ok_or(Verdict::Rejected)?;
+    let (last, earlier) = statements.split_last().ok_or(Verdict::Rejected)?;
+    let formula = earlier.iter().rev().fold(last.formula.clone(), |goal, h| {
+        F::new(Formula::Arrow(h.formula.clone(), goal))
+    });
+    let mut l = Lower {
+        arena: Arena::default(),
+        scope: vec![],
+    };
+    let goal = l.wrap(&parameters(doc), &formula, false)?;
+    Ok((l.arena, goal))
+}
 pub const MAX_MODEL_BYTES: usize =
     24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::finite_model::MAX_ARTIFACT_BYTES;
+
+fn magic(hyps: Hypotheses) -> &'static [u8; 8] {
+    match hyps {
+        Hypotheses::None => MODEL_MAGIC,
+        Hypotheses::Earlier => ASSUMING_MAGIC,
+    }
+}
 
 /// Search finite models of the independently lowered goal. The LPFLP1M1
 /// envelope binds the exact environment bytes, source bytes and statement
@@ -545,24 +582,25 @@ pub(crate) fn countermodel(
     index: usize,
     source: &str,
     env: &str,
+    hyps: Hypotheses,
 ) -> R<Option<(Vec<u8>, String)>> {
     use lojban_proof::finite_model::{encode_artifact, find, Search};
     if source.len() > crate::ast::MAX_BYTES || env.len() > MAX_ENV_BYTES {
         return Err(Verdict::Limit);
     }
-    let (arena, goal) = lower_goal(doc, index)?;
+    let (arena, goal) = model_goal(doc, index, hyps)?;
     let params = parameters(doc).len();
     match find(arena.nodes(), goal, params, MODEL_SIZE).map_err(model_error)? {
         Search::RefutedWithModel(model) => {
             let core = encode_artifact(arena.nodes(), goal, &model).map_err(model_error)?;
-            let mut bytes = MODEL_MAGIC.to_vec();
+            let mut bytes = magic(hyps).to_vec();
             for n in [env.len(), source.len(), core.len(), index] {
                 bytes.extend(u32::try_from(n).map_err(|_| Verdict::Limit)?.to_le_bytes());
             }
             bytes.extend(env.as_bytes());
             bytes.extend(source.as_bytes());
             bytes.extend(core);
-            let report = check_countermodel(doc, index, source, env, &bytes)?;
+            let report = check_countermodel(doc, index, source, env, &bytes, hyps)?;
             Ok(Some((bytes, report)))
         }
         Search::NoCountermodelWithinBound => Ok(None),
@@ -579,6 +617,7 @@ pub(crate) fn check_countermodel(
     source: &str,
     env: &str,
     bytes: &[u8],
+    hyps: Hypotheses,
 ) -> R<String> {
     if bytes.len() > MAX_MODEL_BYTES
         || env.len() > MAX_ENV_BYTES
@@ -586,7 +625,7 @@ pub(crate) fn check_countermodel(
     {
         return Err(Verdict::Limit);
     }
-    if bytes.len() < 24 || !bytes.starts_with(MODEL_MAGIC) {
+    if bytes.len() < 24 || !bytes.starts_with(magic(hyps)) {
         return Err(Verdict::Rejected);
     }
     let field =
@@ -605,7 +644,7 @@ pub(crate) fn check_countermodel(
     {
         return Err(Verdict::Rejected);
     }
-    let (arena, goal) = lower_goal(doc, index)?;
+    let (arena, goal) = model_goal(doc, index, hyps)?;
     let model =
         lojban_proof::finite_model::verify_artifact(arena.nodes(), goal, &bytes[24 + e + s..])
             .map_err(model_error)?;

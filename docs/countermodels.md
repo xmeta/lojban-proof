@@ -144,6 +144,25 @@ changed value are rejected
 `UNSUPPORTED` and `LIMIT` exit 3 and 4. The artifact does not authenticate a
 sender; compare a separately trusted SHA-256 for exact identity.
 
+### Explicit hypotheses
+
+A document never asserts its own statements. The opt-in modes
+`countermodel-assuming`, `countermodel-assuming-artifact` and
+`check-countermodel-assuming` treat statements 0..INDEX-1 as explicit
+hypotheses of statement INDEX: the goal becomes `s0 → s1 → … → sINDEX`
+over the same parameters, so a model refutes it exactly when every earlier
+statement is true and the selected one is false. Reports add
+`ASSUMING<TAB>0..INDEX`. The envelope uses magic `LPFLP1H1` with the
+LPFLP1M1 layout; an artifact from one mode is rejected by the other.
+
+```sh
+src="ko'a cu blanu .i ko'e cu blanu"
+bash experiments/flp1/run.sh /path/to/pinned/peg countermodel-assuming env.tsv 1 "$src"
+```
+
+Here the model makes blanu true of ko'a and false of ko'e (two elements),
+whereas plain `countermodel` for statement 1 ignores statement 0.
+
 Still open for #47: existentials and other connectives once the shared IR
-lowers them, explicit hypotheses alongside the goal, a browser view, and
+lowers them, hypotheses other than earlier statements, a browser view, and
 the shared versioned manifest of #44.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# != 1 && $# != 5 ]]; then
-  echo 'usage: run.sh PEG [explain-ir|explain|verify|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel ENV INDEX SOURCE]' >&2; exit 2
+  echo 'usage: run.sh PEG [explain-ir|explain|verify|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel|countermodel-assuming|countermodel-assuming-artifact|check-countermodel-assuming ENV INDEX SOURCE]' >&2; exit 2
 fi
 peg=$(realpath "$1")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -59,7 +59,7 @@ if [[ $# == 5 ]]; then
   case "$2" in
     explain) "$tmp/flp1" explain "$3" "$4" "$5";;
     verify) verify "$3" "$4" "$5";;
-    explain-ir|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
+    explain-ir|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel|countermodel-assuming|countermodel-assuming-artifact|check-countermodel-assuming) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
     *) exit 2;;
   esac
   exit 0
@@ -253,6 +253,28 @@ status=0
 test "$status" = 3
 grep -Fx UNSUPPORTED "$tmp/rejected.err"
 echo FLP1_COUNTERMODEL_PASSED
+# Explicit hypotheses: earlier statements are assumed only in -assuming modes.
+hyp_source="ko'a cu blanu .i ko'e cu blanu"
+"$tmp/flp1" countermodel "$tmp/env" 1 "$hyp_source" > "$tmp/plain.txt"
+grep -Fx $'blanu\t{}' "$tmp/plain.txt"
+"$tmp/flp1" countermodel-assuming "$tmp/env" 1 "$hyp_source" > "$tmp/hyp.txt"
+diff -u <(printf "REFUTED_WITH_MODEL\nASSUMING\t0..1\nA\t2\nB\t1\nko'a\t0\nko'e\t1\nko'i\t0\nblanu\t{0}\nprami\t{}\nxunre\t{}\n") "$tmp/hyp.txt"
+"$tmp/flp1" countermodel-assuming-artifact "$tmp/env" 1 "$hyp_source" > "$tmp/hyp.lpm"
+"$tmp/flp1" check-countermodel-assuming "$tmp/env" 1 "$hyp_source" < "$tmp/hyp.lpm" > "$tmp/hyp-check.txt"
+head -n 2 "$tmp/hyp-check.txt" | diff -u <(printf 'COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED; LEAN_NOT_RUN\nASSUMING\t0..1\n') -
+"$tmp/flp1" countermodel-artifact "$tmp/env" 1 "$hyp_source" > "$tmp/plain.lpm"
+for pair in "check-countermodel $tmp/hyp.lpm" "check-countermodel-assuming $tmp/plain.lpm"; do
+  read -r mode artifact <<< "$pair"
+  status=0
+  "$tmp/flp1" "$mode" "$tmp/env" 1 "$hyp_source" < "$artifact" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+  test "$status" = 3
+  test ! -s "$tmp/rejected"
+  grep -Fx COUNTERMODEL_REJECTED "$tmp/rejected.err"
+done
+# A universal hypothesis that implies the goal leaves no model.
+"$tmp/flp1" countermodel-assuming "$tmp/env" 1 "ro da zo'u da cu blanu .i ko'e cu blanu" > "$tmp/hyp.txt"
+grep -Fx NO_COUNTERMODEL_WITHIN_BOUND "$tmp/hyp.txt"
+echo FLP1_COUNTERMODEL_HYPOTHESES_PASSED
 # The proof audit fails closed, including an ostensibly successful process.
 status=0
 printf "%s\n" "'flpTheorem' depends on axioms: [sorryAx]" > "$tmp/fake"
