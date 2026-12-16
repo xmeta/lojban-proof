@@ -19,6 +19,10 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --release --locked
+      - name: Recompute named trust reports
+        run: |
+          cargo build --locked --offline --example trust_check
+          python3 -B -m unittest discover -s experiments/trust
       - run: cargo run --locked -- demo
       - name: Validate fixed Mathlib corpus and baseline ledger (not Mathlib execution)
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s experiments/mathlib -p test_corpus.py

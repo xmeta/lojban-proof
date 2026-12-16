@@ -112,3 +112,5 @@ The kernel permits up to 4096 input nodes and 4096 definitions, 32768
 total nodes, 100000 charged steps, and depth counters below 96. The
 budgets apply to the whole submitted environment. A declaration can
 succeed in isolation and hit a limit in a larger prefix.
+
+See [named trust reports](../experiments/trust/README.md) for the experimental stable-ID CLI and dependency hashes.
