@@ -19,7 +19,9 @@ Recheck the new environment before using any updated result.
 
 ## Input and binding
 
-The first ASCII line is LPTRUST1. Use one space between fields. Node
+The first ASCII line is LPTRUST1. Lines end with LF or CRLF. The final
+line ending is optional. Blank lines, bare CR and other control characters
+are rejected. Use one space between fields. Node
 records allocate zero-based node indices in order. Declaration records
 allocate a separate ordinal space. All references must point backwards.
 

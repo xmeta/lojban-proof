@@ -32,7 +32,9 @@ def number(s):
 
 def report(data):
     require(len(data) <= 1 << 20, "input limit")
-    lines = data.decode("ascii").splitlines()
+    text = data.decode("ascii").replace("\r\n", "\n")
+    require(re.fullmatch(r"[ -~\n]*", text), "invalid control character")
+    lines = text.removesuffix("\n").split("\n")
     require(lines and lines.pop(0) == "LPTRUST1", "schema")
     wire, nodes, records, names = [], [], [], {}
     for line in lines:

@@ -16,6 +16,18 @@ def entries(data):
 
 
 class Audit(unittest.TestCase):
+    def test_line_endings(self):
+        expected = report(DATA)
+        for separator in (b"\n", b"\r\n"):
+            body = DATA.removesuffix(b"\n").replace(b"\n", separator)
+            self.assertEqual(report(body), expected)
+            self.assertEqual(report(body + separator), expected)
+            with self.assertRaises(ValueError):
+                report(body + separator * 2)
+        for byte in (*range(10), *range(11, 32), 127):
+            with self.subTest(byte=byte), self.assertRaises(ValueError):
+                report(DATA.replace(b"\n", bytes([byte]), 1))
+
     def test_named_closure(self):
         rows = entries(DATA)
         self.assertEqual(rows["thm"]["direct"], ["A", "lemma"])
