@@ -209,9 +209,12 @@ model_reject 3 COUNTERMODEL_REJECTED "$tmp/env" "$model_source" "$tmp/model-long
 python3 - "$tmp/model.lpm" "$tmp/model-same.lpm" <<'PY'
 import pathlib, struct, sys
 data = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
-assert data[:8] == b"LPFOM001"
-nodes, _ = struct.unpack_from("<II", data, 8)
-values = 16 + 9 * nodes + 4
+assert data[:8] == b"LPFLP1M1"
+e, s, c, i = struct.unpack_from("<IIII", data, 8)
+core = 24 + e + s
+assert i == 0 and len(data) == core + c and data[core:core + 8] == b"LPFOM001"
+nodes, _ = struct.unpack_from("<II", data, core + 8)
+values = core + 16 + 9 * nodes + 4
 assert len(data) == values + 9 * 8
 # Parameters: A, B, ko'a, ko'e, ...; set ko'e (index 3) to element 0.
 assert data[values + 27] == 1 and data[values + 28] == 1
@@ -219,6 +222,22 @@ data[values + 28] = 0
 pathlib.Path(sys.argv[2]).write_bytes(data)
 PY
 model_reject 3 COUNTERMODEL_REJECTED "$tmp/env" "$model_source" "$tmp/model-same.lpm"
+# The envelope binds exact names, declaration order, statement and revision:
+# each of these lowers to the same IR and the same model would refute it.
+printf "ko'a\t-\tA\nko'e\t-\tA\nblanu\t-\tA\n" > "$tmp/name-env"
+name_source="lo du'u ko'a cu blanu kei cu nibli lo du'u ko'e cu blanu kei"
+"$tmp/flp1" countermodel-artifact "$tmp/name-env" 0 "$name_source" > "$tmp/name.lpm"
+"$tmp/flp1" check-countermodel "$tmp/name-env" 0 "$name_source" < "$tmp/name.lpm" > /dev/null
+printf "ko'a\t-\tA\nko'i\t-\tA\nblanu\t-\tA\n" > "$tmp/renamed-env"
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/renamed-env" "lo du'u ko'a cu blanu kei cu nibli lo du'u ko'i cu blanu kei" "$tmp/name.lpm"
+printf "ko'e\t-\tA\nblanu\t-\tA\nko'a\t-\tA\n" > "$tmp/reordered-env"
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/reordered-env" "$name_source" "$tmp/name.lpm"
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/name-env" "$name_source .i $name_source" "$tmp/name.lpm"
+status=0
+"$tmp/flp1" check-countermodel "$tmp/name-env" 1 "$name_source .i $name_source" < "$tmp/name.lpm" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -Fx COUNTERMODEL_REJECTED "$tmp/rejected.err"
 # No model within the bound is not a proof and exports nothing.
 identity="lo du'u ko'a cu prami ko'i kei cu nibli lo du'u ko'a cu prami ko'i kei"
 "$tmp/flp1" countermodel "$tmp/env" 0 "$identity" > "$tmp/model.txt"

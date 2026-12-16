@@ -92,8 +92,12 @@ does not hold: no model up to the bound is `NO_COUNTERMODEL_WITHIN_BOUND`,
 never a proof, and e.g. Peirce's law has no countermodel at all.
 
 `verify` checks the caller's expected goal with the dependent kernel
-(it must be a closed proposition) and then evaluates the submitted model
-directly. `find` only enumerates candidates in a fixed order (domain sizes
+(it must be a closed proposition), then checks that every reachable node
+of the prefix and body is in the supported fragment, independently of any
+value, and only then evaluates the submitted model directly. Evaluation
+short-circuits (a false antecedent, the first false instance), so without
+the separate fragment check an unsupported subterm in an unvisited branch
+could go unnoticed. `find` only enumerates candidates in a fixed order (domain sizes
 from 1, then each parameter's values from the smallest) and reports the
 first one `verify` accepts, re-evaluated from scratch. A parameter that
 neither the body nor the type of a later used parameter mentions cannot
@@ -106,7 +110,17 @@ Pi=3/domain/body, App=5/function/argument), u32 parameter count, then per
 parameter a tag byte (0 domain size, 1 element, 2 relation cells with bit
 `x·|B|+y`, 3 truth) and a u64 value. The verifier rebuilds the goal bytes
 from its own independently lowered goal and requires an exact match, so a
-model cannot be moved to another goal. Limit 37,460 bytes.
+model cannot be moved to another goal IR. Limit 37,460 bytes.
+
+LPFOM001 identifies the goal IR only. FLP-1 lowers parameters by ordinal,
+so renaming a declaration (ko'e to ko'i in both source and environment) or
+reordering environment rows can give the same IR, and the same model would
+refute it. The FLP-1 runner therefore wraps the model in an LPFLP1M1
+envelope, analogous to LPFLP101: magic, four u32 fields (environment
+length, source length, model length, zero-based statement index), exact
+environment bytes, exact source bytes, then LPFOM001. The checker requires
+the receiver's own environment, source and index to match these bytes
+exactly before evaluating the model.
 
 The FLP-1 runner adds three modes. Domain sizes 1–3 are searched.
 
@@ -123,7 +137,9 @@ The first prints `REFUTED_WITH_MODEL` and each domain size and parameter
 A has two elements, ko'a and ko'e differ and prami holds only for
 (ko'a, ko'i). The check reports `COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED;
 LEAN_NOT_RUN` without searching. A different source, environment or
-statement, truncation, trailing data and a changed value are rejected
+statement (including a pure rename, reordered environment rows and the
+same statement at another index), truncation, trailing data and a
+changed value are rejected
 (exit 3, `COUNTERMODEL_REJECTED`). No model exits 6 from the artifact mode,
 `UNSUPPORTED` and `LIMIT` exit 3 and 4. The artifact does not authenticate a
 sender; compare a separately trusted SHA-256 for exact identity.

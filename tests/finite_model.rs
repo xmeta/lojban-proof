@@ -287,3 +287,75 @@ fn unused_parameters_are_fixed_instead_of_enumerated() {
         Err(Error::Limit)
     );
 }
+
+#[test]
+fn unsupported_nodes_in_unvisited_branches_are_rejected_before_evaluation() {
+    // forall P Q : Prop, (P -> (forall A : Type, Q)) -> Q. With P false the
+    // evaluator would never visit the quantifier over all domains.
+    let nodes = [
+        Sort(0),
+        Sort(1),
+        Var(1),
+        Var(2),
+        Pi(1, 3),
+        Pi(2, 4),
+        Pi(5, 2),
+        Pi(0, 6),
+        Pi(0, 7),
+    ];
+    let model = [Truth(false), Truth(false)];
+    assert_eq!(verify(&nodes, 8, &model), Err(Error::Unsupported));
+    assert_eq!(find(&nodes, 8, 2, 2), Err(Error::Unsupported));
+    assert_eq!(encode_artifact(&nodes, 8, &model), Err(Error::Unsupported));
+    // A hand-built artifact for the same goal is rejected as well.
+    let (g, root) = transfer(false);
+    let mut bytes = encode_artifact(
+        g.nodes(),
+        root,
+        &[Domain(2), Relation(1), Element(0), Element(1)],
+    )
+    .unwrap();
+    bytes.truncate(8);
+    bytes.extend((nodes.len() as u32).to_le_bytes());
+    bytes.extend(8u32.to_le_bytes());
+    for n in nodes {
+        let (tag, a, b) = match n {
+            Sort(l) => (0u8, l, 0),
+            Var(i) => (1, i as u32, 0),
+            Pi(a, b) => (3, a as u32, b as u32),
+            _ => unreachable!(),
+        };
+        bytes.push(tag);
+        bytes.extend(a.to_le_bytes());
+        bytes.extend(b.to_le_bytes());
+    }
+    bytes.extend(2u32.to_le_bytes());
+    for _ in 0..2 {
+        bytes.push(3);
+        bytes.extend(0u64.to_le_bytes());
+    }
+    assert_eq!(verify_artifact(&nodes, 8, &bytes), Err(Error::Unsupported));
+    // The same hidden node under a false universal instance: forall (A :
+    // Type) (p : A -> Prop), (forall x : A, p x -> forall B : Type, p x) is
+    // rejected even though p empty makes every instance vacuous.
+    let mut g = G::new();
+    let ty = g.n(Sort(1));
+    let prop = g.n(Sort(0));
+    let a0 = g.v(0);
+    let pred = g.pi(a0, prop);
+    let d = g.v(1);
+    let (p, x) = (g.v(1), g.v(0));
+    let px = g.app(p, &[x]);
+    let (p2, x2) = (g.v(3), g.v(2));
+    let px2 = g.app(p2, &[x2]);
+    let all_types = g.pi(ty, px2);
+    let imp = g.pi(px, all_types);
+    let body = g.pi(d, imp);
+    let p = g.pi(pred, body);
+    let root = g.pi(ty, p);
+    assert_eq!(
+        verify(g.nodes(), root, &[Domain(1), Relation(0)]),
+        Err(Error::Unsupported)
+    );
+    assert_eq!(find(g.nodes(), root, 2, 2), Err(Error::Unsupported));
+}

@@ -183,19 +183,21 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
                 .map_err(certificate_failure)?;
             println!("BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN");
         }
-        "countermodel" => match proof::countermodel(&doc, index).map_err(model_failure)? {
-            Some((_, report)) => {
-                print!("REFUTED_WITH_MODEL\n{report}");
-                eprintln!("RUST_MODEL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN");
+        "countermodel" => {
+            match proof::countermodel(&doc, index, &args[3], &data).map_err(model_failure)? {
+                Some((_, report)) => {
+                    print!("REFUTED_WITH_MODEL\n{report}");
+                    eprintln!("RUST_MODEL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN");
+                }
+                None => {
+                    println!("NO_COUNTERMODEL_WITHIN_BOUND");
+                    eprintln!("NOT_A_PROOF; domain sizes 1..={}", proof::MODEL_SIZE);
+                }
             }
-            None => {
-                println!("NO_COUNTERMODEL_WITHIN_BOUND");
-                eprintln!("NOT_A_PROOF; domain sizes 1..={}", proof::MODEL_SIZE);
-            }
-        },
+        }
         "countermodel-artifact" => {
             use std::io::Write;
-            let (bytes, _) = proof::countermodel(&doc, index)
+            let (bytes, _) = proof::countermodel(&doc, index, &args[3], &data)
                 .map_err(model_failure)?
                 .ok_or(RunError::NoModel)?;
             std::io::stdout()
@@ -206,10 +208,11 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         "check-countermodel" => {
             let mut bytes = Vec::new();
             std::io::stdin()
-                .take((lojban_proof::finite_model::MAX_ARTIFACT_BYTES + 1) as u64)
+                .take((proof::MAX_MODEL_BYTES + 1) as u64)
                 .read_to_end(&mut bytes)
                 .map_err(|e| RunError::Operational(format!("read countermodel: {e}")))?;
-            let report = proof::check_countermodel(&doc, index, &bytes).map_err(model_failure)?;
+            let report = proof::check_countermodel(&doc, index, &args[3], &data, &bytes)
+                .map_err(model_failure)?;
             print!("COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED; LEAN_NOT_RUN\n{report}");
         }
         "verify" => {

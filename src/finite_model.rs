@@ -178,28 +178,29 @@ impl Eval<'_> {
                 }
             }
             Expr::Pi(a, b) => {
-                let slots: Vec<Slot> = match self.kind(a)? {
+                // Enumerate lazily; a relation range can be large.
+                let (count, slot): (u64, Box<dyn Fn(u64) -> Slot>) = match self.kind(a)? {
                     Kind::Proposition => {
                         if !self.truth(a, depth + 1)? {
                             return Ok(true);
                         }
-                        vec![Slot::Proof]
+                        (1, Box::new(|_| Slot::Proof))
                     }
-                    Kind::Truths => vec![Slot::Truth(false), Slot::Truth(true)],
-                    Kind::Elements(n) => (0..n).map(Slot::Element).collect(),
+                    Kind::Truths => (2, Box::new(|i| Slot::Truth(i == 1))),
+                    Kind::Elements(n) => (u64::from(n), Box::new(|i| Slot::Element(i as u8))),
                     Kind::Relations(arity, dims) => {
                         let cells = u32::from(dims[0]) * u32::from(dims[1]);
                         let count = 1u64.checked_shl(cells).ok_or(Error::Limit)?;
                         if count > self.fuel as u64 {
                             return Err(Error::Limit);
                         }
-                        (0..count).map(|c| Slot::Relation(arity, dims, c)).collect()
+                        (count, Box::new(move |c| Slot::Relation(arity, dims, c)))
                     }
-                    // Quantifying over all finite domains is not supported.
+                    // Rejected earlier by check_fragment; kept fail-closed.
                     Kind::Domain => return Err(Error::Unsupported),
                 };
-                for slot in slots {
-                    self.ctx.push(slot);
+                for i in 0..count {
+                    self.ctx.push(slot(i));
                     let value = self.truth(b, depth + 1);
                     self.ctx.pop();
                     if !value? {
@@ -223,6 +224,149 @@ fn check_goal(nodes: &[Expr], root: Id) -> Result<()> {
         Err(dependent::Error::Limit) => Err(Error::Limit),
         _ => Err(Error::InvalidGoal),
     }
+}
+
+/// Value-independent shape of a context entry, for fragment validation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Domain,
+    Element,
+    Relation(usize),
+    Truth,
+    Proof,
+}
+
+enum ShapeKind {
+    Domain,
+    Elements,
+    Relations(usize),
+    Truths,
+    Proposition,
+}
+
+/// Check, before any evaluation, that every reachable node of the prefix and
+/// body is in the supported fragment. Evaluation short-circuits, so without
+/// this an unsupported subterm in an unvisited branch could go unnoticed.
+fn check_fragment(nodes: &[Expr], root: Id, params: usize) -> Result<()> {
+    struct V<'a> {
+        nodes: &'a [Expr],
+        ctx: Vec<Shape>,
+        work: usize,
+    }
+    impl V<'_> {
+        fn node(&mut self, id: Id, depth: usize) -> Result<Expr> {
+            if depth >= MAX_DEPTH {
+                return Err(Error::Limit);
+            }
+            self.work = self.work.checked_sub(1).ok_or(Error::Limit)?;
+            self.nodes.get(id).copied().ok_or(Error::InvalidGoal)
+        }
+        fn slot(&self, index: usize, skip: usize) -> Result<Shape> {
+            let i = index.checked_sub(skip).ok_or(Error::Unsupported)?;
+            let pos = self
+                .ctx
+                .len()
+                .checked_sub(i + 1)
+                .ok_or(Error::InvalidGoal)?;
+            Ok(self.ctx[pos])
+        }
+        fn domain(&mut self, id: Id, skip: usize, depth: usize) -> Result<()> {
+            match self.node(id, depth)? {
+                Expr::Var(i) if self.slot(i, skip)? == Shape::Domain => Ok(()),
+                _ => Err(Error::Unsupported),
+            }
+        }
+        fn kind(&mut self, id: Id, depth: usize) -> Result<ShapeKind> {
+            Ok(match self.node(id, depth)? {
+                Expr::Sort(0) => ShapeKind::Truths,
+                Expr::Sort(1) => ShapeKind::Domain,
+                Expr::Var(i) => match self.slot(i, 0)? {
+                    Shape::Domain => ShapeKind::Elements,
+                    Shape::Truth => ShapeKind::Proposition,
+                    _ => return Err(Error::Unsupported),
+                },
+                Expr::Pi(a, b) => match self.node(b, depth + 1)? {
+                    Expr::Sort(0) => {
+                        self.domain(a, 0, depth + 1)?;
+                        ShapeKind::Relations(1)
+                    }
+                    Expr::Pi(c, d) if self.node(d, depth + 2)? == Expr::Sort(0) => {
+                        self.domain(a, 0, depth + 1)?;
+                        self.domain(c, 1, depth + 2)?;
+                        ShapeKind::Relations(2)
+                    }
+                    _ => ShapeKind::Proposition,
+                },
+                Expr::App(_, _) => ShapeKind::Proposition,
+                Expr::Sort(_) | Expr::Lam(_, _) | Expr::Global(_) => {
+                    return Err(Error::Unsupported)
+                }
+            })
+        }
+        fn element(&mut self, id: Id, depth: usize) -> Result<()> {
+            match self.node(id, depth)? {
+                Expr::Var(i) if self.slot(i, 0)? == Shape::Element => Ok(()),
+                _ => Err(Error::Unsupported),
+            }
+        }
+        fn proposition(&mut self, id: Id, depth: usize) -> Result<()> {
+            match self.node(id, depth)? {
+                Expr::Var(i) if self.slot(i, 0)? == Shape::Truth => Ok(()),
+                Expr::App(f, x) => {
+                    self.element(x, depth + 1)?;
+                    let (head, arity) = match self.node(f, depth + 1)? {
+                        Expr::App(g, y) => {
+                            self.element(y, depth + 2)?;
+                            (g, 2)
+                        }
+                        _ => (f, 1),
+                    };
+                    match self.node(head, depth + 1)? {
+                        Expr::Var(i) if self.slot(i, 0)? == Shape::Relation(arity) => Ok(()),
+                        _ => Err(Error::Unsupported),
+                    }
+                }
+                Expr::Pi(a, b) => {
+                    let shape = match self.kind(a, depth + 1)? {
+                        ShapeKind::Proposition => {
+                            self.proposition(a, depth + 1)?;
+                            Shape::Proof
+                        }
+                        ShapeKind::Truths => Shape::Truth,
+                        ShapeKind::Elements => Shape::Element,
+                        ShapeKind::Relations(k) => Shape::Relation(k),
+                        ShapeKind::Domain => return Err(Error::Unsupported),
+                    };
+                    self.ctx.push(shape);
+                    let body = self.proposition(b, depth + 1);
+                    self.ctx.pop();
+                    body
+                }
+                _ => Err(Error::Unsupported),
+            }
+        }
+    }
+    let mut v = V {
+        nodes,
+        ctx: Vec::new(),
+        work: MAX_WORK,
+    };
+    let mut body = root;
+    for _ in 0..params {
+        let Expr::Pi(a, b) = v.node(body, 0)? else {
+            return Err(Error::InvalidModel);
+        };
+        let shape = match v.kind(a, 0)? {
+            ShapeKind::Domain => Shape::Domain,
+            ShapeKind::Elements => Shape::Element,
+            ShapeKind::Relations(k) => Shape::Relation(k),
+            ShapeKind::Truths => Shape::Truth,
+            ShapeKind::Proposition => return Err(Error::Unsupported),
+        };
+        v.ctx.push(shape);
+        body = b;
+    }
+    v.proposition(body, 0)
 }
 
 /// Bind the parameter prefix to `model`, returning the body.
@@ -259,6 +403,7 @@ pub fn verify(nodes: &[Expr], root: Id, model: &[Value]) -> Result<bool> {
         return Err(Error::Limit);
     }
     check_goal(nodes, root)?;
+    check_fragment(nodes, root, model.len())?;
     let mut fuel = MAX_WORK;
     evaluate(nodes, root, model, &mut fuel)
 }
@@ -285,6 +430,7 @@ pub fn find(nodes: &[Expr], root: Id, params: usize, max: u8) -> Result<Search> 
         return Err(Error::Limit);
     }
     check_goal(nodes, root)?;
+    check_fragment(nodes, root, params)?;
     let mut work = MAX_WORK;
     let used = used_parameters(nodes, root, params, &mut work)?;
     let mut model = Vec::with_capacity(params);
@@ -370,26 +516,26 @@ fn enumerate(
         return Err(Error::InvalidGoal);
     };
     let all = used[model.len()];
-    let candidates: Vec<Value> = match e.kind(a)? {
-        Kind::Domain if !all => vec![Value::Domain(1)],
-        Kind::Elements(_) if !all => vec![Value::Element(0)],
-        Kind::Truths if !all => vec![Value::Truth(false)],
-        Kind::Relations(_, _) if !all => vec![Value::Relation(0)],
-        Kind::Domain => (1..=max).map(Value::Domain).collect(),
-        Kind::Elements(n) => (0..n).map(Value::Element).collect(),
-        Kind::Truths => vec![Value::Truth(false), Value::Truth(true)],
+    // Unused parameters take only their smallest value. Candidates are
+    // produced lazily so a large relation range allocates nothing.
+    let (count, value): (u64, Box<dyn Fn(u64) -> Value>) = match e.kind(a)? {
+        Kind::Domain => (u64::from(max), Box::new(|i| Value::Domain(i as u8 + 1))),
+        Kind::Elements(n) => (u64::from(n), Box::new(|i| Value::Element(i as u8))),
+        Kind::Truths => (2, Box::new(|i| Value::Truth(i == 1))),
         Kind::Relations(_, dims) => {
             let cells = u32::from(dims[0]) * u32::from(dims[1]);
-            let count = 1u64.checked_shl(cells).ok_or(Error::Limit)?;
-            if count > *work as u64 {
-                return Err(Error::Limit);
-            }
-            (0..count).map(Value::Relation).collect()
+            // 64 cells has 2^64 values; only an unused relation is fine.
+            let count = match 1u64.checked_shl(cells) {
+                _ if !all => 1,
+                Some(count) if count <= *work as u64 => count,
+                _ => return Err(Error::Limit),
+            };
+            (count, Box::new(Value::Relation))
         }
         Kind::Proposition => return Err(Error::Unsupported),
     };
-    for value in candidates {
-        model.push(value);
+    for i in 0..if all { count } else { 1 } {
+        model.push(value(i));
         if enumerate(nodes, root, used, max, model, work)? {
             return Ok(true);
         }
@@ -406,6 +552,9 @@ fn put(out: &mut Vec<u8>, tag: u8, a: u32, b: u32) {
 
 /// Canonical bytes of the expected goal: node count, root, then records.
 fn goal_prefix(nodes: &[Expr], root: Id) -> Result<Vec<u8>> {
+    if nodes.len() > MAX_NODES || root >= nodes.len() {
+        return Err(Error::Limit);
+    }
     let mut out = MAGIC.to_vec();
     let count = u32::try_from(nodes.len()).map_err(|_| Error::Limit)?;
     out.extend(count.to_le_bytes());

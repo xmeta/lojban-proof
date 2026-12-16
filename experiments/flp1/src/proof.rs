@@ -530,16 +530,39 @@ fn describe(doc: &Document, model: &[lojban_proof::finite_model::Value]) -> R<St
     Ok(out)
 }
 
-/// Search finite models of the independently lowered goal. The artifact is
-/// rechecked against a freshly lowered goal before it is returned.
-pub(crate) fn countermodel(doc: &Document, index: usize) -> R<Option<(Vec<u8>, String)>> {
+const MODEL_MAGIC: &[u8; 8] = b"LPFLP1M1";
+pub const MAX_MODEL_BYTES: usize =
+    24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::finite_model::MAX_ARTIFACT_BYTES;
+
+/// Search finite models of the independently lowered goal. The LPFLP1M1
+/// envelope binds the exact environment bytes, source bytes and statement
+/// index around the generic LPFOM001 model, as LPFLP101 does for proofs:
+/// renamed or reordered declarations lower to the same IR, so the IR alone
+/// does not identify the named document. The envelope is rechecked against
+/// a freshly lowered goal before it is returned.
+pub(crate) fn countermodel(
+    doc: &Document,
+    index: usize,
+    source: &str,
+    env: &str,
+) -> R<Option<(Vec<u8>, String)>> {
     use lojban_proof::finite_model::{encode_artifact, find, Search};
+    if source.len() > crate::ast::MAX_BYTES || env.len() > MAX_ENV_BYTES {
+        return Err(Verdict::Limit);
+    }
     let (arena, goal) = lower_goal(doc, index)?;
     let params = parameters(doc).len();
     match find(arena.nodes(), goal, params, MODEL_SIZE).map_err(model_error)? {
         Search::RefutedWithModel(model) => {
-            let bytes = encode_artifact(arena.nodes(), goal, &model).map_err(model_error)?;
-            let report = check_countermodel(doc, index, &bytes)?;
+            let core = encode_artifact(arena.nodes(), goal, &model).map_err(model_error)?;
+            let mut bytes = MODEL_MAGIC.to_vec();
+            for n in [env.len(), source.len(), core.len(), index] {
+                bytes.extend(u32::try_from(n).map_err(|_| Verdict::Limit)?.to_le_bytes());
+            }
+            bytes.extend(env.as_bytes());
+            bytes.extend(source.as_bytes());
+            bytes.extend(core);
+            let report = check_countermodel(doc, index, source, env, &bytes)?;
             Ok(Some((bytes, report)))
         }
         Search::NoCountermodelWithinBound => Ok(None),
@@ -547,12 +570,45 @@ pub(crate) fn countermodel(doc: &Document, index: usize) -> R<Option<(Vec<u8>, S
     }
 }
 
-/// Recheck an LPFOM001 artifact without search, against the goal lowered
-/// from the caller's document. Returns the model description.
-pub(crate) fn check_countermodel(doc: &Document, index: usize, bytes: &[u8]) -> R<String> {
+/// Recheck an LPFLP1M1 envelope without search: exact environment, source
+/// and index, then the inner LPFOM001 model against the goal lowered from
+/// the caller's document. Returns the model description.
+pub(crate) fn check_countermodel(
+    doc: &Document,
+    index: usize,
+    source: &str,
+    env: &str,
+    bytes: &[u8],
+) -> R<String> {
+    if bytes.len() > MAX_MODEL_BYTES
+        || env.len() > MAX_ENV_BYTES
+        || source.len() > crate::ast::MAX_BYTES
+    {
+        return Err(Verdict::Limit);
+    }
+    if bytes.len() < 24 || !bytes.starts_with(MODEL_MAGIC) {
+        return Err(Verdict::Rejected);
+    }
+    let field =
+        |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+    let (e, s, c, i) = (field(8), field(12), field(16), field(20));
+    if e > MAX_ENV_BYTES
+        || s > crate::ast::MAX_BYTES
+        || c > lojban_proof::finite_model::MAX_ARTIFACT_BYTES
+    {
+        return Err(Verdict::Limit);
+    }
+    if bytes.len() != 24 + e + s + c
+        || i != index
+        || &bytes[24..24 + e] != env.as_bytes()
+        || &bytes[24 + e..24 + e + s] != source.as_bytes()
+    {
+        return Err(Verdict::Rejected);
+    }
     let (arena, goal) = lower_goal(doc, index)?;
-    let model = lojban_proof::finite_model::verify_artifact(arena.nodes(), goal, bytes)
-        .map_err(model_error)?;
+    let model =
+        lojban_proof::finite_model::verify_artifact(arena.nodes(), goal, &bytes[24 + e + s..])
+            .map_err(model_error)?;
     if model.len() != parameters(doc).len() {
         return Err(Verdict::Rejected);
     }
