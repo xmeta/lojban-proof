@@ -302,11 +302,16 @@ impl Reader<'_> {
         let b = self.take(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
-    /// A count, rejected as `Limit` above `max` before any allocation.
-    fn count(&mut self, max: usize) -> Result<usize, Error> {
+    /// A count, rejected as `Limit` above `max`, and as `Malformed` when
+    /// the remaining input cannot hold `n` records of at least `min_record`
+    /// bytes, both before any allocation.
+    fn count(&mut self, max: usize, min_record: usize) -> Result<usize, Error> {
         let n = self.u32()? as usize;
         if n > max {
             return Err(Error::Limit);
+        }
+        if n.saturating_mul(min_record) > self.bytes.len() - self.at {
+            return Err(Error::Malformed);
         }
         Ok(n)
     }
@@ -330,7 +335,10 @@ impl Reader<'_> {
     }
 }
 
-/// Longest accepted encoded module, in bytes. Every module `encode`
+/// Smallest encoded name: a u32 length and one byte.
+const MIN_NAME: usize = 5;
+
+/// Longest accepted encoded module, in bytes (935,008). Every module `encode`
 /// accepts fits: the largest name, imports, symbols, nodes and items.
 pub const MAX_MODULE_BYTES: usize = 8
     + (4 + MAX_NAME_BYTES)
@@ -357,9 +365,9 @@ pub fn decode(bytes: &[u8]) -> Result<Module, Error> {
     }
     let name = r.name()?;
     let version = r.u32()?;
-    let n = r.count(MAX_MODULES)?;
+    let n = r.count(MAX_MODULES, MIN_NAME)?;
     let imports = (0..n).map(|_| r.name()).collect::<Result<Vec<_>, _>>()?;
-    let n = r.count(MAX_TOTAL_SYMBOLS)?;
+    let n = r.count(MAX_TOTAL_SYMBOLS, 5)?;
     let mut symbols = Vec::with_capacity(n);
     for _ in 0..n {
         symbols.push(match r.u8()? {
@@ -371,7 +379,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module, Error> {
             _ => return Err(Error::Malformed),
         });
     }
-    let n = r.count(MAX_TOTAL_NODES)?;
+    let n = r.count(MAX_TOTAL_NODES, 5)?;
     let mut nodes = Vec::with_capacity(n);
     for _ in 0..n {
         let tag = r.u8()?;
@@ -386,7 +394,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module, Error> {
             _ => return Err(Error::Malformed),
         });
     }
-    let n = r.count(MAX_TOTAL_ITEMS)?;
+    let n = r.count(MAX_TOTAL_ITEMS, MIN_NAME + 2 + 4)?;
     let mut items = Vec::with_capacity(n);
     for _ in 0..n {
         let name = r.name()?;
@@ -429,7 +437,7 @@ pub fn decode(bytes: &[u8]) -> Result<Module, Error> {
 }
 
 const LOCK_MAGIC: &[u8; 8] = b"LPLOCK01";
-/// Longest accepted lock file, in bytes.
+/// Longest accepted lock file, in bytes (26,636).
 pub const MAX_LOCK_BYTES: usize = 8 + 4 + MAX_MODULES * (4 + MAX_NAME_BYTES + 4 + 32);
 
 /// Canonical lock file: entries strictly ascending by name.
@@ -460,7 +468,7 @@ pub fn decode_lock(bytes: &[u8]) -> Result<Vec<LockEntry>, Error> {
     if r.take(8)? != LOCK_MAGIC {
         return Err(Error::Malformed);
     }
-    let n = r.count(MAX_MODULES)?;
+    let n = r.count(MAX_MODULES, MIN_NAME + 4 + 32)?;
     let mut lock = Vec::with_capacity(n);
     for _ in 0..n {
         let name = r.name()?;
