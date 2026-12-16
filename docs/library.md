@@ -90,10 +90,40 @@ trust report (postulates stay visible through imports), and answers
 `dependents(module)`: every module that imports it directly or
 transitively and so must be relinked after a change.
 
+## Structural theorem search (phase 2)
+
+`Linked::theorem_index()` builds an in-memory index borrowing the exact
+checked snapshot. `find_theorem(module, item)` finds a public theorem by
+qualified name; `matching_theorems(declaration)` returns public theorems
+whose types are structurally equal to the type of that checked declaration.
+A postulate or private declaration may be the query, but never a returned
+candidate. A non-theorem definition is also not a candidate. Invalid
+query ordinals return `Malformed`.
+
+The index interns all expression nodes bottom-up using constructor, scalar
+value and child classes, preserving de Bruijn indices and global ordinals.
+This is the structural matching fragment of #53, extended to linked
+libraries with postulates and visibility. Sharing and raw node allocation
+do not affect matches; different global declarations remain distinct even
+when they have the same unqualified name. Construction uses O(N log N +
+D log D) time and O(N + D) storage for N nodes and D declarations, within
+the existing link bounds. Query results are in deterministic link order.
+
+Every candidate includes its qualified name, snapshot-local ordinal and
+the original trust entry, including transitive axiom/parameter dependencies.
+The index exposes the exact lock. It cannot outlive the snapshot and is
+rebuilt after relinking. No persisted index is accepted. A result is a
+candidate, not permission to import it (direct imports and visibility still
+apply) or evidence that it proves a different goal; using it in a new
+module still requires linking and kernel checking that module.
+
+There is no beta/delta conversion, unification, partial matching or
+cross-snapshot matching. Definitionally equal types may not match.
+A missing result does not prove that no applicable theorem exists.
+
 ## Not yet
 
-Package retrieval and
-licensing checks, the type-directed search of #53 over linked libraries,
-general unification, Mathlib material and #44 artifacts per theorem. The
+Package retrieval and licensing checks, external goal queries, persisted
+indexes, general unification, Mathlib material and #44 artifacts per theorem. The
 SHA-256 here is an in-tree implementation checked against FIPS 180-4 test
 vectors; it gives content integrity for the lock, not authentication.

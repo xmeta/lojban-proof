@@ -721,3 +721,90 @@ fn files_are_read_with_bounded_reads_and_appended_bytes_are_rejected() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn linked_theorem_index_matches_structure_and_keeps_trust_and_visibility() {
+    let mut base = logic();
+    // Add a definitionally equal but structurally distinct type.
+    base.symbols.push(Symbol::Local(2));
+    base.nodes.extend([Global(1), Pi(5, 5), Lam(5, 3)]);
+    base.items.extend([
+        item("alias", true, def(0, 1)),
+        item("alias_id", true, def(6, 7)),
+        item("private_id", false, def(2, 4)),
+        item("axiom", true, Declaration::Postulate { ty: 2 }),
+    ]);
+    // Same source-level name and shape, but the proposition is a
+    // distinct global declaration in a different module.
+    let mut other = logic();
+    other.name = "other".into();
+    let mut modules = vec![
+        user("right", &["logic"]),
+        other,
+        base,
+        user("left", &["logic"]),
+    ];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let index = l.theorem_index();
+    assert_eq!(index.lock(), l.lock());
+    let p = l.lookup("logic", "P").unwrap();
+    let id = l.lookup("logic", "id").unwrap();
+    let alias_id = l.lookup("logic", "alias_id").unwrap();
+    let private_id = l.lookup("logic", "private_id").unwrap();
+    let axiom = l.lookup("logic", "axiom").unwrap();
+    let other_id = l.lookup("other", "id").unwrap();
+    let expected = vec![
+        id,
+        l.lookup("left", "same").unwrap(),
+        l.lookup("right", "same").unwrap(),
+    ];
+    // Independent arenas duplicate the same Pi expression; canonical
+    // structural classes must match them despite different raw IDs.
+    assert_ne!(
+        l.declarations()[id].ty(),
+        l.declarations()[expected[1]].ty()
+    );
+    for query in [id, private_id, axiom] {
+        let matches = index.matching_theorems(query).unwrap();
+        assert_eq!(
+            matches.iter().map(|c| c.ordinal).collect::<Vec<_>>(),
+            expected
+        );
+        for candidate in matches {
+            assert!(candidate.name.public);
+            assert_eq!(candidate.trust.kind, Kind::Theorem);
+            assert_eq!(candidate.trust.assumptions, vec![p]);
+            assert_eq!(candidate.trust, &l.report().entries()[candidate.ordinal]);
+        }
+    }
+    for query in [alias_id, other_id] {
+        let matches = index.matching_theorems(query).unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].ordinal, query);
+    }
+    assert!(index.matching_theorems(p).unwrap().is_empty());
+    assert_eq!(index.matching_theorems(usize::MAX), Err(Error::Malformed));
+    assert_eq!(index.find_theorem("logic", "id").unwrap().ordinal, id);
+    for name in ["P", "alias", "private_id", "axiom", "missing"] {
+        assert!(index.find_theorem("logic", name).is_none());
+    }
+    assert!(index.find_theorem("missing", "id").is_none());
+
+    // Link order, candidate order and trust are independent of module
+    // input order. The index is rebuilt against the second snapshot.
+    modules.reverse();
+    let reversed = link(&modules, &lock(&modules)).unwrap();
+    assert_eq!(
+        reversed.theorem_index().matching_theorems(id).unwrap(),
+        index.matching_theorems(id).unwrap()
+    );
+}
+
+#[test]
+fn theorem_index_is_empty_for_an_empty_link() {
+    let l = link(&[], &[]).unwrap();
+    let index = l.theorem_index();
+    assert!(index.lock().is_empty());
+    assert!(index.find_theorem("logic", "id").is_none());
+    assert_eq!(index.matching_theorems(0), Err(Error::Malformed));
+}
