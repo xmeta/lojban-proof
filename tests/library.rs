@@ -99,23 +99,23 @@ fn diamond_links_once_in_dependency_order_with_trust_report() {
         logic(),
     ];
     let l = link(&modules, &lock(&modules)).unwrap();
-    assert_eq!(l.order, ["logic", "left", "right", "top"]);
+    assert_eq!(l.order(), ["logic", "left", "right", "top"]);
     // logic precedes both users; top is last; each module appears once.
-    let pos = |m: &str| l.order.iter().position(|x| x == m).unwrap();
+    let pos = |m: &str| l.order().iter().position(|x| x == m).unwrap();
     assert!(pos("logic") < pos("left") && pos("logic") < pos("right"));
     assert_eq!(pos("top"), 3);
-    assert_eq!(l.names.len(), 4);
+    assert_eq!(l.names().len(), 4);
     let p = l.lookup("logic", "P").unwrap();
     let id = l.lookup("logic", "id").unwrap();
     let left = l.lookup("left", "same").unwrap();
-    let e = &l.report.entries()[left];
+    let e = &l.report().entries()[left];
     assert_eq!(e.kind, Kind::Theorem);
     assert_eq!(e.direct, vec![p.min(id), p.max(id)]);
     // The parameter stays visible through the import.
     assert_eq!(e.assumptions, vec![p]);
-    assert_eq!(l.report.entries()[p].kind, Kind::Parameter);
+    assert_eq!(l.report().entries()[p].kind, Kind::Parameter);
     // The flattened environment is an ordinary kernel environment.
-    trust::verify_claim(&l.nodes, &l.declarations, l.report.entries()).unwrap();
+    trust::verify_claim(l.nodes(), l.declarations(), l.report().entries()).unwrap();
     assert_eq!(l.dependents("logic"), ["left", "right", "top"]);
     assert_eq!(l.dependents("left"), ["top"]);
     assert!(l.dependents("top").is_empty());
@@ -123,9 +123,9 @@ fn diamond_links_once_in_dependency_order_with_trust_report() {
     let mut reversed = modules.clone();
     reversed.reverse();
     let r = link(&reversed, &lock(&reversed)).unwrap();
-    assert_eq!(r.order, l.order);
-    assert_eq!(r.nodes, l.nodes);
-    assert_eq!(r.declarations, l.declarations);
+    assert_eq!(r.order(), l.order());
+    assert_eq!(r.nodes(), l.nodes());
+    assert_eq!(r.declarations(), l.declarations());
 }
 
 #[test]
@@ -306,4 +306,66 @@ fn encoding_is_injective_on_visible_fields() {
         assert_ne!(encode(&v).unwrap(), base, "{v:?}");
         assert_ne!(lock_entry(&v).unwrap().hash, sha256(&base));
     }
+}
+
+#[test]
+fn a_changed_declaration_needs_a_new_link() {
+    let m = vec![logic()];
+    let l = link(&m, &lock(&m)).unwrap();
+    let id = l.lookup("logic", "id").unwrap();
+    assert_eq!(l.report().entries()[id].kind, Kind::Theorem);
+    assert!(l.names()[id].public);
+    // The snapshot cannot be edited (see the compile_fail doctest on
+    // Linked); an edited module is a new module with a new hash.
+    let mut edited = logic();
+    edited.items[1].declaration = Declaration::Postulate { ty: 2 };
+    assert_eq!(
+        link(&[edited.clone()], &lock(&m)).unwrap_err(),
+        Error::LockMismatch("logic".into())
+    );
+    let e = vec![edited];
+    let relinked = link(&e, &lock(&e)).unwrap();
+    assert_eq!(relinked.report().entries()[id].kind, Kind::Axiom);
+}
+
+#[test]
+fn aggregate_budgets_are_checked_before_encoding() {
+    use library::{MAX_TOTAL_NODES, MAX_TOTAL_SYMBOLS};
+    let filler = |name: &str, nodes: usize| Module {
+        name: name.into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![Sort(0); nodes],
+        items: vec![],
+    };
+    // Exactly at the kernel's node bound across two modules: accepted.
+    let used = logic().nodes.len();
+    let m = vec![logic(), filler("fill", MAX_TOTAL_NODES - used)];
+    link(&m, &lock(&m)).unwrap();
+    // One more node anywhere is a limit, with no lock needed to see it.
+    let m = vec![logic(), filler("fill", MAX_TOTAL_NODES - used + 1)];
+    assert_eq!(link(&m, &[]).unwrap_err(), Error::Limit);
+    assert_eq!(
+        encode(&filler("big", MAX_TOTAL_NODES + 1)).unwrap_err(),
+        Error::Limit
+    );
+    // Unused symbols count too.
+    let mut many = logic();
+    many.symbols = vec![Symbol::Local(0); MAX_TOTAL_SYMBOLS];
+    let m = vec![many.clone()];
+    link(&m, &lock(&m)).unwrap();
+    many.symbols.push(Symbol::Local(0));
+    assert_eq!(link(&[many.clone()], &[]).unwrap_err(), Error::Limit);
+    assert_eq!(encode(&many).unwrap_err(), Error::Limit);
+    let mut split = logic();
+    split.symbols = vec![Symbol::Local(0); MAX_TOTAL_SYMBOLS];
+    let mut other = user("app", &["logic"]);
+    other.symbols.push(Symbol::Local(0));
+    assert_eq!(link(&[split, other], &[]).unwrap_err(), Error::Limit);
+    let mut wide = logic();
+    wide.imports = (0..=library::MAX_MODULES)
+        .map(|i| format!("m{i:04}"))
+        .collect();
+    assert_eq!(link(&[wide], &[]).unwrap_err(), Error::Limit);
 }

@@ -46,6 +46,19 @@ SHA-256 of that encoding; `lock_entry` computes one but reviews nothing.
    rejected there, as is any ill-typed definition or an importer that
    misstates an imported item's type.
 
+Before anything is encoded, hashed or flattened, `link` checks aggregate
+budgets over all modules: at most 4096 nodes, 4096 items and 4096 symbol
+entries in total (the kernel's own input bound, `dependent::MAX_INPUT`),
+256 modules, 256 imports per module and 256 lock entries. `encode` applies
+the same per-module bounds. Exceeding any of them is `Limit`.
+
+`Linked` is an immutable snapshot: its fields are private and read
+through accessors, so the trust report always describes exactly the
+declarations it was computed from. Any change means a new module, a new
+lock entry and a new `link`. `lookup` inspects the snapshot and also finds
+private items; visibility is kept per ordinal (`Name::public`), and import
+resolution only ever reaches public items.
+
 The result maps each global ordinal to its qualified name, keeps the
 trust report (postulates stay visible through imports), and answers
 `dependents(module)`: every module that imports it directly or

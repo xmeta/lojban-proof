@@ -8,12 +8,19 @@
 //! kernel and trust audit on the result. Nothing in a module, a lock or a
 //! search result is trusted: a linked library exists only after the kernel
 //! accepted the flattened environment.
-use crate::dependent::{Declaration, Definition, Expr};
+use crate::dependent::{self, Declaration, Definition, Expr};
 use crate::trust;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_MODULES: usize = 256;
 pub const MAX_NAME_BYTES: usize = 64;
+/// Total nodes over all modules: the kernel's own bound, checked before
+/// anything is encoded, hashed or flattened.
+pub const MAX_TOTAL_NODES: usize = dependent::MAX_INPUT;
+/// Total items over all modules, also the kernel's bound.
+pub const MAX_TOTAL_ITEMS: usize = dependent::MAX_INPUT;
+/// Total symbol-table entries over all modules.
+pub const MAX_TOTAL_SYMBOLS: usize = dependent::MAX_INPUT;
 const MAGIC: &[u8; 8] = b"LPMOD001";
 
 /// A reference from a module's `Expr::Global(k)` to a declaration: `k`
@@ -84,24 +91,63 @@ pub enum Error {
     Kernel(trust::Error),
 }
 
-/// A kernel-checked library. Global ordinal `i` is `names[i]`.
+/// A qualified name in a linked library.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Name {
+    pub module: String,
+    pub item: String,
+    pub public: bool,
+}
+
+/// A kernel-checked library: an immutable snapshot. Its fields are private
+/// so the trust report can never describe declarations other than the ones
+/// it was computed from; any change means linking again.
+///
+/// ```compile_fail
+/// # fn f(l: &mut lojban_proof::library::Linked) {
+/// l.declarations.clear();
+/// # }
+/// ```
 #[derive(Debug)]
 pub struct Linked {
-    pub nodes: Vec<Expr>,
-    pub declarations: Vec<Declaration>,
-    pub names: Vec<(String, String)>,
-    /// Module names in link order: every module after its imports.
-    pub order: Vec<String>,
-    pub report: trust::Report,
+    nodes: Vec<Expr>,
+    declarations: Vec<Declaration>,
+    names: Vec<Name>,
+    order: Vec<String>,
+    report: trust::Report,
     imports: BTreeMap<String, Vec<String>>,
 }
 
 impl Linked {
-    /// Global ordinal of `module`'s item `name`, public or not.
+    /// The flattened, checked node arena.
+    pub fn nodes(&self) -> &[Expr] {
+        &self.nodes
+    }
+    /// Declarations by global ordinal.
+    pub fn declarations(&self) -> &[Declaration] {
+        &self.declarations
+    }
+    /// Qualified name and visibility of each global ordinal.
+    pub fn names(&self) -> &[Name] {
+        &self.names
+    }
+    /// Module names in link order: every module after its imports.
+    pub fn order(&self) -> &[String] {
+        &self.order
+    }
+    /// The trust audit of exactly `declarations()`.
+    pub fn report(&self) -> &trust::Report {
+        &self.report
+    }
+
+    /// Global ordinal of `module`'s item `name`, public or not. This is
+    /// inspection of the checked snapshot, not import resolution: a module
+    /// can only reach public items (see `link`), and a later search must
+    /// filter on `Name::public` itself.
     pub fn lookup(&self, module: &str, name: &str) -> Option<usize> {
         self.names
             .iter()
-            .position(|(m, n)| m == module && n == name)
+            .position(|n| n.module == module && n.item == name)
     }
 
     /// Modules that import `module` directly or transitively, ascending.
@@ -146,6 +192,13 @@ fn put_str(out: &mut Vec<u8>, s: &str) -> Result<(), Error> {
 /// Rejects modules that are not well formed, so two encodings never stand
 /// for one module.
 pub fn encode(m: &Module) -> Result<Vec<u8>, Error> {
+    if m.imports.len() > MAX_MODULES
+        || m.nodes.len() > MAX_TOTAL_NODES
+        || m.items.len() > MAX_TOTAL_ITEMS
+        || m.symbols.len() > MAX_TOTAL_SYMBOLS
+    {
+        return Err(Error::Limit);
+    }
     if m.imports.windows(2).any(|w| w[0] >= w[1]) || m.imports.contains(&m.name) {
         return Err(Error::Malformed);
     }
@@ -233,6 +286,23 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
     if modules.len() > MAX_MODULES || lock.len() > MAX_MODULES {
         return Err(Error::Limit);
     }
+    // Aggregate budgets first, so no module is encoded, hashed or copied
+    // beyond what the kernel could ever accept.
+    let (mut nodes_total, mut items_total, mut symbols_total) = (0usize, 0usize, 0usize);
+    for m in modules {
+        if m.imports.len() > MAX_MODULES {
+            return Err(Error::Limit);
+        }
+        nodes_total += m.nodes.len();
+        items_total += m.items.len();
+        symbols_total += m.symbols.len();
+        if nodes_total > MAX_TOTAL_NODES
+            || items_total > MAX_TOTAL_ITEMS
+            || symbols_total > MAX_TOTAL_SYMBOLS
+        {
+            return Err(Error::Limit);
+        }
+    }
     if lock.windows(2).any(|w| w[0].name >= w[1].name) || lock.iter().any(|e| !valid_name(&e.name))
     {
         return Err(Error::Malformed);
@@ -307,7 +377,7 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
     }
     let mut nodes = Vec::new();
     let mut declarations = Vec::new();
-    let mut names: Vec<(String, String)> = Vec::new();
+    let mut names: Vec<Name> = Vec::new();
     let mut ordinals: BTreeMap<(&str, &str), (usize, bool)> = BTreeMap::new();
     for &name in &order {
         let m = by_name[name].0;
@@ -348,7 +418,11 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
                 }),
             });
             ordinals.insert((name, item.name.as_str()), (names.len(), item.public));
-            names.push((name.to_owned(), item.name.clone()));
+            names.push(Name {
+                module: name.to_owned(),
+                item: item.name.clone(),
+                public: item.public,
+            });
         }
     }
     // A Local symbol to a later item, or to the item itself, becomes a
