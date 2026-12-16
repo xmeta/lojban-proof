@@ -48,3 +48,20 @@ fields, then requests recursive results at left and right in that order.
 Repeated child occurrences receive separate argument slots. The method
 does not execute a branch, accept a recursive program or check a motive
 application. No new computation rule is installed in kernel conversion.
+
+## Dependent elimination of concrete values
+
+`Signature::eliminate` validates all input nodes and specializes the
+eliminator to a selected finite constructor tree. It abstracts over the
+parameters, carrier, constructors, motive, cases and rigid locals. The
+result has type M applied to the reconstructed tree. The value applies
+each selected case to the fields and then the results for its children.
+A backward edge always decreases the node index. Each reachable node
+is built once in ascending order, including when a child occurs twice.
+Arena and kernel limits remain inconclusive.
+
+The ordinary Pi/Lam/App kernel checks this closed declaration. The Lean
+comparison additionally rechecks one such declaration per family as lp1
+alongside the signature lp0. The comparison covers the generated terms.
+It does not add native inductives to conversion or derive an eliminator
+for arbitrary elements of an abstract carrier.

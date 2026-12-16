@@ -225,3 +225,81 @@ impl Values<'_> {
         })
     }
 }
+
+/// Specialize dependent elimination to a finite constructor value. The
+/// result abstracts over the original parameters, carrier, constructors,
+/// motive and cases, followed by the supplied local parameter values.
+impl Signature {
+    pub fn eliminate(
+        &self,
+        locals: &[usize],
+        terms: &[Constructor],
+        root: usize,
+    ) -> Result<(Arena, crate::shared_ir::Definition), Error> {
+        let values = self.values(locals, terms)?;
+        if root >= terms.len() {
+            return Err(Error::Malformed);
+        }
+        let mut b = Builder::default();
+        // Reuse exactly the domains checked by signature(), omitting its
+        // final arbitrary scrutinee. Indices stay relative to each prefix.
+        for &node in self.nodes() {
+            b.arena.push(node)?;
+        }
+        let ctor = self.parameters + 1;
+        let motive = ctor + self.constructors.len();
+        let local = motive + 1 + self.constructors.len();
+        let mut body = self.root;
+        for _ in 0..local {
+            let Expr::Pi(domain, next) = self.nodes()[body] else {
+                return Err(Error::Malformed);
+            };
+            b.bind(domain);
+            body = next;
+        }
+        for &parameter in locals {
+            let ty = b.var(parameter)?;
+            b.bind(ty);
+        }
+        // Ignore unrelated (but already shape-checked) values during evaluation.
+        let mut live = vec![false; root + 1];
+        live[root] = true;
+        for i in (0..=root).rev() {
+            if live[i] {
+                for child in values.case(i)?.calls {
+                    live[child] = true;
+                }
+            }
+        }
+        let mut built: Vec<Option<(Id, Id)>> = vec![None; root + 1];
+        for (i, needed) in live.into_iter().enumerate() {
+            if !needed {
+                continue;
+            }
+            let case = values.case(i)?;
+            let mut value = b.var(ctor + case.tag)?;
+            let mut result = b.var(motive + 1 + case.tag)?;
+            for arg in case.arguments {
+                let id = match *arg {
+                    Argument::Local(j) => b.var(local + j)?,
+                    Argument::Child(j) => built[j].ok_or(Error::Malformed)?.0,
+                };
+                value = b.arena.push(Expr::App(value, id))?;
+                result = b.arena.push(Expr::App(result, id))?;
+            }
+            for child in case.calls {
+                let ih = built[child].ok_or(Error::Malformed)?.1;
+                result = b.arena.push(Expr::App(result, ih))?;
+            }
+            built[i] = Some((value, result));
+        }
+        let (scrutinee, mut value) = built[root].ok_or(Error::Malformed)?;
+        let mut ty = b.apply(motive, scrutinee)?;
+        for domain in b.domains.into_iter().rev() {
+            ty = b.arena.push(Expr::Pi(domain, ty))?;
+            value = b.arena.push(Expr::Lam(domain, value))?;
+        }
+        b.arena.check_closed(ty, value)?;
+        Ok((b.arena, crate::shared_ir::Definition { ty, value }))
+    }
+}

@@ -2,7 +2,7 @@
 use lojban_proof::{
     certificate,
     inductive::{
-        signature,
+        signature, Argument, Constructor,
         Field::{self, Parameter as P, Recursive as R},
     },
     shared_ir::{Definition, Expr},
@@ -18,15 +18,35 @@ fn main() {
         _ => panic!("expected Nat, Bool, List, Option, Product or Sum"),
     };
     let s = signature(n, constructors).unwrap();
-    let mut nodes = s.nodes().to_vec();
+    // A base constructor followed by one recursive layer when applicable.
+    let locals: Vec<_> = (0..n).collect();
+    let terms: Vec<_> = constructors
+        .iter()
+        .enumerate()
+        .map(|(tag, fields)| Constructor {
+            tag,
+            arguments: fields
+                .iter()
+                .map(|field| match *field {
+                    P(i) => Argument::Local(i),
+                    R => Argument::Child(0),
+                })
+                .collect(),
+        })
+        .collect();
+    let (arena, reduction) = s.eliminate(&locals, &terms, terms.len() - 1).unwrap();
+    let mut nodes = arena.nodes().to_vec();
     let ty = nodes.len();
     nodes.push(Expr::Sort(2));
     let bytes = certificate::encode(
         &nodes,
-        &[Definition {
-            ty,
-            value: s.root(),
-        }],
+        &[
+            Definition {
+                ty,
+                value: s.root(),
+            },
+            reduction,
+        ],
     )
     .unwrap();
     print!(

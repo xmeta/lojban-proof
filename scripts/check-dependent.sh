@@ -48,10 +48,10 @@ sed -nE 's/^.*Matrix\.lean:([0-9]+):[0-9]+: error: Type mismatch.*$/\1/p' "$tmp/
 diff -u "$tmp/rust" "$tmp/lean"
 echo 'Universe matrix agrees on 16 accepted and 64 rejected declarations'
 
-# These are type declarations, not inhabitants of the generated types.
+# lp0 is the type, lp1 specializes elimination to one concrete constructor tree.
 cargo test --locked --offline --test inductive
 for family in Nat Bool List Option Product Sum; do
     cargo run --locked --offline --quiet --example inductive_signature -- "$family" > "$tmp/$family.lean"
     "${lean[@]}" "$tmp/$family.lean" > "$tmp/signature.log" 2>&1 || { cat "$tmp/signature.log"; exit 1; }
-    diff -u <(printf "%s\n" "'lp0' does not depend on any axioms") "$tmp/signature.log"
+    diff -u <(printf "%s\n" "'lp0' does not depend on any axioms" "'lp1' does not depend on any axioms") "$tmp/signature.log"
 done
