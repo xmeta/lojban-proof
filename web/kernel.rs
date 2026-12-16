@@ -63,6 +63,21 @@ fn solve(s: &mut Request, end: i32, limited: bool, truncated: bool) -> Result<u3
         }),
     )?;
     s.output = bridge::explain(&parsed, source).map_err(|_| Error::Limit)?;
+    // A proof-search cutoff must not hide a cheap, checked refutation.
+    use lojban_proof::countermodel::Search;
+    match bridge::find_model(&parsed.formula) {
+        Ok(Search::RefutedWithModel(model)) => {
+            // Fixed P0, P1, P2 order, checked by countermodel::verify.
+            s.output.push('\0');
+            for (_, value) in model {
+                s.output.push(if value { '1' } else { '0' });
+            }
+            return Ok(9);
+        }
+        Ok(Search::NoCountermodelWithinBound) => {}
+        Ok(Search::Limit) | Err(bridge::Failure::Limit) => return Err(Error::Limit),
+        Err(_) => return Ok(7),
+    }
     match bridge::certify(&parsed.formula) {
         Ok(proof) => {
             s.output.push('\0');

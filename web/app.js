@@ -7,7 +7,8 @@ const samples = {
     ['恒等',imp(p,p),'同じ命題を仮定すると、その命題をそのまま導けます。'],
     ['定数',imp(p,imp(q,p)),'P₀ を仮定すれば、次にどんな命題を仮定しても P₀ を使えます。'],
     ['合成',imp(imp(q,r),imp(imp(p,q),imp(p,r))),'P₀ から P₁ へ、P₁ から P₂ へ。2つの含意をつなげます。'],
-    ['未証明',imp(p,q),'P₀ を仮定しただけで、別の命題 P₁ を導けるか試します。'],
+    ['反例',imp(p,q),'P₀ を仮定しただけで、別の命題 P₁ を導けるか試します。'],
+    ['パースの法則',imp(imp(imp(p,q),p),p),'古典論理では成り立ちます。構成的な証明探索と二値の反例探索の違いを確認できます。'],
     ['対象外','ganai broda gi broda','一般のロジバンで使える表現でも、FLP-0 の対象外なら拒否します。']
   ],
   manual:[
@@ -19,14 +20,15 @@ const samples = {
 };
 const messages=[
  ['証明を検証しました','Rust 検査器が元の命題に対する証明を確認しました。'],
- ['証明が見つかりません','探索範囲内で証明を構成できませんでした。命題が偽であることは示していません。'],
+ ['判定保留','探索範囲内で証明も二値の反例も見つかりませんでした。反例がないだけでは構成的な証明にはなりません。'],
  ['構文を確認してください','文全体を解析できません。単語の区切りや kei の位置を確認してください。'],
  ['FLP-0 の対象外です','broda、brode、brodi と明示的な nibli 構文を使ってください。'],
  ['上限に達しました','文を短くするか、入れ子を減らしてください。'],
  ['構文木を検証できません','入力と解析結果が一致しません。'],
  ['証明が拒否されました','Rust 検査器が証明を受理しませんでした。'],
  ['検査に失敗しました','入力や実行環境を確認してください。'],
- ['証明を確認してください','手順の抜けや型の不一致を確認してください。']
+ ['証明を確認してください','手順の抜けや型の不一致を確認してください。'],
+ ['反例を検証しました','次の割り当てで式全体が偽になることを Rust 検査器が確認しました。']
 ];
 let mode='auto', selected=0, result, worker, timer, pending=false, ready=false;
 let serial=0, request=0;
@@ -92,7 +94,13 @@ function finish(data){
     show(ok?'すべて検査済み':title,
          [data.verified.length?'検査済み · '+data.verified.join(', '):'',...errors].filter(Boolean).join('\n')||'宣言を入力してください。',ok?'good':'bad');
   }else{
-    show(title,detail,ok?'good':'bad',data.nodes?.at(-1)?.[4]);
+    show(title,detail,ok?'good':data.status===1?'':'bad',data.nodes?.at(-1)?.[4]);
+    if(data.status===9){
+      const values=data.model.flatMap((value,i)=>
+        data.nodes.some(row=>row[4]==='P'+i)
+          ? [pretty('P'+i)+' ('+[p,q,r][i]+') = '+(value?'真':'偽')] : []);
+      $('result').append(el('p',values.join('\n')));
+    }
     if(data.nodes?.length){
       $('details').hidden=false;
       $('code').hidden=!data.lean;

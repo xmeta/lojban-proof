@@ -19,8 +19,12 @@ export function engine(peg, core) {
     const status = core.prove(end, peg.parse_error(), peg.ast_truncated());
     const output = new TextDecoder('utf-8',{fatal:true}).decode(
       new Uint8Array(core.memory.buffer,core.result_ptr(),core.result_len()));
-    const [mapping, lean] = output.split('\0');
+    const [mapping, payload] = output.split('\0');
     const nodes = mapping.trimEnd().split('\n').slice(1).map(row=>row.split('\t'));
-    return {status, nodes, lean:status === 0 ? lean : undefined};
+    if (status === 9) {
+      if (!/^[01]{3}$/.test(payload)) throw Error('Invalid countermodel');
+      return {status, nodes, model:[...payload].map(bit=>bit==='1')};
+    }
+    return {status, nodes, lean:status === 0 ? payload : undefined};
   };
 }

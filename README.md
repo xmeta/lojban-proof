@@ -4,7 +4,25 @@
 
 Experimental Lean-like proof assistant with a controlled Lojban surface language, reusing [lojban_peg_rs](https://github.com/xmeta/lojban_peg_rs).
 
-M0 prototype: a Rust checker for explicitly typed, closed implicational proofs. The separate [FLP-0 experiment](docs/flp0-auto-proof.md) parses a restricted Lojban profile, searches for proofs and checks them with Rust and Lean. See [interactive sessions](interactive/README.md) for tactic proofs.
+## Try a proof
+
+Paste this into 自動証明 in the Japanese browser demo and press Ctrl+Enter.
+
+```text
+lo du'u broda kei cu nibli lo du'u broda kei
+```
+
+This says “if P₀ then P₀”. Select a formula row to find the corresponding
+words. Now change only the second `broda` to `brode`. The implication fails
+when P₀ is true and P₁ is false. A failed search alone cannot establish that.
+The browser runs Rust locally and exports Lean source. For actual Lean
+checking see [FLP-0](docs/flp0-auto-proof.md).
+
+## Check locally
+
+The root CLI runs a built-in example. See [interactive sessions](interactive/README.md)
+for tactic proofs, [certificates](docs/proof-certificate.md) for independent
+rechecking and [countermodels](docs/countermodels.md) for Boolean refutations.
 
 ```sh
 cargo test --locked
