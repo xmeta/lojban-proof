@@ -57,3 +57,4 @@ for(const {source,evalAt} of levels.flat()){
   }
 }
 console.log('471 FLP-0 formulas by status',counts);
+assert.equal(counts[4]??0,0,'no search cutoffs in the 471-formula corpus');
