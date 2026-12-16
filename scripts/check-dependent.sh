@@ -55,3 +55,8 @@ for family in Nat Bool List Option Product Sum; do
     "${lean[@]}" "$tmp/$family.lean" > "$tmp/signature.log" 2>&1 || { cat "$tmp/signature.log"; exit 1; }
     diff -u <(printf "%s\n" "'lp0' does not depend on any axioms" "'lp1' does not depend on any axioms") "$tmp/signature.log"
 done
+
+cargo test --locked --offline --test structural
+cargo run --quiet --locked --offline --example structural_matrix > "$tmp/Structural.lean"
+test "$(grep -c '^example :' "$tmp/Structural.lean")" = 43
+"${lean[@]}" "$tmp/Structural.lean"
