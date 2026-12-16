@@ -2,3 +2,4 @@
 #![forbid(unsafe_code)]
 mod bridge;
 mod profile;
+mod session;

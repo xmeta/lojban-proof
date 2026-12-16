@@ -3,6 +3,7 @@
 mod adapter;
 mod bridge;
 mod profile;
+mod session;
 use adapter::elaborate;
 use lojban_peg_rs::LojbanParser;
 use profile::Error;
@@ -42,8 +43,15 @@ fn main() {
         && !recheck
         && !model_export
         && args.next_if(|arg| arg == "--check-countermodel").is_some();
+    let session = !explain
+        && !model
+        && !export
+        && !recheck
+        && !model_export
+        && !model_check
+        && args.next_if(|arg| arg == "--session").is_some();
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel] 'canonical formula'");
+        eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session] 'canonical formula'");
         std::process::exit(2);
     };
     if args.next().is_some() {
@@ -61,6 +69,26 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if session {
+        // Tactic lines come from stdin; the transcript goes to stdout.
+        let mut commands = String::new();
+        std::io::stdin()
+            .take(65_537)
+            .read_to_string(&mut commands)
+            .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        if commands.len() > 65_536 {
+            fail(bridge::Failure::Limit);
+        }
+        let (transcript, proved) =
+            session::run(&parsed, &source, &commands).unwrap_or_else(|e| fail(e));
+        print!("{transcript}");
+        if !proved {
+            eprintln!("OPEN; NOT_PROVED");
+            std::process::exit(3);
+        }
+        eprintln!("PROVED; RUST_VERIFIED; LEAN_NOT_RUN");
+        return;
+    }
     if export {
         let bytes = bridge::source_certificate(&parsed, &source).unwrap_or_else(|e| fail(e));
         std::io::stdout()

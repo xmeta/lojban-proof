@@ -31,3 +31,8 @@ bash experiments/flp0/run-e2e.sh ../proof-peg --verify "lo du'u broda kei cu nib
 ```
 
 The wrapper releases generated source on stdout only after the Rust checker succeeds and the pinned Lean process exits successfully with exactly the expected axiom-free report across stdout and stderr. Diagnostics go to stderr. Check the final exit code before using the file. The initial Rust status alone does not certify Lean acceptance. Exit 7 indicates timeout or forced kill, 8 a missing toolchain or failed Lean invocation, and 9 an unexpected audit report. The deadline is 120 seconds with a five-second shutdown grace period. The command builds in a temporary directory each time.
+
+## Interactive session
+
+For step-by-step proofs with goals shown in Lojban and mapped to the original
+source, see [FLP-0 proof sessions](flp0-session.md).
