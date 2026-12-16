@@ -55,7 +55,8 @@ the same per-module bounds. Exceeding any of them is `Limit`.
 `Linked` is an immutable snapshot: its fields are private and read
 through accessors, so the trust report always describes exactly the
 declarations it was computed from. Any change means a new module, a new
-lock entry and a new `link`. `lookup` inspects the snapshot and also finds
+lock entry and a new `link`. The snapshot also keeps the exact lock it was linked against (`lock()`),
+for a later persisted index to record and compare. `lookup` inspects the snapshot and also finds
 private items; visibility is kept per ordinal (`Name::public`), and import
 resolution only ever reaches public items.
 

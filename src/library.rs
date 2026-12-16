@@ -116,6 +116,7 @@ pub struct Linked {
     order: Vec<String>,
     report: trust::Report,
     imports: BTreeMap<String, Vec<String>>,
+    lock: Vec<LockEntry>,
 }
 
 impl Linked {
@@ -134,6 +135,11 @@ impl Linked {
     /// Module names in link order: every module after its imports.
     pub fn order(&self) -> &[String] {
         &self.order
+    }
+    /// The exact lock the snapshot was linked against, ascending by name.
+    /// A persisted index over this library must record and compare it.
+    pub fn lock(&self) -> &[LockEntry] {
+        &self.lock
     }
     /// The trust audit of exactly `declarations()`.
     pub fn report(&self) -> &trust::Report {
@@ -273,10 +279,12 @@ pub fn encode(m: &Module) -> Result<Vec<u8>, Error> {
 /// The lock entry for a module as supplied. Producing a lock is not a
 /// review of its content; `link` still checks everything.
 pub fn lock_entry(m: &Module) -> Result<LockEntry, Error> {
+    // Encoding validates the name before anything is copied.
+    let hash = sha256(&encode(m)?);
     Ok(LockEntry {
         name: m.name.clone(),
         version: m.version,
-        hash: sha256(&encode(m)?),
+        hash,
     })
 }
 
@@ -293,9 +301,10 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
         if m.imports.len() > MAX_MODULES {
             return Err(Error::Limit);
         }
-        nodes_total += m.nodes.len();
-        items_total += m.items.len();
-        symbols_total += m.symbols.len();
+        let add = |total: usize, n: usize| total.checked_add(n).ok_or(Error::Limit);
+        nodes_total = add(nodes_total, m.nodes.len())?;
+        items_total = add(items_total, m.items.len())?;
+        symbols_total = add(symbols_total, m.symbols.len())?;
         if nodes_total > MAX_TOTAL_NODES
             || items_total > MAX_TOTAL_ITEMS
             || symbols_total > MAX_TOTAL_SYMBOLS
@@ -303,7 +312,8 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
             return Err(Error::Limit);
         }
     }
-    if lock.windows(2).any(|w| w[0].name >= w[1].name) || lock.iter().any(|e| !valid_name(&e.name))
+    // Names are validated before they are compared or copied.
+    if lock.iter().any(|e| !valid_name(&e.name)) || lock.windows(2).any(|w| w[0].name >= w[1].name)
     {
         return Err(Error::Malformed);
     }
@@ -439,6 +449,7 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
         order: order.into_iter().map(str::to_owned).collect(),
         report,
         imports,
+        lock: lock.to_vec(),
     })
 }
 
