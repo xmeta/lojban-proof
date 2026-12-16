@@ -1,0 +1,85 @@
+ELABORATED
+OPEN	1
+goal	1	(P1 -> P2) -> (P0 -> P1) -> P0 -> P2	lo du'u lo du'u brode kei cu nibli lo du'u brodi kei kei cu nibli lo du'u lo du'u lo du'u broda kei cu nibli lo du'u brode kei kei cu nibli lo du'u lo du'u broda kei cu nibli lo du'u brodi kei kei kei	0..200	lo du'u lo du'u brode kei cu nibli lo du'u brodi kei kei cu nibli lo du'u lo du'u lo du'u broda kei cu nibli lo du'u brode kei kei cu nibli lo du'u lo du'u broda kei cu nibli lo du'u brodi kei kei kei
+READY
+> intro h0
+ACCEPTED
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+goal	1	(P0 -> P1) -> P0 -> P2	lo du'u lo du'u broda kei cu nibli lo du'u brode kei kei cu nibli lo du'u lo du'u broda kei cu nibli lo du'u brodi kei kei	74..196	lo du'u lo du'u broda kei cu nibli lo du'u brode kei kei cu nibli lo du'u lo du'u broda kei cu nibli lo du'u brodi kei kei
+READY
+> intro h1
+ACCEPTED
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+goal	1	P0 -> P2	lo du'u broda kei cu nibli lo du'u brodi kei	148..192	lo du'u broda kei cu nibli lo du'u brodi kei
+READY
+> intro h2
+ACCEPTED
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P2	brodi	183..188	brodi
+READY
+> apply h0
+ACCEPTED
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P1	brode	16..21	brode
+READY
+> apply h2
+REJECTED	h2 is not an implication (nibli)
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P1	brode	16..21	brode
+READY
+> apply h1
+ACCEPTED
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P0	broda	90..95	broda
+READY
+> exact h1
+REJECTED	h1 does not have the goal's type
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P0	broda	90..95	broda
+READY
+> undo
+UNDONE
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P1	brode	16..21	brode
+READY
+> apply h1
+ACCEPTED
+OPEN	1
+hyp	1	h0	P1 -> P2	lo du'u brode kei cu nibli lo du'u brodi kei	8..52	lo du'u brode kei cu nibli lo du'u brodi kei
+hyp	1	h1	P0 -> P1	lo du'u broda kei cu nibli lo du'u brode kei	82..126	lo du'u broda kei cu nibli lo du'u brode kei
+hyp	1	h2	P0	broda	156..161	broda
+goal	1	P0	broda	90..95	broda
+READY
+> exact h2
+PROVED	RUST_VERIFIED; LEAN_NOT_RUN
+READY
+> show
+REPLAY
+intro h0
+intro h1
+intro h2
+apply h0
+apply h1
+exact h2
+READY

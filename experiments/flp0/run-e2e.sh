@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain-ir && "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel ) ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain-ir|--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain-ir && "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel && "$2" != --session ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain-ir|--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session FORMULA]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -25,7 +25,7 @@ if [[ $# == 3 && "$2" == --countermodel ]]; then
     "$tmp/flp0-prove" --countermodel "$3"
     exit 0
 fi
-if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate || "$2" == --countermodel-artifact || "$2" == --check-countermodel ) ]]; then
+if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate || "$2" == --countermodel-artifact || "$2" == --check-countermodel || "$2" == --session ) ]]; then
     "$tmp/flp0-prove" "$2" "$3"
     exit 0
 fi
@@ -193,3 +193,70 @@ test "$status" = 3
 test ! -s "$tmp/rejected"
 grep -Fx NO_COUNTERMODEL_WITHIN_BOUND "$tmp/rejected.err"
 echo FLP0_MODEL_ARTIFACT_PASSED
+# Interactive session (#50): goals shown in Lojban with original ranges.
+session_src="lo du'u lo du'u brode kei cu nibli lo du'u brodi kei kei cu nibli lo du'u lo du'u lo du'u broda kei cu nibli lo du'u brode kei kei cu nibli lo du'u lo du'u broda kei cu nibli lo du'u brodi kei kei kei"
+printf 'intro h0\nintro h1\nintro h2\napply h0\napply h2\napply h1\nexact h1\nundo\napply h1\nexact h2\nshow\n' |
+    "$tmp/flp0-prove" --session "$session_src" > "$tmp/session.out" 2> "$tmp/session.err"
+grep -Fx 'PROVED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/session.err"
+diff -u "$here/session-v1.txt" "$tmp/session.out"
+status=0
+printf 'intro h0\n' | "$tmp/flp0-prove" --session "$session_src" > "$tmp/session.out" 2> "$tmp/session.err" || status=$?
+test "$status" = 3
+grep -Fx 'OPEN; NOT_PROVED' "$tmp/session.err"
+if grep -F PROVED "$tmp/session.out"; then exit 1; fi
+status=0
+printf 'intro h0\n' | "$tmp/flp0-prove" --session "ganai broda gi broda" > "$tmp/session.out" 2> /dev/null || status=$?
+test "$status" = 1
+test ! -s "$tmp/session.out"
+# Command budget: 256 lines (blank ones count) are fine, a 257th is LIMIT
+# with exit 4 even though the proof was already complete.
+id_src="lo du'u broda kei cu nibli lo du'u broda kei"
+status=0
+{ printf 'intro h0\nexact h0\n'; printf '%.0s\n' $(seq 254); } > "$tmp/session.in"
+test "$(wc -l < "$tmp/session.in")" -eq 256
+"$tmp/flp0-prove" --session "$id_src" < "$tmp/session.in" > "$tmp/session.out" 2> "$tmp/session.err" || status=$?
+test "$status" = 0
+if grep -F LIMIT "$tmp/session.out"; then exit 1; fi
+printf 'foo\n' >> "$tmp/session.in"
+status=0
+"$tmp/flp0-prove" --session "$id_src" < "$tmp/session.in" > "$tmp/session.out" 2> "$tmp/session.err" || status=$?
+test "$status" = 4
+grep -Fx LIMIT "$tmp/session.err"
+test "$(tail -n 1 "$tmp/session.out")" = "$(printf 'LIMIT\tcommand limit')"
+if grep -F RUST_VERIFIED "$tmp/session.err"; then exit 1; fi
+# A real client keeps stdin open and waits for each response.
+python3 - "$tmp/flp0-prove" "$id_src" <<'PY'
+import signal, subprocess, sys
+# A batch-only reader would block forever waiting for EOF; fail instead.
+signal.alarm(30)
+p = subprocess.Popen([sys.argv[1], "--session", sys.argv[2]], stdin=subprocess.PIPE,
+                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+def response():
+    lines = []
+    while True:
+        line = p.stdout.readline()
+        assert line, lines
+        if line == "READY\n":
+            return lines
+        lines.append(line.rstrip("\n"))
+def send(command):
+    p.stdin.write(command + "\n")
+    p.stdin.flush()
+    return response()
+first = response()
+assert first[0] == "ELABORATED" and first[-1].startswith("goal\t1\tP0 -> P0\t"), first
+assert send("exact h0")[:2] == ["> exact h0", "REJECTED\tunknown hypothesis h0"]
+r = send("exact missing\tna\x1bme")
+assert r[:2] == ["> exact missing\\u{9}na\\u{1b}me", "REJECTED\tunknown hypothesis missing\\u{9}na\\u{1b}me"], r
+assert r[2:] == first[1:], r
+r = send("intro h0")
+assert r[1] == "ACCEPTED" and r[-1] == "goal\t1\tP0\tbroda\t35..40\tbroda", r
+assert send("exact h0") == ["> exact h0", "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN"]
+assert send("undo")[1] == "UNDONE"
+assert send("exact h0")[1] == "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN"
+assert send("show") == ["> show", "REPLAY", "intro h0", "exact h0"]
+out, err = p.communicate()
+assert out == "" and err == "PROVED; RUST_VERIFIED; LEAN_NOT_RUN\n", (out, err)
+assert p.returncode == 0
+PY
+echo FLP0_SESSION_PASSED

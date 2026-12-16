@@ -3,10 +3,11 @@
 mod adapter;
 mod bridge;
 mod profile;
+mod session;
 use adapter::elaborate;
 use lojban_peg_rs::LojbanParser;
 use profile::Error;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 
 fn fail(failure: bridge::Failure) -> ! {
     let (label, code) = match failure {
@@ -42,8 +43,15 @@ fn main() {
         && !recheck
         && !model_export
         && args.next_if(|arg| arg == "--check-countermodel").is_some();
+    let session = !explain
+        && !model
+        && !export
+        && !recheck
+        && !model_export
+        && !model_check
+        && args.next_if(|arg| arg == "--session").is_some();
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel] 'canonical formula'");
+        eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session] 'canonical formula'");
         std::process::exit(2);
     };
     if args.next().is_some() {
@@ -61,6 +69,56 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if session {
+        // Interactive: each response is written and flushed before the next
+        // stdin line is read, so a client can wait for READY between commands.
+        let (mut state, first) =
+            session::Interactive::start(&parsed, &source).unwrap_or_else(|e| fail(e));
+        let mut stdout = std::io::stdout().lock();
+        let mut emit = |text: &str| {
+            stdout
+                .write_all(text.as_bytes())
+                .and_then(|()| stdout.flush())
+                .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        };
+        emit(&first);
+        let mut stdin = std::io::stdin().lock();
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            // Read at most one byte past the line budget so a long line is
+            // detected without buffering it.
+            let n = (&mut stdin)
+                .take(session::MAX_LINE_BYTES as u64 + 2)
+                .read_until(b'\n', &mut line)
+                .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+            if n == 0 {
+                break;
+            }
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            }
+            match state.line(&line).unwrap_or_else(|e| fail(e)) {
+                session::Reply::Ready(text) => emit(&text),
+                session::Reply::Stopped(text) => {
+                    emit(&text);
+                    break;
+                }
+            }
+        }
+        match state.status() {
+            session::Status::Proved => eprintln!("PROVED; RUST_VERIFIED; LEAN_NOT_RUN"),
+            session::Status::Open => {
+                eprintln!("OPEN; NOT_PROVED");
+                std::process::exit(3);
+            }
+            session::Status::Limit => {
+                eprintln!("LIMIT");
+                std::process::exit(4);
+            }
+        }
+        return;
+    }
     if export {
         let bytes = bridge::source_certificate(&parsed, &source).unwrap_or_else(|e| fail(e));
         std::io::stdout()

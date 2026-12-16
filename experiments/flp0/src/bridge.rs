@@ -29,7 +29,11 @@ fn checker_failure(error: lojban_proof::Error) -> Failure {
     }
 }
 
-fn lower(formula: &Formula, types: &mut Vec<Type>, depth: usize) -> Result<usize, Failure> {
+pub(crate) fn lower(
+    formula: &Formula,
+    types: &mut Vec<Type>,
+    depth: usize,
+) -> Result<usize, Failure> {
     if depth >= MAX_DEPTH {
         return Err(Failure::Limit);
     }
