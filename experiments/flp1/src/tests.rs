@@ -362,3 +362,25 @@ fn lean_candidate_generation_errors_are_operational() {
     assert!(matches!(error, crate::RunError::Operational(_)));
     assert_eq!(error.exit_code(), 5);
 }
+
+#[test]
+fn goal_trace_requires_a_proposition_but_no_proof() {
+    let d = parse("ko'a cu blanu .i go'i");
+    let first = goal_trace(&d, 0).unwrap();
+    let second = goal_trace(&d, 1).unwrap();
+    assert!(second.contains("reference\t"));
+    let nodes = |s: &str| {
+        s.lines()
+            .filter(|line| line.starts_with("node\t"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(nodes(&first), nodes(&second));
+    assert!(first.contains("\tApp\t"));
+    assert_eq!(goal_trace(&d, 2), Err(Verdict::Rejected));
+    let q = parse("ro bu'a ro da zo'u da cu bu'a");
+    assert!(goal_trace(&q, 0).unwrap().contains("\tPi\t"));
+    assert_ne!(rust_check(&q, 0), Verdict::Verified);
+    let ex = parse("su'o bu'a ro da zo'u da cu bu'a");
+    assert_eq!(goal_trace(&ex, 0), Err(Verdict::Unsupported));
+}

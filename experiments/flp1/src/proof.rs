@@ -356,6 +356,44 @@ fn cert_error(e: lojban_proof::certificate::Error) -> Verdict {
 // The caller obtains doc by elaborating exactly source and env in one
 // invocation. Rechecking deliberately never calls checked_declaration,
 // rust_check, or the proof search.
+fn lower_goal(doc: &Document, index: usize) -> R<(Arena, Id)> {
+    let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
+    let mut l = Lower {
+        arena: Arena::default(),
+        scope: vec![],
+    };
+    let goal = l.wrap(&parameters(doc), f, false)?;
+    Ok((l.arena, goal))
+}
+
+/// Check the selected proposition independently of proof synthesis.
+pub fn goal_trace(doc: &Document, index: usize) -> R<String> {
+    let (mut arena, root) = lower_goal(doc, index)?;
+    let prop = arena.push(Expr::Sort(0)).map_err(ir_error)?;
+    arena.check_closed(prop, root).map_err(ir_error)?;
+    let statement = &doc.statements[index];
+    let mut out = format!("FLP-1/v1\t{index}\t{:?}\t{root}\n", statement.span);
+    for edge in &statement.references {
+        writeln!(
+            out,
+            "reference\t{:?}\t{}\t{:?}",
+            edge.span, edge.target.ordinal, edge.target_span
+        )
+        .unwrap();
+    }
+    for (id, node) in arena.nodes()[..prop].iter().enumerate() {
+        let (tag, args) = match node {
+            Expr::Sort(n) => ("Sort", n.to_string()),
+            Expr::Var(n) => ("Var", n.to_string()),
+            Expr::Pi(a, b) => ("Pi", format!("{a},{b}")),
+            Expr::App(a, b) => ("App", format!("{a},{b}")),
+            Expr::Lam(..) | Expr::Global(_) => return Err(Verdict::Rejected),
+        };
+        writeln!(out, "node\t{id}\t{tag}\t{args}").unwrap();
+    }
+    Ok(out)
+}
+
 pub(crate) fn verify_bound(
     doc: &Document,
     index: usize,
@@ -386,15 +424,10 @@ pub(crate) fn verify_bound(
     {
         return Err(Verdict::Rejected);
     }
-    let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
-    let mut l = Lower {
-        arena: Arena::default(),
-        scope: vec![],
-    };
-    let goal = l.wrap(&parameters(doc), f, false)?;
+    let (arena, goal) = lower_goal(doc, index)?;
     let verified = certificate::verify(&bytes[24 + e + s..]).map_err(cert_error)?;
     if !verified
-        .matches_closed_goal(l.arena.nodes(), goal)
+        .matches_closed_goal(arena.nodes(), goal)
         .map_err(cert_error)?
     {
         return Err(Verdict::Rejected);

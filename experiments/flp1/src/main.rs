@@ -63,7 +63,7 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if args.len() != 4 {
         return Err(RunError::Usage(
-            "usage: flp1 explain|lean|rust|verify|certificate|bound-certificate|check-bound-certificate ENV INDEX SOURCE".into(),
+            "usage: flp1 explain-ir|explain|lean|rust|verify|certificate|bound-certificate|check-bound-certificate ENV INDEX SOURCE".into(),
         ));
     }
     // Reject special files before opening, and validate the opened handle too.
@@ -104,6 +104,15 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         .get(index)
         .ok_or_else(|| RunError::Input("statement out of range".into()))?;
     match args[0].as_str() {
+        "explain-ir" => {
+            let trace = proof::goal_trace(&doc, index).map_err(|v| match v {
+                proof::Verdict::Limit => RunError::Limit("IR_LIMIT".into()),
+                proof::Verdict::Unsupported => RunError::Input("IR_UNSUPPORTED_EXISTS".into()),
+                _ => RunError::Operational(format!("IR_FAILURE {v:?}")),
+            })?;
+            print!("{trace}");
+            eprintln!("RUST_GOAL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN");
+        }
         "explain" => {
             println!(
                 "{}\t{:?}\t{}",
