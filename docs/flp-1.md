@@ -83,3 +83,24 @@ References: CLL
 [subscripts (19.6)](https://la-lojban.github.io/uncll/uncll-1.2.13/xhtml_section_chunks/section-subscripts-general.html).
 The profile intentionally restricts the standard's contextual,
 implicit and more general forms.
+
+## Checked FLP-1 goal trace (#42)
+
+```sh
+printf "ko'a\t-\tA\nblanu\t-\tA\n" > target/goal-env
+bash experiments/flp1/run.sh target/peg explain-ir target/goal-env 0 "lo du'u ko'a cu blanu kei cu nibli lo du'u ko'a cu blanu kei"
+```
+
+The selected statement is lowered by the same function used to compare
+bound certificates. Rust checks that the closed goal has type Prop.
+No proof is synthesized and no Lean process runs. A well-formed goal may
+be unprovable. Existentials return IR_UNSUPPORTED_EXISTS with exit 3.
+
+[TSV v1](../experiments/flp1/goal-v1.tsv) starts with FLP-1/v1, statement
+index, half-open source byte range and root ID. Reference rows give the
+use span, target statement index and target span. Node rows list local
+arena ID, constructor and arguments. Sort takes a universe level, Var a
+de Bruijn index, Pi a domain and body, App a function and argument.
+The trace includes environment binders. Retain the exact input environment
+and source for interpretation. Spans identify statements and references,
+not every subexpression. IDs are local to this lowering.

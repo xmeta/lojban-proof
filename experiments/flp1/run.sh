@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# != 1 && $# != 5 ]]; then
-  echo 'usage: run.sh PEG [explain|verify|bound-certificate|check-bound-certificate ENV INDEX SOURCE]' >&2; exit 2
+  echo 'usage: run.sh PEG [explain-ir|explain|verify|bound-certificate|check-bound-certificate ENV INDEX SOURCE]' >&2; exit 2
 fi
 peg=$(realpath "$1")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -59,7 +59,7 @@ if [[ $# == 5 ]]; then
   case "$2" in
     explain) "$tmp/flp1" explain "$3" "$4" "$5";;
     verify) verify "$3" "$4" "$5";;
-    bound-certificate|check-bound-certificate) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
+    explain-ir|bound-certificate|check-bound-certificate) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
     *) exit 2;;
   esac
   exit 0
@@ -136,6 +136,9 @@ if cmp -s "$tmp/revision-a" "$tmp/revision-b"; then exit 1; fi
 # Recheck a source-and-environment-bound certificate in a fresh process.
 printf "ko'a\t-\tA\nblanu\t-\tA\n" > "$tmp/bound-env"
 bound_source="lo du'u ko'a cu blanu kei cu nibli lo du'u ko'a cu blanu kei"
+"$tmp/flp1" explain-ir "$tmp/bound-env" 0 "$bound_source" > "$tmp/goal" 2> "$tmp/goal-status"
+grep -Fx 'RUST_GOAL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN' "$tmp/goal-status"
+diff -u "$here/goal-v1.tsv" "$tmp/goal"
 "$tmp/flp1" bound-certificate "$tmp/bound-env" 0 "$bound_source" > "$tmp/bound.lpf"
 "$tmp/flp1" check-bound-certificate "$tmp/bound-env" 0 "$bound_source" < "$tmp/bound.lpf" > "$tmp/bound-status"
 grep -Fx 'BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/bound-status"
