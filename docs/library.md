@@ -30,14 +30,18 @@ SHA-256 of that encoding; `lock_entry` computes one but reviews nothing.
 `decode` reads a module file (the `LPMOD001` bytes) and `decode_lock` a
 lock file (`LPLOCK01`, then a u32 count and, per entry, name, u32 version
 and 32 hash bytes, ascending by name). Both treat the input as untrusted:
-the total size is bounded first (`MAX_MODULE_BYTES`, 935,008 bytes, and
+the total size is bounded first (`MAX_MODULE_BYTES`, 935,008 bytes, a conservative bound four bytes
+above the largest attainable module, and
 `MAX_LOCK_BYTES`, 26,636 bytes), every count is checked against the format's limits
 and against the bytes left for its records before anything is allocated, every length against the remaining input,
 and names are checked for length, UTF-8 and allowed bytes before they are
 compared. The decoded value must re-encode to exactly the input, so each
 module and lock has one accepted byte form and the lock hash is the hash
-of the bytes read. These functions take bytes; a caller reading files must bound its own
-reads (for example to these maxima) before calling them. `link_bytes`
+of the bytes read. `read_bounded(path, cap)` reads at most `cap` bytes and tries one more, so
+a longer file is `Limit` rather than truncated to a prefix that might
+itself decode; `link_files` reads the lock and each module that way,
+decoding each module as it is read with the same aggregate accounting.
+Callers passing bytes directly must bound their own reads the same way. `link_bytes`
 decodes a lock and module files, stops at
 the first module past the aggregate budgets, and links.
 

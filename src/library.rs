@@ -89,6 +89,8 @@ pub enum Error {
     LockMismatch(String),
     /// The kernel or trust audit rejected the flattened environment.
     Kernel(trust::Error),
+    /// A file could not be opened or read.
+    Io,
 }
 
 /// A qualified name in a linked library.
@@ -338,7 +340,9 @@ impl Reader<'_> {
 /// Smallest encoded name: a u32 length and one byte.
 const MIN_NAME: usize = 5;
 
-/// Longest accepted encoded module, in bytes (935,008). Every module `encode`
+/// Upper bound on an encoded module, in bytes (935,008). Conservative:
+/// node 0 cannot have two children, so the largest attainable module is
+/// four bytes shorter. Every module `encode`
 /// accepts fits: the largest name, imports, symbols, nodes and items.
 pub const MAX_MODULE_BYTES: usize = 8
     + (4 + MAX_NAME_BYTES)
@@ -497,19 +501,72 @@ pub fn link_bytes(modules: &[&[u8]], lock: &[u8]) -> Result<Linked, Error> {
     let lock = decode_lock(lock)?;
     // Stop at the first module past the aggregate budgets, so at most one
     // module's worth of decoding happens beyond what `link` would accept.
-    let (mut nodes, mut items, mut symbols) = (0usize, 0usize, 0usize);
+    let mut totals = Totals::default();
     let mut decoded = Vec::with_capacity(modules.len());
     for bytes in modules {
         let m = decode(bytes)?;
-        nodes += m.nodes.len();
-        items += m.items.len();
-        symbols += m.symbols.len();
-        if nodes > MAX_TOTAL_NODES || items > MAX_TOTAL_ITEMS || symbols > MAX_TOTAL_SYMBOLS {
-            return Err(Error::Limit);
-        }
+        totals.add(&m)?;
         decoded.push(m);
     }
     link(&decoded, &lock)
+}
+
+/// Read at most `cap` bytes from `path`. One byte more is attempted, so a
+/// longer file is `Limit` rather than silently truncated to a prefix that
+/// might itself decode. An unreadable path is `Io`.
+pub fn read_bounded(path: &std::path::Path, cap: usize) -> Result<Vec<u8>, Error> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|_| Error::Io)?;
+    let mut bytes = Vec::new();
+    file.take(cap as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Io)?;
+    if bytes.len() > cap {
+        return Err(Error::Limit);
+    }
+    Ok(bytes)
+}
+
+/// Read module files and a lock file with bounded reads, then
+/// `link_bytes`. Paths are taken as given; nothing is resolved relative to
+/// a module's content.
+pub fn link_files(modules: &[&std::path::Path], lock: &std::path::Path) -> Result<Linked, Error> {
+    if modules.len() > MAX_MODULES {
+        return Err(Error::Limit);
+    }
+    let lock = decode_lock(&read_bounded(lock, MAX_LOCK_BYTES)?)?;
+    // Decode each file as it is read, with the same aggregate accounting
+    // as `link_bytes`, so at most one file beyond the budgets is held.
+    let mut totals = Totals::default();
+    let mut decoded = Vec::with_capacity(modules.len());
+    for path in modules {
+        let m = decode(&read_bounded(path, MAX_MODULE_BYTES)?)?;
+        totals.add(&m)?;
+        decoded.push(m);
+    }
+    link(&decoded, &lock)
+}
+
+#[derive(Default)]
+struct Totals {
+    nodes: usize,
+    items: usize,
+    symbols: usize,
+}
+
+impl Totals {
+    fn add(&mut self, m: &Module) -> Result<(), Error> {
+        self.nodes += m.nodes.len();
+        self.items += m.items.len();
+        self.symbols += m.symbols.len();
+        if self.nodes > MAX_TOTAL_NODES
+            || self.items > MAX_TOTAL_ITEMS
+            || self.symbols > MAX_TOTAL_SYMBOLS
+        {
+            return Err(Error::Limit);
+        }
+        Ok(())
+    }
 }
 
 /// The lock entry for a module as supplied. Producing a lock is not a

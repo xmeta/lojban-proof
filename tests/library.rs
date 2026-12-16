@@ -642,3 +642,52 @@ fn lock_files_reject_trailing_bytes_and_every_mutation_is_caught() {
         }
     }
 }
+
+#[test]
+fn files_are_read_with_bounded_reads_and_appended_bytes_are_rejected() {
+    use library::{encode_lock, link_files, read_bounded, MAX_LOCK_BYTES};
+    let dir = fresh_dir();
+    let modules = vec![logic(), user("app", &["logic"])];
+    let logic_path = dir.join("logic.lpm");
+    let app_path = dir.join("app.lpm");
+    let lock_path = dir.join("lock.lpl");
+    std::fs::write(&logic_path, encode(&modules[0]).unwrap()).unwrap();
+    std::fs::write(&app_path, encode(&modules[1]).unwrap()).unwrap();
+    let lock_bytes = encode_lock(&lock(&modules)).unwrap();
+    std::fs::write(&lock_path, &lock_bytes).unwrap();
+    let l = link_files(&[&app_path, &logic_path], &lock_path).unwrap();
+    assert_eq!(
+        l.declarations(),
+        link(&modules, &lock(&modules)).unwrap().declarations()
+    );
+    // Exactly at the cap is read; one byte more is a limit, not a prefix.
+    let n = lock_bytes.len();
+    assert_eq!(read_bounded(&lock_path, n).unwrap(), lock_bytes);
+    assert_eq!(read_bounded(&lock_path, n - 1).unwrap_err(), Error::Limit);
+    // A maximal-size lock file with an appended byte is not truncated.
+    let mut padded = vec![0u8; MAX_LOCK_BYTES + 1];
+    padded[..n].copy_from_slice(&lock_bytes);
+    std::fs::write(&lock_path, &padded).unwrap();
+    assert_eq!(
+        link_files(&[&app_path, &logic_path], &lock_path).unwrap_err(),
+        Error::Limit
+    );
+    // Appended bytes within the cap are rejected by the decoder.
+    let mut longer = lock_bytes.clone();
+    longer.push(0);
+    std::fs::write(&lock_path, &longer).unwrap();
+    assert_eq!(
+        link_files(&[&app_path, &logic_path], &lock_path).unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        link_files(&[&dir.join("missing.lpm")], &lock_path).unwrap_err(),
+        Error::Malformed
+    );
+    std::fs::write(&lock_path, &lock_bytes).unwrap();
+    assert_eq!(
+        link_files(&[&dir.join("missing.lpm")], &lock_path).unwrap_err(),
+        Error::Io
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
