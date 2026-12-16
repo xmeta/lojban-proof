@@ -401,3 +401,129 @@ fn item_budget_and_lock_identity() {
     unnamed.name = String::new();
     assert_eq!(lock_entry(&unnamed).unwrap_err(), Error::Malformed);
 }
+
+#[test]
+fn module_and_lock_files_round_trip_and_link_from_another_directory() {
+    use library::{decode, decode_lock, encode_lock, link_bytes};
+    let modules = vec![logic(), user("app", &["logic"])];
+    let l = lock(&modules);
+    let dir = std::env::temp_dir().join(format!("lp-library-{}", std::process::id()));
+    let a = dir.join("a");
+    let b = dir.join("b");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    for m in &modules {
+        std::fs::write(a.join(format!("{}.lpm", m.name)), encode(m).unwrap()).unwrap();
+    }
+    std::fs::write(a.join("lock.lpl"), encode_lock(&l).unwrap()).unwrap();
+    // Copy to another directory and link only from the bytes there.
+    for f in ["logic.lpm", "app.lpm", "lock.lpl"] {
+        std::fs::copy(a.join(f), b.join(f)).unwrap();
+    }
+    let read = |f: &str| std::fs::read(b.join(f)).unwrap();
+    let (logic_bytes, app_bytes) = (read("logic.lpm"), read("app.lpm"));
+    let from_files = link_bytes(&[&app_bytes, &logic_bytes], &read("lock.lpl")).unwrap();
+    let in_memory = link(&modules, &l).unwrap();
+    assert_eq!(from_files.declarations(), in_memory.declarations());
+    assert_eq!(from_files.nodes(), in_memory.nodes());
+    assert_eq!(from_files.names(), in_memory.names());
+    assert_eq!(from_files.lock(), in_memory.lock());
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(decode(&logic_bytes).unwrap(), logic());
+    assert_eq!(decode_lock(&encode_lock(&l).unwrap()).unwrap(), l);
+    // A changed byte in a module file no longer matches the lock.
+    let mut edited = logic_bytes.clone();
+    let at = edited.len() - 10; // public flag of the last item (a definition)
+    assert_eq!(edited[at], 1);
+    edited[at] = 0;
+    assert_eq!(
+        link_bytes(&[&edited, &app_bytes], &encode_lock(&l).unwrap()).unwrap_err(),
+        Error::LockMismatch("logic".into())
+    );
+}
+
+#[test]
+fn untrusted_bytes_are_rejected_without_large_allocation() {
+    use library::{decode, decode_lock, encode_lock, MAX_LOCK_BYTES, MAX_MODULE_BYTES};
+    let good = encode(&logic()).unwrap();
+    // Every strict prefix and any trailing byte.
+    for n in 0..good.len() {
+        assert!(decode(&good[..n]).is_err(), "prefix {n}");
+    }
+    let mut longer = good.clone();
+    longer.push(0);
+    assert_eq!(decode(&longer).unwrap_err(), Error::Malformed);
+    // Wrong magic.
+    let mut bad = good.clone();
+    bad[7] = b'2';
+    assert_eq!(decode(&bad).unwrap_err(), Error::Malformed);
+    // A huge name length or count is refused before allocating.
+    let mut bad = good.clone();
+    bad[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(decode(&bad).unwrap_err(), Error::Malformed);
+    let name_end = 8 + 4 + "logic".len();
+    let imports_at = name_end + 4;
+    let mut bad = good.clone();
+    bad[imports_at..imports_at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(decode(&bad).unwrap_err(), Error::Limit);
+    // A name that is not UTF-8, or has a forbidden byte.
+    let mut bad = good.clone();
+    bad[12] = 0xff;
+    assert_eq!(decode(&bad).unwrap_err(), Error::Malformed);
+    let mut bad = good.clone();
+    bad[12] = b' ';
+    assert_eq!(decode(&bad).unwrap_err(), Error::Malformed);
+    // Unknown symbol tag (the first symbol follows the empty import list).
+    let mut bad = good.clone();
+    bad[imports_at + 8] = 7;
+    assert_eq!(decode(&bad).unwrap_err(), Error::Malformed);
+    // Oversized inputs are refused before parsing.
+    assert_eq!(
+        decode(&vec![0; MAX_MODULE_BYTES + 1]).unwrap_err(),
+        Error::Limit
+    );
+    assert_eq!(
+        decode_lock(&vec![0; MAX_LOCK_BYTES + 1]).unwrap_err(),
+        Error::Limit
+    );
+    // A lock file must be canonical: unsorted entries are rejected.
+    let modules = vec![logic(), user("app", &["logic"])];
+    let l = lock(&modules);
+    let bytes = encode_lock(&l).unwrap();
+    for n in 0..bytes.len() {
+        assert!(decode_lock(&bytes[..n]).is_err(), "lock prefix {n}");
+    }
+    let mut swapped = l.clone();
+    swapped.swap(0, 1);
+    assert_eq!(encode_lock(&swapped).unwrap_err(), Error::Malformed);
+    let mut forged = b"LPLOCK01".to_vec();
+    forged.extend_from_slice(&2u32.to_le_bytes());
+    for e in [&l[1], &l[0]] {
+        forged.extend_from_slice(&(e.name.len() as u32).to_le_bytes());
+        forged.extend_from_slice(e.name.as_bytes());
+        forged.extend_from_slice(&e.version.to_le_bytes());
+        forged.extend_from_slice(&e.hash);
+    }
+    assert_eq!(decode_lock(&forged).unwrap_err(), Error::Malformed);
+    // The maximal module encodings fit the declared byte bound.
+    let mut big = logic();
+    big.name = "m".repeat(library::MAX_NAME_BYTES);
+    assert!(encode(&big).unwrap().len() <= MAX_MODULE_BYTES);
+}
+
+#[test]
+fn every_single_byte_change_is_rejected_or_changes_the_hash() {
+    use library::decode;
+    let good = encode(&user("app", &["logic"])).unwrap();
+    let hash = sha256(&good);
+    for i in 0..good.len() {
+        for delta in [1u8, 0x80] {
+            let mut b = good.clone();
+            b[i] = b[i].wrapping_add(delta);
+            if let Ok(m) = decode(&b) {
+                assert_ne!(lock_entry(&m).unwrap().hash, hash, "byte {i}");
+                assert_eq!(encode(&m).unwrap(), b);
+            }
+        }
+    }
+}
