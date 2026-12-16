@@ -7,7 +7,7 @@ mod session;
 use adapter::elaborate;
 use lojban_peg_rs::LojbanParser;
 use profile::Error;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 
 fn fail(failure: bridge::Failure) -> ! {
     let (label, code) = match failure {
@@ -70,23 +70,53 @@ fn main() {
         }
     };
     if session {
-        // Tactic lines come from stdin; the transcript goes to stdout.
-        let mut commands = String::new();
-        std::io::stdin()
-            .take(65_537)
-            .read_to_string(&mut commands)
-            .unwrap_or_else(|_| fail(bridge::Failure::Internal));
-        if commands.len() > 65_536 {
-            fail(bridge::Failure::Limit);
+        // Interactive: each response is written and flushed before the next
+        // stdin line is read, so a client can wait for READY between commands.
+        let (mut state, first) =
+            session::Interactive::start(&parsed, &source).unwrap_or_else(|e| fail(e));
+        let mut stdout = std::io::stdout().lock();
+        let mut emit = |text: &str| {
+            stdout
+                .write_all(text.as_bytes())
+                .and_then(|()| stdout.flush())
+                .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        };
+        emit(&first);
+        let mut stdin = std::io::stdin().lock();
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            // Read at most one byte past the line budget so a long line is
+            // detected without buffering it.
+            let n = (&mut stdin)
+                .take(session::MAX_LINE_BYTES as u64 + 2)
+                .read_until(b'\n', &mut line)
+                .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+            if n == 0 {
+                break;
+            }
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            }
+            match state.line(&line).unwrap_or_else(|e| fail(e)) {
+                session::Reply::Ready(text) => emit(&text),
+                session::Reply::Stopped(text) => {
+                    emit(&text);
+                    break;
+                }
+            }
         }
-        let (transcript, proved) =
-            session::run(&parsed, &source, &commands).unwrap_or_else(|e| fail(e));
-        print!("{transcript}");
-        if !proved {
-            eprintln!("OPEN; NOT_PROVED");
-            std::process::exit(3);
+        match state.status() {
+            session::Status::Proved => eprintln!("PROVED; RUST_VERIFIED; LEAN_NOT_RUN"),
+            session::Status::Open => {
+                eprintln!("OPEN; NOT_PROVED");
+                std::process::exit(3);
+            }
+            session::Status::Limit => {
+                eprintln!("LIMIT");
+                std::process::exit(4);
+            }
         }
-        eprintln!("PROVED; RUST_VERIFIED; LEAN_NOT_RUN");
         return;
     }
     if export {

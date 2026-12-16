@@ -13,6 +13,8 @@ use lojban_proof::{check, Rule, Term, Type, TypeId};
 
 pub(crate) const MAX_COMMANDS: usize = 256;
 pub(crate) const MAX_HYPOTHESES: usize = 16;
+/// Longest accepted input line in bytes, excluding the newline.
+pub(crate) const MAX_LINE_BYTES: usize = 256;
 const MAX_OUTPUT: usize = 1 << 20;
 
 #[derive(Clone, Debug)]
@@ -228,56 +230,144 @@ impl Session<'_> {
     }
 }
 
-/// Run a session over validated FLP-0 source. Each command line is a tactic,
-/// `undo` (drop the last accepted tactic) or `show` (print the replay). A
-/// rejected tactic leaves the last accepted prefix unchanged. Returns the
-/// transcript and whether the kernel verified a complete proof.
-pub(crate) fn run(
-    parsed: &Parsed,
-    source: &str,
-    commands: &str,
-) -> Result<(String, bool), Failure> {
-    let mut types = Vec::new();
-    let root = lower(&parsed.formula, &mut types, 0)?;
-    if types.len() != parsed.spans.len() || parsed.spans[root] != (0..source.len()) {
-        return Err(Failure::Internal);
+/// Final state of a session when its input ends or a limit stops it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// The kernel checked a complete proof and no later `undo` reopened it.
+    Proved,
+    /// Input ended with the proof still open (not a claim of falsity).
+    Open,
+    /// A command, line or output budget was exceeded; never a success.
+    Limit,
+}
+
+/// One response to one input line.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Reply {
+    /// Output for this line, ending with `READY`; more input is accepted.
+    Ready(String),
+    /// Output for this line, ending with a `LIMIT` record. The session is over.
+    Stopped(String),
+}
+
+/// Escape control characters and backslashes so a command echo is one record.
+fn escape(command: &str) -> String {
+    let mut out = String::with_capacity(command.len());
+    for c in command.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", c as u32)),
+            c => out.push(c),
+        }
     }
-    let mut s = Session {
-        types,
-        root,
-        parsed,
-        source,
-        out: String::new(),
-    };
-    let mut history = vec![State {
-        goals: vec![Goal {
-            hyps: vec![],
-            target: root,
-        }],
-        solutions: vec![None],
-        open: vec![0],
-        steps: vec![],
-    }];
-    s.push("ELABORATED\n")?;
-    s.report(&history[0])?;
-    let mut verified = false;
-    for (n, line) in commands.lines().enumerate() {
-        if n >= MAX_COMMANDS {
-            s.push("LIMIT\tcommand limit\n")?;
-            return Ok((s.out, false));
+    out
+}
+
+/// An incremental session over validated FLP-0 source. Each input line is a
+/// tactic, `undo` (drop the last accepted tactic) or `show` (print the
+/// replay). A rejected tactic leaves the last accepted prefix unchanged.
+/// Every line, blank ones included, counts towards [`MAX_COMMANDS`].
+pub(crate) struct Interactive<'a> {
+    session: Session<'a>,
+    history: Vec<State>,
+    verified: bool,
+    lines: usize,
+    emitted: usize,
+    stopped: bool,
+}
+
+impl<'a> Interactive<'a> {
+    /// Elaborate the goal and return the session with its initial state.
+    pub(crate) fn start(parsed: &'a Parsed, source: &'a str) -> Result<(Self, String), Failure> {
+        let mut types = Vec::new();
+        let root = lower(&parsed.formula, &mut types, 0)?;
+        if types.len() != parsed.spans.len() || parsed.spans[root] != (0..source.len()) {
+            return Err(Failure::Internal);
         }
-        let command = line.trim_end_matches('\r');
-        if command.is_empty() {
-            continue;
+        let mut me = Interactive {
+            session: Session {
+                types,
+                root,
+                parsed,
+                source,
+                out: String::new(),
+            },
+            history: vec![State {
+                goals: vec![Goal {
+                    hyps: vec![],
+                    target: root,
+                }],
+                solutions: vec![None],
+                open: vec![0],
+                steps: vec![],
+            }],
+            verified: false,
+            lines: 0,
+            emitted: 0,
+            stopped: false,
+        };
+        me.session.push("ELABORATED\n")?;
+        let first = me.history[0].clone();
+        me.session.report(&first)?;
+        me.session.push("READY\n")?;
+        let out = me.take()?;
+        Ok((me, out))
+    }
+
+    fn take(&mut self) -> Result<String, Failure> {
+        let out = std::mem::take(&mut self.session.out);
+        self.emitted += out.len();
+        if self.emitted > MAX_OUTPUT {
+            return Err(Failure::Limit);
         }
-        let current = history.last().ok_or(Failure::Internal)?.clone();
-        s.push(&format!("> {command}\n"))?;
+        Ok(out)
+    }
+
+    fn stop(&mut self, reason: &str) -> Result<Reply, Failure> {
+        self.stopped = true;
+        self.verified = false;
+        self.session.out.clear();
+        self.session.push(&format!("LIMIT\t{reason}\n"))?;
+        Ok(Reply::Stopped(self.take()?))
+    }
+
+    /// Process one line, without its `\n`. A trailing `\r` is ignored.
+    pub(crate) fn line(&mut self, raw: &[u8]) -> Result<Reply, Failure> {
+        if self.stopped {
+            return Err(Failure::Internal);
+        }
+        if self.lines >= MAX_COMMANDS {
+            return self.stop("command limit");
+        }
+        self.lines += 1;
+        if raw.len() > MAX_LINE_BYTES {
+            return self.stop("line limit");
+        }
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if raw.is_empty() {
+            self.session.push("READY\n")?;
+            return Ok(Reply::Ready(self.take()?));
+        }
+        let Ok(command) = std::str::from_utf8(raw) else {
+            self.session
+                .push("> \u{fffd}\nREJECTED\tcommand is not UTF-8\nREADY\n")?;
+            return Ok(Reply::Ready(self.take()?));
+        };
+        self.command(command)?;
+        self.session.push("READY\n")?;
+        Ok(Reply::Ready(self.take()?))
+    }
+
+    fn command(&mut self, command: &str) -> Result<(), Failure> {
+        let s = &mut self.session;
+        let current = self.history.last().ok_or(Failure::Internal)?.clone();
+        s.push(&format!("> {}\n", escape(command)))?;
         match command {
-            "undo" if history.len() > 1 => {
-                history.pop();
-                verified = false;
+            "undo" if self.history.len() > 1 => {
+                self.history.pop();
+                self.verified = false;
                 s.push("UNDONE\n")?;
-                let state = history.last().ok_or(Failure::Internal)?.clone();
+                let state = self.history.last().ok_or(Failure::Internal)?.clone();
                 s.report(&state)?;
             }
             "undo" => s.push("REJECTED\tnothing to undo\n")?,
@@ -301,7 +391,7 @@ pub(crate) fn run(
                         match check(&s.types, &terms, s.root, proof) {
                             Ok(()) => {
                                 s.push("PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n")?;
-                                verified = true;
+                                self.verified = true;
                             }
                             Err(lojban_proof::Error::Limit) => return Err(Failure::Limit),
                             Err(_) => return Err(Failure::CheckerRejected),
@@ -310,12 +400,43 @@ pub(crate) fn run(
                         s.push("ACCEPTED\n")?;
                         s.report(&next)?;
                     }
-                    history.push(next);
+                    self.history.push(next);
                 }
             },
         }
+        Ok(())
     }
-    Ok((s.out, verified))
+
+    /// Status if input ended now.
+    pub(crate) fn status(&self) -> Status {
+        match (self.stopped, self.verified) {
+            (true, _) => Status::Limit,
+            (false, true) => Status::Proved,
+            (false, false) => Status::Open,
+        }
+    }
+}
+
+/// Batch form: feed every line of `commands` and return the transcript and
+/// final status. Used by tests; the CLI drives [`Interactive`] line by line.
+#[cfg(test)]
+pub(crate) fn run(
+    parsed: &Parsed,
+    source: &str,
+    commands: &str,
+) -> Result<(String, Status), Failure> {
+    let (mut session, mut out) = Interactive::start(parsed, source)?;
+    for line in commands.split_inclusive('\n') {
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        match session.line(line.as_bytes())? {
+            Reply::Ready(text) => out.push_str(&text),
+            Reply::Stopped(text) => {
+                out.push_str(&text);
+                break;
+            }
+        }
+    }
+    Ok((out, session.status()))
 }
 
 #[cfg(test)]
@@ -340,26 +461,16 @@ mod tests {
     #[test]
     fn identity_maps_goals_to_source_and_needs_the_kernel() {
         let (p, src) = identity();
-        let (out, ok) = run(&p, src, "exact h0\nintro h0\nexact h0\nshow\n").unwrap();
-        assert!(ok);
-        let expected = "ELABORATED\n\
-OPEN\t1\n\
-goal\t1\tP0 -> P0\tlo du'u broda kei cu nibli lo du'u broda kei\t0..44\tlo du'u broda kei cu nibli lo du'u broda kei\n\
-> exact h0\n\
-REJECTED\tunknown hypothesis h0\n\
-OPEN\t1\n\
-goal\t1\tP0 -> P0\tlo du'u broda kei cu nibli lo du'u broda kei\t0..44\tlo du'u broda kei cu nibli lo du'u broda kei\n\
-> intro h0\n\
-ACCEPTED\n\
-OPEN\t1\n\
-hyp\t1\th0\tP0\tbroda\t8..13\tbroda\n\
-goal\t1\tP0\tbroda\t35..40\tbroda\n\
-> exact h0\n\
-PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n\
-> show\n\
-REPLAY\n\
-intro h0\n\
-exact h0\n";
+        let (out, status) = run(&p, src, "exact h0\nintro h0\nexact h0\nshow\n").unwrap();
+        assert_eq!(status, Status::Proved);
+        let goal = "goal\t1\tP0 -> P0\tlo du'u broda kei cu nibli lo du'u broda kei\t0..44\tlo du'u broda kei cu nibli lo du'u broda kei\n";
+        let expected = format!(
+            "ELABORATED\nOPEN\t1\n{goal}READY\n\
+> exact h0\nREJECTED\tunknown hypothesis h0\nOPEN\t1\n{goal}READY\n\
+> intro h0\nACCEPTED\nOPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\nREADY\n\
+> exact h0\nPROVED\tRUST_VERIFIED; LEAN_NOT_RUN\nREADY\n\
+> show\nREPLAY\nintro h0\nexact h0\nREADY\n"
+        );
         assert_eq!(out, expected);
     }
 
@@ -376,19 +487,20 @@ exact h0\n";
             spans: vec![0..1, 1..2, 0..2, 3..4, 4..5, 3..5, 0..src.len()],
         };
         let script = "intro h0\nintro h1\napply h1\napply h0\nexact h0\nundo\napply h0\nexact h1\n";
-        let (out, ok) = run(&p, src, script).unwrap();
-        assert!(ok, "{out}");
+        let (out, status) = run(&p, src, script).unwrap();
+        assert_eq!(status, Status::Proved, "{out}");
         assert!(out.contains("> apply h1\nREJECTED\th1 is not an implication (nibli)\n"));
         assert!(out.contains("> apply h0\nACCEPTED\nOPEN\t1\n"));
         assert!(out.contains("goal\t1\tP1\tbrode\t0..1\t0\n"));
         assert!(out.contains("> exact h0\nREJECTED\th0 does not have the goal's type\n"));
         assert!(out.contains("> undo\nUNDONE\n"));
-        assert!(out.ends_with("> exact h1\nPROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n"));
+        assert!(out.ends_with("> exact h1\nPROVED\tRUST_VERIFIED; LEAN_NOT_RUN\nREADY\n"));
     }
 
     #[test]
     fn rejections_never_prove_and_limits_are_reported() {
         let (p, src) = identity();
+        let state = "OPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\nREADY\n";
         for script in [
             "",
             "intro h0",
@@ -399,21 +511,86 @@ exact h0\n";
             "foo\n",
             "undo\n",
         ] {
-            let (out, ok) = run(&p, src, script).unwrap();
-            assert!(!ok, "{script}: {out}");
+            let (out, status) = run(&p, src, script).unwrap();
+            assert_eq!(status, Status::Open, "{script}: {out}");
             assert!(!out.contains("PROVED"), "{script}");
         }
         let (out, _) = run(&p, src, "intro h0\nintro h1\n").unwrap();
-        assert!(out.ends_with("REJECTED\tgoal is not an implication (nibli)\nOPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\n"));
+        assert!(out.ends_with(&format!(
+            "REJECTED\tgoal is not an implication (nibli)\n{state}"
+        )));
         // Undoing the last step of a finished proof reopens the goal.
-        let (out, ok) = run(&p, src, "intro h0\nexact h0\nundo\n").unwrap();
-        assert!(!ok);
-        assert!(out.ends_with("> undo\nUNDONE\nOPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\n"));
+        let (out, status) = run(&p, src, "intro h0\nexact h0\nundo\n").unwrap();
+        assert_eq!(status, Status::Open);
+        assert!(out.ends_with(&format!("> undo\nUNDONE\n{state}")));
         let (out, _) = run(&p, src, "intro h0\nexact h0\nexact h0\n").unwrap();
-        assert!(out.ends_with("REJECTED\tno open goal\n"));
-        let many = "foo\n".repeat(MAX_COMMANDS + 1);
-        let (out, ok) = run(&p, src, &many).unwrap();
-        assert!(!ok);
-        assert!(out.ends_with("LIMIT\tcommand limit\n"));
+        assert!(out.ends_with("REJECTED\tno open goal\nREADY\n"));
+    }
+
+    #[test]
+    fn command_budget_is_a_limit_even_after_a_proof() {
+        let (p, src) = identity();
+        // Exactly MAX_COMMANDS lines, blank lines included, is accepted.
+        let fill = "\n".repeat(MAX_COMMANDS - 2);
+        let (out, status) = run(&p, src, &format!("intro h0\nexact h0\n{fill}")).unwrap();
+        assert_eq!(status, Status::Proved);
+        assert!(!out.contains("LIMIT"));
+        // One more line stops the session and withdraws the success.
+        let (out, status) = run(&p, src, &format!("intro h0\nexact h0\n{fill}foo\n")).unwrap();
+        assert_eq!(status, Status::Limit);
+        assert!(out.contains("PROVED\t"));
+        assert!(out.ends_with("READY\nLIMIT\tcommand limit\n"));
+        assert!(!out.contains("> foo"));
+        let (_, status) = run(&p, src, &"foo\n".repeat(MAX_COMMANDS + 1)).unwrap();
+        assert_eq!(status, Status::Limit);
+        let (_, status) = run(&p, src, &"foo\n".repeat(MAX_COMMANDS)).unwrap();
+        assert_eq!(status, Status::Open);
+    }
+
+    #[test]
+    fn long_lines_control_characters_and_crlf() {
+        let (p, src) = identity();
+        let long = "x".repeat(MAX_LINE_BYTES);
+        let (out, status) = run(&p, src, &format!("{long}\n")).unwrap();
+        assert_eq!(status, Status::Open);
+        assert!(out.contains("REJECTED\texpected"));
+        let (out, status) = run(&p, src, &format!("intro h0\nexact h0\n{long}x\n")).unwrap();
+        assert_eq!(status, Status::Limit);
+        assert!(out.ends_with("LIMIT\tline limit\n"));
+        let (out, _) = run(&p, src, "intro\th0\nfoo\\bar\u{1b}\n").unwrap();
+        assert!(out.contains("> intro\\u{9}h0\nREJECTED\t"));
+        assert!(out.contains("> foo\\\\bar\\u{1b}\nREJECTED\t"));
+        for line in out.lines() {
+            assert!(!line.contains('\u{1b}'));
+        }
+        let (_, status) = run(&p, src, "intro h0\r\nexact h0\r\n").unwrap();
+        assert_eq!(status, Status::Proved);
+        let (mut session, _) = Interactive::start(&p, src).unwrap();
+        let Reply::Ready(out) = session.line(b"intro \xff").unwrap() else {
+            panic!("stopped");
+        };
+        assert_eq!(out, "> \u{fffd}\nREJECTED\tcommand is not UTF-8\nREADY\n");
+        assert_eq!(session.status(), Status::Open);
+    }
+
+    #[test]
+    fn each_line_answers_before_the_next_is_read() {
+        let (p, src) = identity();
+        let (mut session, first) = Interactive::start(&p, src).unwrap();
+        assert!(first.starts_with("ELABORATED\nOPEN\t1\ngoal\t1\tP0 -> P0\t"));
+        assert!(first.ends_with("READY\n"));
+        let Reply::Ready(out) = session.line(b"intro h0").unwrap() else {
+            panic!("stopped");
+        };
+        assert!(out.ends_with("goal\t1\tP0\tbroda\t35..40\tbroda\nREADY\n"));
+        assert_eq!(session.status(), Status::Open);
+        let Reply::Ready(out) = session.line(b"exact h0").unwrap() else {
+            panic!("stopped");
+        };
+        assert_eq!(
+            out,
+            "> exact h0\nPROVED\tRUST_VERIFIED; LEAN_NOT_RUN\nREADY\n"
+        );
+        assert_eq!(session.status(), Status::Proved);
     }
 }
