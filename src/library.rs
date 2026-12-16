@@ -274,7 +274,10 @@ impl<'a> TheoremIndex<'a> {
     /// The query may be any checked declaration, including a postulate or
     /// private declaration; the result never contains either. A different
     /// type with the same normal form need not match.
-    pub fn matching_theorems(&self, declaration: usize) -> Result<Vec<TheoremCandidate<'a>>, Error> {
+    pub fn matching_theorems(
+        &self,
+        declaration: usize,
+    ) -> Result<Vec<TheoremCandidate<'a>>, Error> {
         let declaration = self
             .library
             .declarations()
