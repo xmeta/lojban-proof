@@ -11,6 +11,7 @@ pub mod countermodel;
 pub mod dependent;
 pub mod finite_model;
 pub mod inductive;
+pub mod library;
 pub mod shared_ir;
 pub mod structural;
 pub mod trust;

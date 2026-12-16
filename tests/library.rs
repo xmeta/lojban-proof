@@ -1,0 +1,309 @@
+use lojban_proof::dependent::{Declaration, Definition, Expr::*};
+use lojban_proof::library::{
+    self, encode, link, lock_entry, sha256, Error, Item, LockEntry, Module, Symbol,
+};
+use lojban_proof::trust::{self, Kind};
+
+fn hex(h: [u8; 32]) -> String {
+    h.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn imported(module: &str, name: &str) -> Symbol {
+    Symbol::Imported {
+        module: module.into(),
+        name: name.into(),
+    }
+}
+
+fn item(name: &str, public: bool, declaration: Declaration) -> Item {
+    Item {
+        name: name.into(),
+        public,
+        declaration,
+    }
+}
+
+fn def(ty: usize, value: usize) -> Declaration {
+    Declaration::Definition(Definition { ty, value })
+}
+
+/// P : Prop (a parameter) and id : P -> P := fun x => x.
+fn logic() -> Module {
+    Module {
+        name: "logic".into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![Symbol::Local(0)],
+        nodes: vec![Sort(0), Global(0), Pi(1, 1), Var(0), Lam(1, 3)],
+        items: vec![
+            item("P", true, Declaration::Postulate { ty: 0 }),
+            item("id", true, def(2, 4)),
+        ],
+    }
+}
+
+/// A module that restates logic.id under its own name.
+fn user(name: &str, imports: &[&str]) -> Module {
+    Module {
+        name: name.into(),
+        version: 1,
+        imports: imports.iter().map(|s| s.to_string()).collect(),
+        symbols: vec![imported("logic", "P"), imported("logic", "id")],
+        nodes: vec![Global(0), Pi(0, 0), Global(1)],
+        items: vec![item("same", true, def(1, 2))],
+    }
+}
+
+fn lock(modules: &[Module]) -> Vec<LockEntry> {
+    let mut l: Vec<_> = modules.iter().map(|m| lock_entry(m).unwrap()).collect();
+    l.sort_by(|a, b| a.name.cmp(&b.name));
+    l
+}
+
+#[test]
+fn sha256_matches_fips_vectors() {
+    assert_eq!(
+        hex(sha256(b"")),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        hex(sha256(b"abc")),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        hex(sha256(
+            b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+        )),
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    );
+    assert_eq!(
+        hex(sha256(&vec![b'a'; 1_000_000])),
+        "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+    );
+}
+
+#[test]
+fn diamond_links_once_in_dependency_order_with_trust_report() {
+    let top = Module {
+        name: "top".into(),
+        version: 3,
+        imports: vec!["left".into(), "right".into()],
+        symbols: vec![imported("left", "same"), imported("right", "same")],
+        nodes: vec![],
+        items: vec![],
+    };
+    let modules = vec![
+        top,
+        user("right", &["logic"]),
+        user("left", &["logic"]),
+        logic(),
+    ];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    assert_eq!(l.order, ["logic", "left", "right", "top"]);
+    // logic precedes both users; top is last; each module appears once.
+    let pos = |m: &str| l.order.iter().position(|x| x == m).unwrap();
+    assert!(pos("logic") < pos("left") && pos("logic") < pos("right"));
+    assert_eq!(pos("top"), 3);
+    assert_eq!(l.names.len(), 4);
+    let p = l.lookup("logic", "P").unwrap();
+    let id = l.lookup("logic", "id").unwrap();
+    let left = l.lookup("left", "same").unwrap();
+    let e = &l.report.entries()[left];
+    assert_eq!(e.kind, Kind::Theorem);
+    assert_eq!(e.direct, vec![p.min(id), p.max(id)]);
+    // The parameter stays visible through the import.
+    assert_eq!(e.assumptions, vec![p]);
+    assert_eq!(l.report.entries()[p].kind, Kind::Parameter);
+    // The flattened environment is an ordinary kernel environment.
+    trust::verify_claim(&l.nodes, &l.declarations, l.report.entries()).unwrap();
+    assert_eq!(l.dependents("logic"), ["left", "right", "top"]);
+    assert_eq!(l.dependents("left"), ["top"]);
+    assert!(l.dependents("top").is_empty());
+    // Supply order does not matter.
+    let mut reversed = modules.clone();
+    reversed.reverse();
+    let r = link(&reversed, &lock(&reversed)).unwrap();
+    assert_eq!(r.order, l.order);
+    assert_eq!(r.nodes, l.nodes);
+    assert_eq!(r.declarations, l.declarations);
+}
+
+#[test]
+fn lock_must_pin_exactly_the_supplied_content() {
+    let modules = vec![logic(), user("app", &["logic"])];
+    let good = lock(&modules);
+    link(&modules, &good).unwrap();
+    // Edited content under the same version: hash mismatch.
+    let mut edited = modules.clone();
+    edited[0].items[1].public = false;
+    assert_eq!(
+        link(&edited, &good).unwrap_err(),
+        Error::LockMismatch("logic".into())
+    );
+    // A bumped version with an old lock.
+    let mut bumped = modules.clone();
+    bumped[0].version = 2;
+    assert_eq!(
+        link(&bumped, &good).unwrap_err(),
+        Error::LockMismatch("logic".into())
+    );
+    // A tampered hash byte.
+    let mut tampered = good.clone();
+    tampered[1].hash[31] ^= 1;
+    assert_eq!(
+        link(&modules, &tampered).unwrap_err(),
+        Error::LockMismatch("logic".into())
+    );
+    // Missing and extra entries.
+    assert_eq!(
+        link(&modules, &good[1..]).unwrap_err(),
+        Error::Unlocked("app".into())
+    );
+    let mut extra = good.clone();
+    extra.push(LockEntry {
+        name: "zzz".into(),
+        version: 1,
+        hash: [0; 32],
+    });
+    assert_eq!(
+        link(&modules, &extra).unwrap_err(),
+        Error::StaleLock("zzz".into())
+    );
+    // Unsorted lock is malformed, not silently accepted.
+    let mut unsorted = good.clone();
+    unsorted.reverse();
+    assert_eq!(link(&modules, &unsorted).unwrap_err(), Error::Malformed);
+}
+
+#[test]
+fn conflicting_copies_and_bad_imports_are_rejected() {
+    let mut other = logic();
+    other.version = 2;
+    let both = vec![logic(), other];
+    assert_eq!(
+        link(&both, &[]).unwrap_err(),
+        Error::VersionConflict("logic".into())
+    );
+    let mut changed = logic();
+    changed.items[0].public = false;
+    assert_eq!(
+        link(&[logic(), changed], &[]).unwrap_err(),
+        Error::ContentConflict("logic".into())
+    );
+    assert_eq!(
+        link(&[logic(), logic()], &[]).unwrap_err(),
+        Error::DuplicateModule("logic".into())
+    );
+    let lone = vec![user("app", &["logic"])];
+    assert_eq!(
+        link(&lone, &lock(&lone)).unwrap_err(),
+        Error::UnknownModule("logic".into())
+    );
+    // A symbol into a module that is not a direct import.
+    let indirect = vec![logic(), user("app", &[])];
+    assert_eq!(
+        link(&indirect, &lock(&indirect)).unwrap_err(),
+        Error::NotImported("logic.P".into())
+    );
+    let mut missing = user("app", &["logic"]);
+    missing.symbols[1] = imported("logic", "nope");
+    let m = vec![logic(), missing];
+    assert_eq!(
+        link(&m, &lock(&m)).unwrap_err(),
+        Error::UnknownName("logic.nope".into())
+    );
+    let mut private = logic();
+    private.items[1].public = false;
+    let m = vec![private, user("app", &["logic"])];
+    assert_eq!(
+        link(&m, &lock(&m)).unwrap_err(),
+        Error::Private("logic.id".into())
+    );
+    let mut dup = logic();
+    dup.items[1].name = "P".into();
+    let m = vec![dup];
+    assert_eq!(
+        link(&m, &lock(&m)).unwrap_err(),
+        Error::DuplicateName("logic.P".into())
+    );
+}
+
+#[test]
+fn cycles_are_rejected() {
+    let mut a = user("a", &["b", "logic"]);
+    a.symbols.clear();
+    a.nodes.clear();
+    a.items.clear();
+    let mut b = a.clone();
+    b.name = "b".into();
+    b.imports = vec!["a".into()];
+    let m = vec![logic(), a.clone(), b];
+    assert!(matches!(link(&m, &lock(&m)).unwrap_err(), Error::Cycle(_)));
+    let mut own = a;
+    own.imports = vec!["a".into()];
+    assert_eq!(encode(&own).unwrap_err(), Error::Malformed);
+}
+
+#[test]
+fn malformed_modules_and_kernel_rejections() {
+    let mut bad = logic();
+    bad.imports = vec!["z".into(), "a".into()];
+    assert_eq!(encode(&bad).unwrap_err(), Error::Malformed);
+    let mut bad = logic();
+    bad.name = "has space".into();
+    assert_eq!(encode(&bad).unwrap_err(), Error::Malformed);
+    let mut bad = logic();
+    bad.name = "x".repeat(library::MAX_NAME_BYTES + 1);
+    assert_eq!(encode(&bad).unwrap_err(), Error::Malformed);
+    let mut bad = logic();
+    bad.nodes[1] = Global(5);
+    assert_eq!(encode(&bad).unwrap_err(), Error::Malformed);
+    let mut bad = logic();
+    bad.nodes[2] = Pi(1, 2);
+    assert_eq!(encode(&bad).unwrap_err(), Error::Malformed);
+    let mut bad = logic();
+    bad.symbols[0] = Symbol::Local(9);
+    assert_eq!(encode(&bad).unwrap_err(), Error::Malformed);
+    // A local symbol to the item itself is a forward reference: kernel error.
+    let mut selfref = logic();
+    selfref.symbols.push(Symbol::Local(1));
+    selfref.nodes.push(Global(1));
+    selfref.items[1].declaration = def(2, 5);
+    let m = vec![selfref];
+    assert!(matches!(link(&m, &lock(&m)).unwrap_err(), Error::Kernel(_)));
+    // A definition whose value does not have its type.
+    let mut wrong = logic();
+    wrong.items[1].declaration = def(2, 1);
+    let m = vec![wrong];
+    assert!(matches!(link(&m, &lock(&m)).unwrap_err(), Error::Kernel(_)));
+    // An imported item with the wrong type for the importer's claim.
+    let mut liar = user("app", &["logic"]);
+    liar.nodes = vec![Global(0), Pi(0, 0), Global(0)];
+    let m = vec![logic(), liar];
+    assert!(matches!(link(&m, &lock(&m)).unwrap_err(), Error::Kernel(_)));
+}
+
+#[test]
+fn encoding_is_injective_on_visible_fields() {
+    let base = encode(&logic()).unwrap();
+    let mut variants = Vec::new();
+    let mut m = logic();
+    m.version = 2;
+    variants.push(m);
+    let mut m = logic();
+    m.items[0].name = "Q".into();
+    variants.push(m);
+    let mut m = logic();
+    m.items[0].public = false;
+    variants.push(m);
+    let mut m = logic();
+    m.nodes[0] = Sort(1);
+    variants.push(m);
+    let mut m = logic();
+    m.items[0].declaration = def(0, 0);
+    variants.push(m);
+    for v in variants {
+        assert_ne!(encode(&v).unwrap(), base, "{v:?}");
+        assert_ne!(lock_entry(&v).unwrap().hash, sha256(&base));
+    }
+}
