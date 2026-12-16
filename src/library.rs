@@ -158,6 +158,11 @@ impl Linked {
             .position(|n| n.module == module && n.item == name)
     }
 
+    /// Build a structural theorem index over this exact checked snapshot.
+    pub fn theorem_index(&self) -> TheoremIndex<'_> {
+        TheoremIndex::new(self)
+    }
+
     /// Modules that import `module` directly or transitively, ascending.
     /// These must be relinked when `module` changes.
     pub fn dependents(&self, module: &str) -> Vec<String> {
@@ -171,6 +176,117 @@ impl Linked {
             }
         }
         found.into_iter().collect()
+    }
+}
+
+/// A public, checked theorem suggested by an index. The trust entry is
+/// from the same snapshot, including all transitive postulate dependencies.
+/// A candidate is not a proof of a new goal or an authorization to import.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TheoremCandidate<'a> {
+    pub ordinal: usize,
+    pub name: &'a Name,
+    pub trust: &'a trust::Entry,
+}
+
+// Child classes, not original node IDs, identify a structural expression.
+// Global ordinals and de Bruijn indices are deliberately not renamed.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Shape {
+    Sort(u32),
+    Var(usize),
+    Global(usize),
+    Pi(usize, usize),
+    Lam(usize, usize),
+    App(usize, usize),
+}
+
+/// Exact structural type search within one linked environment. Borrowing the
+/// snapshot prevents the index from outliving it. There is no serialized
+/// index or cross-environment ordinal matching, beta/delta conversion or
+/// unification. Query and candidate ordinals are local to this snapshot.
+#[derive(Debug)]
+pub struct TheoremIndex<'a> {
+    library: &'a Linked,
+    classes: Vec<usize>,
+    by_type: BTreeMap<usize, Vec<usize>>,
+}
+
+impl<'a> TheoremIndex<'a> {
+    fn new(library: &'a Linked) -> Self {
+        let mut intern = BTreeMap::new();
+        let mut classes = Vec::with_capacity(library.nodes().len());
+        // Link and the kernel enforce backward edges. Intern bottom-up
+        // without recursively expanding shared subexpressions.
+        for node in library.nodes() {
+            let key = match *node {
+                Expr::Sort(n) => Shape::Sort(n),
+                Expr::Var(n) => Shape::Var(n),
+                Expr::Global(n) => Shape::Global(n),
+                Expr::Pi(a, b) => Shape::Pi(classes[a], classes[b]),
+                Expr::Lam(a, b) => Shape::Lam(classes[a], classes[b]),
+                Expr::App(a, b) => Shape::App(classes[a], classes[b]),
+            };
+            let class = *intern.entry(key).or_insert(classes.len());
+            classes.push(class);
+        }
+        let mut by_type: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (ordinal, declaration) in library.declarations().iter().enumerate() {
+            if library.names()[ordinal].public
+                && library.report().entries()[ordinal].kind == trust::Kind::Theorem
+            {
+                by_type
+                    .entry(classes[declaration.ty()])
+                    .or_default()
+                    .push(ordinal);
+            }
+        }
+        Self {
+            library,
+            classes,
+            by_type,
+        }
+    }
+
+    /// The lock to which all returned ordinals and trust entries belong.
+    pub fn lock(&self) -> &'a [LockEntry] {
+        self.library.lock()
+    }
+
+    fn candidate(&self, ordinal: usize) -> TheoremCandidate<'a> {
+        TheoremCandidate {
+            ordinal,
+            name: &self.library.names()[ordinal],
+            trust: &self.library.report().entries()[ordinal],
+        }
+    }
+
+    /// Find a public theorem by its exact qualified name. Postulates,
+    /// non-theorem definitions, private items and missing names are absent.
+    pub fn find_theorem(&self, module: &str, item: &str) -> Option<TheoremCandidate<'a>> {
+        let ordinal = self.library.lookup(module, item)?;
+        (self.library.names()[ordinal].public
+            && self.library.report().entries()[ordinal].kind == trust::Kind::Theorem)
+            .then(|| self.candidate(ordinal))
+    }
+
+    /// Match a declaration's type against public theorems, in link order.
+    /// The query may be any checked declaration, including a postulate or
+    /// private declaration; the result never contains either. A different
+    /// type with the same normal form need not match.
+    pub fn matching_theorems(&self, declaration: usize) -> Result<Vec<TheoremCandidate<'a>>, Error> {
+        let declaration = self
+            .library
+            .declarations()
+            .get(declaration)
+            .ok_or(Error::Malformed)?;
+        Ok(self
+            .by_type
+            .get(&self.classes[declaration.ty()])
+            .into_iter()
+            .flatten()
+            .map(|&ordinal| self.candidate(ordinal))
+            .collect())
     }
 }
 
