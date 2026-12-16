@@ -20,7 +20,7 @@ checking see [FLP-0](docs/flp0-auto-proof.md).
 
 ## Check locally
 
-The root CLI runs a built-in example. See [interactive sessions](interactive/README.md)
+The root CLI runs a built-in example and supports [standalone library certificate export and check](docs/library.md#native-library-cli). See [interactive sessions](interactive/README.md)
 for tactic proofs, [certificates](docs/proof-certificate.md) for independent
 rechecking and [countermodels](docs/countermodels.md) for Boolean refutations.
 

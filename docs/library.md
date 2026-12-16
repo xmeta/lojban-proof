@@ -175,3 +175,27 @@ Package retrieval and licensing checks, persisted
 indexes, general unification, Mathlib material and #44 artifacts per theorem. The
 SHA-256 here is an in-tree implementation checked against FIPS 180-4 test
 vectors; it gives content integrity for the lock, not authentication.
+
+## Native library CLI
+
+The root binary exposes the standalone LPCORE01 export/check APIs without
+requiring a frontend or network access. Prepare canonical module and lock
+files with the Rust library encoders, then explicitly supply every path:
+
+```sh
+lojban-proof library-export lock.lpl user theorem base.lpm user.lpm > proof.lpc
+lojban-proof library-check lock.lpl user theorem proof.lpc base.lpm user.lpm
+```
+
+The export writes only binary proof bytes on stdout; the check prints a
+success line only after linking and rechecking the selected exact canonical
+closure. Input paths must be trusted regular files; byte limits do not
+bound I/O time. No path is taken from an artifact. The lock is independently
+supplied and validated during linking, but LPCORE01 does not embed the
+lock or names: equal closures under different qualified names or snapshots
+may match. This is not publisher authentication or a source-language CLI.
+Exit status: 0 success; 2 usage; 3 input rejected or bounded checking could
+not complete (not a proof of falsity); 5 read/write or internal demo error.
+Diagnostics go to stderr. Output I/O failure may leave partial bytes;
+consumers must require exit status 0 and recheck artifacts. No new proof
+rules, external dependencies, or implicit imports are introduced.
