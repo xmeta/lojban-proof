@@ -11,6 +11,7 @@ pub mod countermodel;
 pub mod dependent;
 pub mod inductive;
 pub mod shared_ir;
+pub mod structural;
 pub mod trust;
 
 pub const MAX_NODES: usize = 4096;
