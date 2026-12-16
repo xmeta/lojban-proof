@@ -98,6 +98,16 @@ verify "$tmp/env" 1 "ko'a cu blanu .i go'a" > "$tmp/rejected" 2> "$tmp/rejected.
 test "$status" = 3
 test ! -s "$tmp/rejected"
 grep -F UnsupportedReference "$tmp/rejected.err"
+# CEI definitions with unsupported meanings or incompatible inherited places
+# must fail at elaboration, not emit a candidate or start Lean.
+for source in "ko'a cu na prami cei broda ko'i" "ko'a pu prami cei broda ko'i" \
+  "ko'a cu prami cei broda" "ko'a cu prami cei broda ko'i .i broda ra'o" \
+  "ko'a cu prami cei broda ko'i .i broda ko'e"; do
+  status=0
+  verify "$tmp/env" 0 "$source" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+  test "$status" = 3
+  test ! -s "$tmp/rejected"
+done
 # A missing environment is an operational failure, not a rejected proof input.
 status=0
 verify "$tmp/missing-env" 0 "ro bu'a ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'a kei" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?

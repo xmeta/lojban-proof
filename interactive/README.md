@@ -70,9 +70,15 @@ and makes no incremental performance claim.
 The runner caps combined stdout and stderr at 65536 bytes. Exceeding that
 cap, exhausting Lean heartbeats or reaching the process deadline returns
 LIMIT (4). On completion, timeout or output overflow the runner stops the
-POSIX process group or Windows Job Object. On POSIX, exit is observed before
-the group leader is reaped to avoid targeting a reused PID (via waitid or
-kqueue). Windows uses a gated CPython launcher so that the checker starts
+POSIX process group or Windows Job Object. On POSIX, a trusted Python
+launcher remains alive as group leader until cleanup. It reports the
+checker's actual exit code through a private pipe not inherited by the
+checker, including negative signal statuses. This avoids macOS EPERM on
+normal exit with a zombie-only group, without suppressing permission
+errors. The leader is reaped only after group termination. Descendants
+holding the output pipe open are stopped when the checker exits; the
+combined output is still bounded and checked before returning success.
+Windows uses a gated CPython launcher so that the checker starts
 only after job assignment, waits for job termination, and retries transient
 source-file sharing violations during cleanup; each wait is capped at five
 seconds. This assumes a trusted

@@ -33,6 +33,15 @@ The demo checks P -> P using an explicit proof term, not a hard-coded success re
 
 Development: xmeta. Independent review: metasquare-jp. No self-approval; integration requires exact-head CI and independent review.
 
+Rust 1.100.1 is pinned in `rust-toolchain.toml`; CI uses that exact release,
+including child processes in temporary directories and the pinned PEG checkout.
+For local cross-directory build scripts, run from the repository root using
+`rustup run 1.100.1` (for example, `rustup run 1.100.1 python3 scripts/check-mutations.py`).
+Install the Wasm target when needed with `rustup target add --toolchain 1.100.1 wasm32-unknown-unknown`.
+GitHub Actions references are pinned to the full commit IDs used in the successful
+main CI at 067afc1. This does not pin the hosted runner image, system packages or
+all non-Rust toolchain components. See [build pins](docs/build-pins.md).
+
 The separate [dependent core experiment](docs/dependent-core.md) checks
 closed definitions with Pi, lambda, application and a hierarchy of sorts.
 It is not used by the implication demo.

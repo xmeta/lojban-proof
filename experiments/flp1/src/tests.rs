@@ -131,6 +131,54 @@ fn typed_unary_binary_and_alias() {
     );
 }
 #[test]
+fn cei_whole_bridi_and_place_overrides() {
+    // CLL 7.5 examples 5.5/5.6, 7.6 and 9.2: a resolved antecedent
+    // includes its sumti; a following term after a bare selbri fills x2.
+    let types =
+        Environment::from_tsv("ko'a\t-\tA\nko'e\t-\tA\nko'i\t-\tB\nko'o\t-\tB\nprami\t-\tA,B\n")
+            .unwrap();
+    let parse = |s: &str| {
+        elaborate(&mut LojbanParser::new(), s, &types).unwrap_or_else(|e| panic!("{s}: {e:?}"))
+    };
+    let source = "ko'a cu prami cei broda ko'i";
+    for (suffix, expected) in [
+        ("broda", "ko'a cu prami ko'i"),
+        ("ko'e cu broda", "ko'e cu prami ko'i"),
+        ("broda ko'o", "ko'a cu prami ko'o"),
+        ("ko'e cu broda ko'o", "ko'e cu prami ko'o"),
+        ("broda cei brode .i brode", "ko'a cu prami ko'i"),
+        ("go'i cei brode .i brode", "ko'a cu prami ko'i"),
+        (
+            "ko'e cu broda cei brode ko'o .i brode",
+            "ko'e cu prami ko'o",
+        ),
+    ] {
+        let d = parse(&format!("{source} .i {suffix}"));
+        assert!(
+            same(&d, d.statements.len() - 1, &parse(expected), 0),
+            "{suffix}"
+        );
+    }
+    let d = parse(&format!(
+        "{source} .i lo du'u broda ko'o kei cu nibli lo du'u ko'a cu prami ko'o kei"
+    ));
+    assert_eq!(rust_check(&d, 1), Verdict::Verified);
+    for invalid in [
+        "ko'a cu prami cei broda",
+        "ko'a cu na prami cei broda ko'i",
+        "ko'a pu prami cei broda ko'i",
+        "ko'a cu prami cei broda ko'i .i broda ra'o",
+        "ko'a cu prami cei broda ko'i .i broda ko'e",
+        "ko'a cu prami cei broda ko'i .i fe ko'o cu broda",
+    ] {
+        assert!(
+            elaborate(&mut LojbanParser::new(), invalid, &types).is_err(),
+            "accepted unsupported CEI input: {invalid}"
+        );
+    }
+}
+
+#[test]
 fn hundred_distinct_aliases() {
     fn digits(n: usize) -> String {
         n.to_string()
