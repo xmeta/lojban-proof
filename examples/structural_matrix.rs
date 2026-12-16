@@ -59,10 +59,22 @@ def digits : List Nat → Nat
         ],
     )
     .unwrap();
+    let map = lojban_proof::structural::ListMap::check(&[
+        Field(0),
+        Parameter,
+        Mul(0, 1),
+        Literal(1),
+        Add(2, 3),
+    ])
+    .unwrap();
     for xs in [&[][..], &[0], &[1, 2, 3], &[3, 2, 1], &[8, 0, 5, 8]] {
         println!(
             "example : List.length ({xs:?} : List Nat) = {} := by decide",
             length.list(xs, 0).unwrap()
+        );
+        println!(
+            "example : List.map (fun x : Nat => x * 2 + 1) {xs:?} = {:?} := by decide",
+            map.apply(xs, 2).unwrap()
         );
         println!(
             "example : digits {xs:?} = {} := by decide",

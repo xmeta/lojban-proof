@@ -58,5 +58,5 @@ done
 
 cargo test --locked --offline --test structural
 cargo run --quiet --locked --offline --example structural_matrix > "$tmp/Structural.lean"
-test "$(grep -c '^example :' "$tmp/Structural.lean")" = 43
+test "$(grep -c '^example :' "$tmp/Structural.lean")" = 48
 "${lean[@]}" "$tmp/Structural.lean"
