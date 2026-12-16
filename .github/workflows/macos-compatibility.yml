@@ -1,0 +1,20 @@
+name: macOS runner compatibility
+on:
+  schedule:
+    # Tuesday 06:17 JST (Monday 21:17 UTC).
+    - cron: '17 21 * * 1'
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  macos-runner:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -v -s interactive -k Runner
