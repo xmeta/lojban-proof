@@ -14,20 +14,20 @@ enum Failure {
 fn main() {
     let result = run();
     if let Err(e) = result {
-        let code = match e {
-            Failure::Usage => {
-                eprintln!("{USAGE}");
-                2
-            }
-            Failure::Input(message) => {
-                eprintln!("NOT VERIFIED: {message}");
-                3
-            }
-            Failure::Operational(message) => {
-                eprintln!("Operational error: {message}");
-                5
-            }
+        let mut stderr = std::io::stderr().lock();
+        let (code, written) = match e {
+            Failure::Usage => (2, writeln!(stderr, "{USAGE}")),
+            Failure::Input(message) => (3, writeln!(stderr, "NOT VERIFIED: {message}")),
+            Failure::Operational(message) => (5, writeln!(stderr, "Operational error: {message}")),
         };
+        // A broken diagnostic sink must never turn a classified failure
+        // into a panic. Do not attempt a second diagnostic on this sink.
+        let code = if written.and_then(|()| stderr.flush()).is_err() {
+            5
+        } else {
+            code
+        };
+        drop(stderr);
         std::process::exit(code);
     }
 }

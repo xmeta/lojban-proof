@@ -196,6 +196,9 @@ lock or names: equal closures under different qualified names or snapshots
 may match. This is not publisher authentication or a source-language CLI.
 Exit status: 0 success; 2 usage; 3 input rejected or bounded checking could
 not complete (not a proof of falsity); 5 read/write or internal demo error.
-Diagnostics go to stderr. Output I/O failure may leave partial bytes;
+Diagnostics go to stderr. A diagnostic write/flush failure exits 5 without
+a second diagnostic attempt. On Windows redirect binary export to a file
+using a byte-preserving shell or process API, not a text console.
+Output I/O failure may leave partial bytes;
 consumers must require exit status 0 and recheck artifacts. No new proof
 rules, external dependencies, or implicit imports are introduced.

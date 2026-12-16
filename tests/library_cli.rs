@@ -180,3 +180,76 @@ fn cli_checks_argument_count_before_file_access() {
     }
     fails(cmd.output().unwrap(), 2);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cli_output_and_diagnostic_io_failures_exit_five() {
+    use std::{fs::OpenOptions, process::Stdio};
+    let full = || Stdio::from(OpenOptions::new().write(true).open("/dev/full").unwrap());
+    let exe = env!("CARGO_BIN_EXE_lojban-proof");
+    let out = Command::new(exe)
+        .arg("demo")
+        .stdout(full())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5));
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("Operational error: stdout:"));
+    let out = Command::new(exe)
+        .args(["demo", "extra"])
+        .stderr(full())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5));
+    assert!(out.stdout.is_empty());
+    let out = Command::new(exe)
+        .arg("demo")
+        .stdout(full())
+        .stderr(full())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5));
+    let f = Fixture::new();
+    let out = Command::new(exe)
+        .arg("library-export")
+        .arg(&f.lock)
+        .args(["user", "missing"])
+        .args([&f.base, &f.user])
+        .stderr(full())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5));
+    assert!(out.stdout.is_empty());
+    let out = Command::new(exe)
+        .arg("library-export")
+        .arg(&f.lock)
+        .args(["user", "copy"])
+        .args([&f.base, &f.user])
+        .stdout(full())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5));
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("Operational error: stdout:"));
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_rejects_non_utf8_names_before_file_access() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let exe = env!("CARGO_BIN_EXE_lojban-proof");
+    for names in [
+        [OsStr::from_bytes(b"\xff"), OsStr::new("item")],
+        [OsStr::new("module"), OsStr::from_bytes(b"\xff")],
+    ] {
+        fails(
+            Command::new(exe)
+                .args(["library-export", "missing"])
+                .args(names)
+                .arg("missing")
+                .output()
+                .unwrap(),
+            2,
+        );
+    }
+}
