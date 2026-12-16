@@ -12,10 +12,33 @@ pub enum Expr {
     App(Id, Id),
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Definition {
     pub ty: Id,
     pub value: Id,
+}
+
+/// A global declaration. A postulate has only a type: it is an explicit,
+/// unproved assumption and is never unfolded during conversion.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Declaration {
+    Postulate { ty: Id },
+    Definition(Definition),
+}
+
+impl Declaration {
+    pub fn ty(&self) -> Id {
+        match *self {
+            Declaration::Postulate { ty } => ty,
+            Declaration::Definition(d) => d.ty,
+        }
+    }
+    pub fn value(&self) -> Option<Id> {
+        match *self {
+            Declaration::Postulate { .. } => None,
+            Declaration::Definition(d) => Some(d.value),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -50,12 +73,38 @@ pub fn check_classified(nodes: &[Expr], definitions: &[Definition]) -> Result<Ve
     Ok(sorts)
 }
 
+/// Validate definitions and explicit postulates in order and return the
+/// sort level of each declaration's type. A postulate is accepted when its
+/// type has a sort; nothing about its truth is checked. Callers must report
+/// postulate dependencies (see `crate::trust`) rather than treat results
+/// that use them as closed theorems.
+pub fn check_declarations(nodes: &[Expr], declarations: &[Declaration]) -> Result<Vec<u32>> {
+    let mut sorts = Vec::new();
+    check_all(
+        nodes,
+        declarations.iter().copied(),
+        declarations.len(),
+        |sort| sorts.push(sort),
+    )?;
+    Ok(sorts)
+}
+
 fn check_with(
     nodes: &[Expr],
     definitions: &[Definition],
+    on_checked: impl FnMut(u32),
+) -> Result<()> {
+    let declarations = definitions.iter().map(|&d| Declaration::Definition(d));
+    check_all(nodes, declarations, definitions.len(), on_checked)
+}
+
+fn check_all(
+    nodes: &[Expr],
+    declarations: impl Iterator<Item = Declaration>,
+    count: usize,
     mut on_checked: impl FnMut(u32),
 ) -> Result<()> {
-    if nodes.len() > INPUT || definitions.len() > INPUT {
+    if nodes.len() > INPUT || count > INPUT {
         return Err(Limit);
     }
     for (id, node) in nodes.iter().enumerate() {
@@ -70,14 +119,16 @@ fn check_with(
         locals: Vec::new(),
         fuel: WORK,
     };
-    for &decl in definitions {
+    for decl in declarations {
         // Never let submitted IDs address generated intermediate expressions.
-        if decl.ty >= nodes.len() || decl.value >= nodes.len() {
+        if decl.ty() >= nodes.len() || decl.value().is_some_and(|v| v >= nodes.len()) {
             return Err(Malformed);
         }
-        let sort = k.sort(decl.ty, 0)?;
-        let actual = k.infer(decl.value, 0)?;
-        k.equal(actual, decl.ty, 0)?;
+        let sort = k.sort(decl.ty(), 0)?;
+        if let Some(value) = decl.value() {
+            let actual = k.infer(value, 0)?;
+            k.equal(actual, decl.ty(), 0)?;
+        }
         k.globals.push(decl);
         on_checked(sort);
     }
@@ -86,7 +137,7 @@ fn check_with(
 
 struct Kernel {
     nodes: Vec<Expr>,
-    globals: Vec<Definition>,
+    globals: Vec<Declaration>,
     locals: Vec<Id>,
     fuel: usize,
 }
@@ -151,7 +202,11 @@ impl Kernel {
         loop {
             self.step(depth)?;
             match self.nodes[id] {
-                Global(i) => id = self.globals.get(i).ok_or(Unbound)?.value,
+                Global(i) => match self.globals.get(i).ok_or(Unbound)?.value() {
+                    Some(value) => id = value,
+                    // A postulate is an opaque neutral head.
+                    None => return Ok(id),
+                },
                 App(f, x) => {
                     let head = self.whnf(f, depth + 1)?;
                     match self.nodes[head] {
@@ -195,7 +250,7 @@ impl Kernel {
         self.step(depth)?;
         match self.nodes[id] {
             Sort(i) => self.add(Sort(i.checked_add(1).ok_or(Limit)?)),
-            Global(i) => Ok(self.globals.get(i).ok_or(Unbound)?.ty),
+            Global(i) => Ok(self.globals.get(i).ok_or(Unbound)?.ty()),
             Var(i) => {
                 let ty = *self.locals.iter().rev().nth(i).ok_or(Unbound)?;
                 self.edit(ty, Edit::Lift(i + 1), 0, depth + 1)

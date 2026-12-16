@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate ) ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain|--verify|--countermodel|--certificate|--check-certificate FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel FORMULA]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -25,7 +25,7 @@ if [[ $# == 3 && "$2" == --countermodel ]]; then
     "$tmp/flp0-prove" --countermodel "$3"
     exit 0
 fi
-if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate ) ]]; then
+if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate || "$2" == --countermodel-artifact || "$2" == --check-countermodel ) ]]; then
     "$tmp/flp0-prove" "$2" "$3"
     exit 0
 fi
@@ -172,3 +172,20 @@ timeout -k 5s 120s elan run "$toolchain" lean "$tmp/SourceCertificate.lean" > "$
 printf "'lp0' does not depend on any axioms\n'expected' does not depend on any axioms\n" > "$tmp/source-lean.expected"
 diff -u "$tmp/source-lean.expected" "$tmp/source-lean.log"
 echo FLP0_SOURCE_CERTIFICATE_PASSED
+model_src="lo du'u broda kei cu nibli lo du'u brode kei"
+"$tmp/flp0-prove" --countermodel-artifact "$model_src" > "$tmp/model.lpb"
+"$tmp/flp0-prove" --countermodel-artifact "$model_src" > "$tmp/model-repeat.lpb"
+cmp "$tmp/model.lpb" "$tmp/model-repeat.lpb"
+"$tmp/flp0-prove" --check-countermodel "$model_src" < "$tmp/model.lpb" > "$tmp/model-status"
+grep -Fx 'REFUTED_WITH_MODEL; ARTIFACT_VERIFIED; PROOF_NOT_RUN' "$tmp/model-status"
+status=0
+"$tmp/flp0-prove" --check-countermodel "brode" < "$tmp/model.lpb" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 6
+test ! -s "$tmp/rejected"
+grep -Fx MODEL_REJECTED "$tmp/rejected.err"
+status=0
+"$tmp/flp0-prove" --countermodel-artifact "$src" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -Fx NO_COUNTERMODEL_WITHIN_BOUND "$tmp/rejected.err"
+echo FLP0_MODEL_ARTIFACT_PASSED

@@ -38,8 +38,10 @@ resource-bounded; reaching a bound is not a logical refutation.
 
 The dependency audit includes both declared types and values and computes
 sorted direct and transitive declaration ordinals. Since declarations
-must have checked bodies and there is no axiom constructor in this
-version, explicit axiom dependencies are empty. Local Pi parameters are
+must have checked bodies and the format has no postulate tag,
+explicit axiom dependencies are empty. Environments with explicit
+postulates are audited by `trust::audit` (docs/dependent-core.md, #61)
+and cannot be encoded as LPCORE01. Local Pi parameters are
 not global axioms. The API also provides exact structural type matching
 within a verified environment (not unification) and reverse dependency
 invalidation sets. These are initial library primitives, not a package
