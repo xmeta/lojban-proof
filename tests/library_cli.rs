@@ -48,7 +48,7 @@ impl Fixture {
             name: "base".into(),
             version: 1,
             imports: vec![],
-            symbols: vec![],
+            symbols: vec![Symbol::Local(3)],
             nodes: vec![
                 Sort(0),
                 Var(0),
@@ -57,8 +57,19 @@ impl Fixture {
                 Pi(0, 3),
                 Lam(1, 1),
                 Lam(0, 5),
+                Global(0),
             ],
-            items: vec![def("id", true, 4, 6), def("hidden", false, 4, 6)],
+            items: vec![
+                def("id", true, 4, 6),
+                def("hidden", false, 4, 6),
+                def("twin", true, 4, 6),
+                Item {
+                    name: "axiom".into(),
+                    public: true,
+                    declaration: Declaration::Postulate { ty: 4 },
+                },
+                def("assumed", true, 4, 7),
+            ],
         };
         let user = Module {
             name: "user".into(),
@@ -136,6 +147,7 @@ fn cli_exports_and_independently_rechecks_named_closure() {
     assert!(verified.stderr.is_empty());
     fails(f.check("base", "id"), 3);
     fails(f.export("base", "hidden"), 3);
+    fails(f.export("base", "assumed"), 3);
     fails(f.export("user", "missing"), 3);
     let mut corrupt = out.stdout;
     corrupt.push(0);
@@ -251,5 +263,110 @@ fn cli_rejects_non_utf8_names_before_file_access() {
                 .unwrap(),
             2,
         );
+    }
+}
+
+#[test]
+fn bound_cli_requires_exact_name_and_snapshot_without_format_downgrade() {
+    let f = Fixture::new();
+    let exe = env!("CARGO_BIN_EXE_lojban-proof");
+    let export = |module: &str, item: &str| {
+        Command::new(exe)
+            .arg("library-export-bound")
+            .arg(&f.lock)
+            .args([module, item])
+            .args([&f.base, &f.user])
+            .output()
+            .unwrap()
+    };
+    let check = |module: &str, item: &str| {
+        Command::new(exe)
+            .arg("library-check-bound")
+            .arg(&f.lock)
+            .args([module, item])
+            .arg(&f.proof)
+            .args([&f.user, &f.base])
+            .output()
+            .unwrap()
+    };
+    let out = export("base", "id");
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert!(out.stdout.starts_with(b"LPLTHM01"));
+    let standalone = f.export("base", "id");
+    assert!(standalone.status.success());
+    assert_eq!(standalone.stdout, f.export("base", "twin").stdout);
+    fs::write(&f.proof, &out.stdout).unwrap();
+    let verified = check("base", "id");
+    assert!(verified.status.success(), "{verified:?}");
+    assert_eq!(
+        verified.stdout,
+        b"VERIFIED (exact library identity and proof closure)\n"
+    );
+    assert!(verified.stderr.is_empty());
+    fails(check("base", "twin"), 3);
+    fails(f.check("base", "id"), 3);
+    fs::write(&f.proof, &standalone.stdout).unwrap();
+    fails(check("base", "id"), 3);
+    fs::write(&f.proof, &out.stdout).unwrap();
+    fails(export("base", "hidden"), 3);
+    fails(export("base", "assumed"), 3);
+    // Change only an unrelated importing module and its pinned lock entry.
+    let base = library::decode(&fs::read(&f.base).unwrap()).unwrap();
+    let mut user = library::decode(&fs::read(&f.user).unwrap()).unwrap();
+    user.version += 1;
+    fs::write(&f.user, library::encode(&user).unwrap()).unwrap();
+    fs::write(
+        &f.lock,
+        library::encode_lock(&[
+            library::lock_entry(&base).unwrap(),
+            library::lock_entry(&user).unwrap(),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(f.export("base", "id").stdout, standalone.stdout);
+    fails(check("base", "id"), 3);
+    let renewed = export("base", "id");
+    assert!(renewed.status.success());
+    assert_ne!(renewed.stdout, out.stdout);
+    fs::write(&f.proof, renewed.stdout).unwrap();
+    assert!(check("base", "id").status.success());
+}
+
+#[test]
+fn bound_cli_rejects_invalid_framing_and_missing_inputs() {
+    let f = Fixture::new();
+    let exe = env!("CARGO_BIN_EXE_lojban-proof");
+    let check = || {
+        Command::new(exe)
+            .arg("library-check-bound")
+            .arg(&f.lock)
+            .args(["user", "copy"])
+            .arg(&f.proof)
+            .args([&f.base, &f.user])
+            .output()
+            .unwrap()
+    };
+    fails(check(), 5);
+    let out = Command::new(exe)
+        .arg("library-export-bound")
+        .arg(&f.lock)
+        .args(["user", "copy"])
+        .args([&f.base, &f.user])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let mut corrupt = out.stdout;
+    corrupt.push(0);
+    fs::write(&f.proof, corrupt).unwrap();
+    fails(check(), 3);
+    fs::write(&f.proof, vec![0; certificate::MAX_LINKED_BOUND_BYTES + 1]).unwrap();
+    fails(check(), 3);
+    for args in [
+        vec!["library-export-bound", "lock", "module", "item"],
+        vec!["library-check-bound", "lock", "module", "item", "proof"],
+    ] {
+        fails(Command::new(exe).args(args).output().unwrap(), 2);
     }
 }

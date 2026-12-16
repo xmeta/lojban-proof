@@ -3,7 +3,7 @@
 use lojban_proof::{certificate, check, library, Rule, Term, Type};
 use std::{ffi::OsStr, io::Write, path::Path};
 
-const USAGE: &str = "Usage: lojban-proof demo\n       lojban-proof library-export LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check LOCK MODULE ITEM PROOF MODULE_FILE...";
+const USAGE: &str = "Usage: lojban-proof demo\n       lojban-proof library-export LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check LOCK MODULE ITEM PROOF MODULE_FILE...\n       lojban-proof library-export-bound LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check-bound LOCK MODULE ITEM PROOF MODULE_FILE...";
 
 enum Failure {
     Usage,
@@ -57,12 +57,12 @@ fn run() -> Result<(), Failure> {
         }
         return demo();
     }
-    let checking = if command == OsStr::new("library-export") {
-        false
-    } else if command == OsStr::new("library-check") {
-        true
-    } else {
-        return Err(Failure::Usage);
+    let (checking, bound) = match command.to_str() {
+        Some("library-export") => (false, false),
+        Some("library-check") => (true, false),
+        Some("library-export-bound") => (false, true),
+        Some("library-check-bound") => (true, true),
+        _ => return Err(Failure::Usage),
     };
     let lock = args.next().ok_or(Failure::Usage)?;
     let module = args.next().ok_or(Failure::Usage)?;
@@ -82,14 +82,29 @@ fn run() -> Result<(), Failure> {
     let paths: Vec<_> = files.iter().map(Path::new).collect();
     let linked = library::link_files(&paths, Path::new(&lock)).map_err(library_error)?;
     if let Some(proof) = proof {
-        let bytes = library::read_bounded(Path::new(&proof), certificate::MAX_BYTES)
-            .map_err(library_error)?;
-        certificate::verify_linked_theorem(&linked, module, item, &bytes)
-            .map_err(|e| Failure::Input(format!("{e:?}")))?;
-        output(b"VERIFIED (exact standalone proof closure)\n")
+        let cap = if bound {
+            certificate::MAX_LINKED_BOUND_BYTES
+        } else {
+            certificate::MAX_BYTES
+        };
+        let bytes = library::read_bounded(Path::new(&proof), cap).map_err(library_error)?;
+        if bound {
+            certificate::verify_bound_linked_theorem(&linked, module, item, &bytes)
+                .map_err(|e| Failure::Input(format!("{e:?}")))?;
+            output(b"VERIFIED (exact library identity and proof closure)\n")
+        } else {
+            certificate::verify_linked_theorem(&linked, module, item, &bytes)
+                .map_err(|e| Failure::Input(format!("{e:?}")))?;
+            output(b"VERIFIED (exact standalone proof closure)\n")
+        }
     } else {
-        let bytes = certificate::export_linked_theorem(&linked, module, item)
-            .map_err(|e| Failure::Input(format!("{e:?}")))?;
+        let bytes = if bound {
+            certificate::export_bound_linked_theorem(&linked, module, item)
+                .map_err(|e| Failure::Input(format!("{e:?}")))?
+        } else {
+            certificate::export_linked_theorem(&linked, module, item)
+                .map_err(|e| Failure::Input(format!("{e:?}")))?
+        };
         output(&bytes)
     }
 }

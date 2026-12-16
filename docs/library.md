@@ -178,7 +178,7 @@ vectors; it gives content integrity for the lock, not authentication.
 
 ## Native library CLI
 
-The root binary exposes the standalone LPCORE01 export/check APIs without
+The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs without
 requiring a frontend or network access. Prepare canonical module and lock
 files with the Rust library encoders, then explicitly supply every path:
 
@@ -193,7 +193,20 @@ closure. Input paths must be trusted regular files; byte limits do not
 bound I/O time. No path is taken from an artifact. The lock is independently
 supplied and validated during linking, but LPCORE01 does not embed the
 lock or names: equal closures under different qualified names or snapshots
-may match. This is not publisher authentication or a source-language CLI.
+may match. To require the exact library identity, use the bound format:
+
+```sh
+lojban-proof library-export-bound lock.lpl user theorem base.lpm user.lpm > proof.lpt
+lojban-proof library-check-bound lock.lpl user theorem proof.lpt base.lpm user.lpm
+```
+
+The bound commands require LPLTHM01 and compare the independently supplied
+full canonical lock and qualified name, then recheck the proof closure.
+The two modes do not accept each other's artifact formats and never
+automatically downgrade. A different valid lock or name is rejected even
+if the standalone proof bytes would match. The check success line names
+the exact library identity and proof closure. Neither mode authenticates
+a publisher or implements a source-language CLI.
 Exit status: 0 success; 2 usage; 3 input rejected or bounded checking could
 not complete (not a proof of falsity); 5 read/write or internal demo error.
 Diagnostics go to stderr. A diagnostic write/flush failure exits 5 without
