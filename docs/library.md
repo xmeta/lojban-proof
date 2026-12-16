@@ -90,6 +90,28 @@ trust report (postulates stay visible through imports), and answers
 `dependents(module)`: every module that imports it directly or
 transitively and so must be relinked after a change.
 
+## Comparing checked snapshots
+
+`old.change_impact(&new)` compares the exact locks of two independently
+linked snapshots by module name, version and content hash. It reports
+added, removed and changed modules (ascending by name), including a
+same-version content change. In the old graph, changed and removed
+modules and all their importers are invalidation targets. In the new
+graph, changed and added modules and all their importers are recheck
+targets. Each list is deduplicated and in its own dependency-first link
+order. Empty or identical snapshots produce the corresponding empty
+lists. Edges are not mixed between snapshots.
+
+The computation visits each lock and each graph in bounded time
+(O((M + E) log M) for M modules and E direct import edges), using O(M)
+additional entries, within the existing library bounds. Declared imports
+are conservative dependencies even if no item actually references them.
+The result borrows both exact locks. It is a module-level invalidation
+plan, not incremental linking, a declaration-level minimal affected
+set, or permission to reuse proof artifacts or snapshot-local ordinals.
+Both snapshots have already passed full linking and kernel audit; any
+future linking still requires those checks.
+
 ## Structural theorem search (phase 2)
 
 `Linked::theorem_index()` builds an in-memory index borrowing the exact
