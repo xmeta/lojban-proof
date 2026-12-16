@@ -53,8 +53,11 @@ and each must be reported on its own:
    report (#43, `trust::audit`) and shown with the axiom it depends on,
    not relabelled as an axiom-free proof.
 4. *External checker trust*: if (1) is used without (2) or (3), the result
-   rests on the external checker and solver and must say so. It must not
-   be shown as `RUST_VERIFIED`.
+   rests on the external checker's soundness and on the translation from
+   the goal to the SMT-LIB problem, and must say so. The solver that
+   generated the proof is not trusted: a sound, complete check of the
+   certificate makes the generator's correctness irrelevant. Such a result
+   must not be shown as `RUST_VERIFIED`.
 
 Silently presenting (1) or (3) as (2) would change what "proved" means in
 this project. That is the policy constraint; it is not a claim that SMT
