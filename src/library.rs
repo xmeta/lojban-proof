@@ -163,6 +163,61 @@ impl Linked {
         TheoremIndex::new(self)
     }
 
+    /// Compare two independently linked snapshots by their pinned module
+    /// identities, then propagate changes through each snapshot's own DAG.
+    /// This is a conservative module-level invalidation plan, not a proof
+    /// that unaffected ordinals or cached certificates can be reused.
+    pub fn change_impact<'a>(&'a self, next: &'a Linked) -> ChangeImpact<'a> {
+        let old: BTreeMap<_, _> = self.lock.iter().map(|e| (e.name.as_str(), e)).collect();
+        let new: BTreeMap<_, _> = next.lock.iter().map(|e| (e.name.as_str(), e)).collect();
+        let mut added = Vec::new();
+        let mut removed = Vec::new();
+        let mut changed = Vec::new();
+        for (&name, entry) in &old {
+            match new.get(name) {
+                None => removed.push(name.to_owned()),
+                Some(other) if entry != other => changed.push(name.to_owned()),
+                Some(_) => {}
+            }
+        }
+        for &name in new.keys() {
+            if !old.contains_key(name) {
+                added.push(name.to_owned());
+            }
+        }
+        let old_roots = removed.iter().chain(&changed).map(String::as_str).collect();
+        let new_roots = added.iter().chain(&changed).map(String::as_str).collect();
+        let invalidate = self.affected_modules(&old_roots);
+        let recheck = next.affected_modules(&new_roots);
+        ChangeImpact {
+            old_lock: self.lock(),
+            new_lock: next.lock(),
+            added,
+            removed,
+            changed,
+            invalidate,
+            recheck,
+        }
+    }
+
+    fn affected_modules(&self, roots: &BTreeSet<&str>) -> Vec<String> {
+        let mut affected = BTreeSet::new();
+        let mut ordered = Vec::new();
+        // The checked order is topological; every imported module has
+        // already been visited, so one forward pass propagates all roots.
+        for module in &self.order {
+            if roots.contains(module.as_str())
+                || self.imports[module]
+                    .iter()
+                    .any(|dependency| affected.contains(dependency.as_str()))
+            {
+                affected.insert(module.as_str());
+                ordered.push(module.clone());
+            }
+        }
+        ordered
+    }
+
     /// Modules that import `module` directly or transitively, ascending.
     /// These must be relinked when `module` changes.
     pub fn dependents(&self, module: &str) -> Vec<String> {
@@ -177,6 +232,24 @@ impl Linked {
         }
         found.into_iter().collect()
     }
+}
+
+/// Module-level change impact between two checked, immutable snapshots.
+/// The direct change lists are ascending by name. Each impact list is in
+/// the corresponding snapshot's dependency-first link order, with no
+/// duplicates. Locks identify the exact compared content, not its origin.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ChangeImpact<'a> {
+    pub old_lock: &'a [LockEntry],
+    pub new_lock: &'a [LockEntry],
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    /// Existing modules with a different pinned version or content hash.
+    pub changed: Vec<String>,
+    /// Old changed/removed modules and their transitive importers.
+    pub invalidate: Vec<String>,
+    /// New changed/added modules and their transitive importers.
+    pub recheck: Vec<String>,
 }
 
 /// A public, checked theorem suggested by an index. The trust entry is
