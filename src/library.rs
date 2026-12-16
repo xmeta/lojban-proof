@@ -282,6 +282,7 @@ enum Shape {
 pub struct TheoremIndex<'a> {
     library: &'a Linked,
     classes: Vec<usize>,
+    intern: BTreeMap<Shape, usize>,
     by_type: BTreeMap<usize, Vec<usize>>,
 }
 
@@ -317,6 +318,7 @@ impl<'a> TheoremIndex<'a> {
         Self {
             library,
             classes,
+            intern,
             by_type,
         }
     }
@@ -359,6 +361,98 @@ impl<'a> TheoremIndex<'a> {
         Ok(self
             .by_type
             .get(&self.classes[declaration.ty()])
+            .into_iter()
+            .flatten()
+            .map(|&ordinal| self.candidate(ordinal))
+            .collect())
+    }
+
+    /// Search for public theorems of a new proposition, expressed in a
+    /// separate backward-edge arena. Global(k) names symbols[k], a
+    /// (module, item) pair resolved in this snapshot, never a raw ordinal.
+    /// Only public globals may be named. The kernel checks the proposition
+    /// in the linked environment before searching. No proof is generated,
+    /// no module import is authorized, and no new declaration is retained.
+    pub fn matching_goal(
+        &self,
+        symbols: &[(&str, &str)],
+        nodes: &[Expr],
+        root: usize,
+    ) -> Result<Vec<TheoremCandidate<'a>>, Error> {
+        let offset = self.library.nodes().len();
+        let count = self.library.declarations().len();
+        // Reserve one node and one declaration for the temporary Prop check.
+        if symbols.len() > MAX_TOTAL_SYMBOLS
+            || nodes.len() >= MAX_TOTAL_NODES - offset
+            || count >= MAX_TOTAL_ITEMS
+        {
+            return Err(Error::Limit);
+        }
+        if root >= nodes.len() {
+            return Err(Error::Malformed);
+        }
+        let mut globals = Vec::with_capacity(symbols.len());
+        for &(module, item) in symbols {
+            if !valid_name(module) || !valid_name(item) {
+                return Err(Error::Malformed);
+            }
+            let ordinal = self
+                .library
+                .lookup(module, item)
+                .ok_or_else(|| Error::UnknownName(format!("{module}.{item}")))?;
+            if !self.library.names()[ordinal].public {
+                return Err(Error::Private(format!("{module}.{item}")));
+            }
+            globals.push(ordinal);
+        }
+        let mut arena = self.library.nodes().to_vec();
+        for (id, node) in nodes.iter().enumerate() {
+            arena.push(match *node {
+                Expr::Global(k) => Expr::Global(*globals.get(k).ok_or(Error::Malformed)?),
+                Expr::Pi(a, b) if a < id && b < id => Expr::Pi(a + offset, b + offset),
+                Expr::Lam(a, b) if a < id && b < id => Expr::Lam(a + offset, b + offset),
+                Expr::App(a, b) if a < id && b < id => Expr::App(a + offset, b + offset),
+                Expr::Pi(_, _) | Expr::Lam(_, _) | Expr::App(_, _) => {
+                    return Err(Error::Malformed);
+                }
+                leaf => leaf,
+            });
+        }
+        let prop = arena.len();
+        arena.push(Expr::Sort(0));
+        let mut declarations = self.library.declarations().to_vec();
+        declarations.push(Declaration::Definition(Definition {
+            ty: prop,
+            value: root + offset,
+        }));
+        dependent::check_declarations(&arena, &declarations).map_err(|e| {
+            if e == dependent::Error::Limit {
+                Error::Limit
+            } else {
+                Error::Kernel(trust::Error::Kernel(e))
+            }
+        })?;
+
+        // A new structural class cannot match a library class, nor can
+        // any expression containing it. No recursive expansion or new
+        // interning is necessary for the query.
+        let mut classes: Vec<Option<usize>> = Vec::with_capacity(nodes.len());
+        for node in &arena[offset..prop] {
+            let pair = |a: usize, b: usize, make: fn(usize, usize) -> Shape| {
+                Some(make(classes[a - offset]?, classes[b - offset]?))
+            };
+            let key = match *node {
+                Expr::Sort(n) => Some(Shape::Sort(n)),
+                Expr::Var(n) => Some(Shape::Var(n)),
+                Expr::Global(n) => Some(Shape::Global(n)),
+                Expr::Pi(a, b) => pair(a, b, Shape::Pi),
+                Expr::Lam(a, b) => pair(a, b, Shape::Lam),
+                Expr::App(a, b) => pair(a, b, Shape::App),
+            };
+            classes.push(key.and_then(|k| self.intern.get(&k).copied()));
+        }
+        Ok(classes[root]
+            .and_then(|class| self.by_type.get(&class))
             .into_iter()
             .flatten()
             .map(|&ordinal| self.candidate(ordinal))

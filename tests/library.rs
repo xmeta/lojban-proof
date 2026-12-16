@@ -808,3 +808,161 @@ fn theorem_index_is_empty_for_an_empty_link() {
     assert!(index.find_theorem("logic", "id").is_none());
     assert_eq!(index.matching_theorems(0), Err(Error::Malformed));
 }
+
+#[test]
+fn external_goal_search_resolves_names_and_checks_the_proposition() {
+    let mut base = logic();
+    base.items.push(item("private", false, def(2, 4)));
+    let mut other = logic();
+    other.name = "other".into();
+    let modules = [user("client", &["logic"]), other, base];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let index = l.theorem_index();
+    let id = l.lookup("logic", "id").unwrap();
+    let client = l.lookup("client", "same").unwrap();
+    let p = l.lookup("logic", "P").unwrap();
+    // Two symbol slots resolve to the same qualified global.
+    let symbols = [("logic", "P"), ("logic", "P")];
+    let nodes = [Global(0), Global(1), Pi(0, 1)];
+    let matches = index.matching_goal(&symbols, &nodes, 2).unwrap();
+    assert_eq!(
+        matches.iter().map(|c| c.ordinal).collect::<Vec<_>>(),
+        vec![id, client]
+    );
+    assert!(matches.iter().all(|c| c.trust.assumptions == [p]));
+    assert_eq!(matches, index.matching_theorems(id).unwrap());
+    // Identical spelling in a different module is a different global.
+    let other_matches = index
+        .matching_goal(&[("other", "P")], &[Global(0), Pi(0, 0)], 1)
+        .unwrap();
+    assert_eq!(other_matches.len(), 1);
+    assert_eq!(other_matches[0].name.module, "other");
+    // Well-typed but structurally new proposition: not a proof of absence.
+    let different = [Global(0), Pi(0, 0), Pi(1, 0)];
+    assert!(index
+        .matching_goal(&[("logic", "P")], &different, 2)
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        index.matching_goal(&[("logic", "private")], &[Global(0)], 0),
+        Err(Error::Private("logic.private".into()))
+    );
+    assert_eq!(
+        index.matching_goal(&[("logic", "missing")], &[Global(0)], 0),
+        Err(Error::UnknownName("logic.missing".into()))
+    );
+    assert_eq!(
+        index.matching_goal(&[], &[Global(0)], 0),
+        Err(Error::Malformed)
+    );
+    assert_eq!(
+        index.matching_goal(&[], &[Pi(0, 0)], 0),
+        Err(Error::Malformed)
+    );
+    assert_eq!(index.matching_goal(&[], &[], 0), Err(Error::Malformed));
+    assert!(matches!(
+        index.matching_goal(&[], &[Sort(0)], 0),
+        Err(Error::Kernel(_))
+    ));
+    assert!(matches!(
+        index.matching_goal(&[], &[Var(0)], 0),
+        Err(Error::Kernel(_))
+    ));
+    assert_eq!(
+        index.matching_goal(&[], &vec![Sort(0); library::MAX_TOTAL_NODES], 0),
+        Err(Error::Limit)
+    );
+    // Validate even unused symbol entries.
+    let goal = [Global(0), Pi(0, 0)];
+    assert_eq!(
+        index.matching_goal(&[("logic", "P"), ("logic", "private")], &goal, 1),
+        Err(Error::Private("logic.private".into()))
+    );
+    assert_eq!(
+        index.matching_goal(&[("logic", "P"), ("logic", "missing")], &goal, 1),
+        Err(Error::UnknownName("logic.missing".into()))
+    );
+    assert_eq!(
+        index.matching_goal(&[("logic", "P"), ("bad/name", "P")], &goal, 1),
+        Err(Error::Malformed)
+    );
+    // Queries cannot change the checked environment, report or lock.
+    assert_eq!(index.lock(), l.lock());
+    assert_eq!(index.matching_theorems(id).unwrap(), matches);
+}
+
+#[test]
+fn external_goal_search_handles_bound_variables_and_empty_library() {
+    // forall P : Prop, P -> P
+    let m = Module {
+        name: "closed".into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![
+            Sort(0),
+            Var(0),
+            Var(1),
+            Pi(1, 2),
+            Pi(0, 3),
+            Lam(1, 1),
+            Lam(0, 5),
+        ],
+        items: vec![item("id", true, def(4, 6))],
+    };
+    let modules = [m];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let goal = [Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    let matches = l.theorem_index().matching_goal(&[], &goal, 4).unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].name.item, "id");
+    assert!(matches[0].trust.assumptions.is_empty());
+
+    let empty = link(&[], &[]).unwrap();
+    assert!(empty
+        .theorem_index()
+        .matching_goal(&[], &goal, 4)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn external_goal_search_reserves_exact_kernel_node_capacity() {
+    let l = link(&[], &[]).unwrap();
+    let index = l.theorem_index();
+    let mut goal = vec![Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    goal.resize(library::MAX_TOTAL_NODES - 1, Sort(0));
+    assert!(index.matching_goal(&[], &goal, 4).unwrap().is_empty());
+    goal.push(Sort(0));
+    assert_eq!(index.matching_goal(&[], &goal, 4), Err(Error::Limit));
+}
+
+#[test]
+fn external_goal_search_reserves_exact_kernel_declaration_capacity() {
+    let mut m = Module {
+        name: "capacity".into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![Sort(0)],
+        items: (0..library::MAX_TOTAL_ITEMS - 1)
+            .map(|i| item(&format!("p{i}"), true, Declaration::Postulate { ty: 0 }))
+            .collect(),
+    };
+    let goal = [Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    let modules = std::slice::from_ref(&m);
+    let l = link(modules, &lock(modules)).unwrap();
+    assert!(l
+        .theorem_index()
+        .matching_goal(&[], &goal, 4)
+        .unwrap()
+        .is_empty());
+    m.items
+        .push(item("last", true, Declaration::Postulate { ty: 0 }));
+    let modules = [m];
+    let full = link(&modules, &lock(&modules)).unwrap();
+    assert_eq!(
+        full.theorem_index().matching_goal(&[], &goal, 4),
+        Err(Error::Limit)
+    );
+}

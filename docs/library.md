@@ -143,9 +143,35 @@ There is no beta/delta conversion, unification, partial matching or
 cross-snapshot matching. Definitionally equal types may not match.
 A missing result does not prove that no applicable theorem exists.
 
+## New proposition queries (phase 2 extension)
+
+`matching_goal(symbols, nodes, root)` accepts a separate expression
+arena, where each `Global(k)` is a symbol-table index naming a
+`(module, item)` pair. It resolves names against the exact borrowed
+snapshot, not caller-supplied global ordinals. Unknown and private names
+are rejected, including unused symbol entries. This is a library-wide
+public lookup, not a module import permission check.
+
+The query uses only backward child edges in its own arena. The combined
+arena and declaration count must fit the kernel's limits, including one
+extra sort node and one temporary definition. The kernel checks that the
+root is a closed term of type Prop in the linked environment, without
+adding an assumption or retaining a declaration. An ill-typed query is
+an error, not an empty search result. Unreachable expressions are
+checked for reference bounds, not individually type-checked.
+
+After this check, the query reuses the existing structural classes.
+A class absent from the library cannot match, nor can any parent
+containing it. Results have the same visibility, exact structural
+matching and trust rules as declaration queries. The kernel may
+exhaust its work budget while checking the combined environment; such
+a result is Limit, not absence. There is no proof search or new proof
+verification claim, and use of a candidate still requires module linking
+and checking.
+
 ## Not yet
 
-Package retrieval and licensing checks, external goal queries, persisted
+Package retrieval and licensing checks, persisted
 indexes, general unification, Mathlib material and #44 artifacts per theorem. The
 SHA-256 here is an in-tree implementation checked against FIPS 180-4 test
 vectors; it gives content integrity for the lock, not authentication.
