@@ -200,3 +200,28 @@ receiver's explicit snapshot and qualified name select the expected
 closure, not authenticated publisher identity. This does not implement
 external assumption certificates, full library artifact identity, or
 automatic publication/license checks. All existing bounds still apply.
+
+### Exact library identity envelope (LPLTHM01)
+
+The standalone LPCORE01 format deliberately does not identify the library
+or theorem name. For receiver-selected exact snapshot verification,
+`export_bound_linked_theorem` wraps it in LPLTHM01. The binary layout is:
+
+- 8 bytes magic `LPLTHM01`;
+- four little-endian u32 lengths (lock, module, item, LPCORE01);
+- canonical LPLOCK01 bytes, module name bytes, item name bytes, and the
+  exact standalone LPCORE01 bytes, in that order.
+
+Each field must be nonempty and within its existing format bound. The
+maximum total is 24 + 26636 + 128 + 69648 = 96436 bytes. The decoder
+rejects unknown magic, oversize fields, truncation and trailing data;
+the receiver supplies an independently checked Linked snapshot and
+qualified name, compares the complete canonical lock and name bytes,
+then independently verifies and compares the exact proof closure.
+No envelope field chooses the library or target or initiates file access.
+The full lock is deliberately conservative: a change to an unrelated
+module invalidates the envelope even when its proof closure is unchanged.
+It is still not publisher authentication: someone who knows a different
+valid target and snapshot can construct a new matching envelope. A
+receiver who requires artifact identity must compare a separately trusted
+digest. The existing standalone format and export policy are unchanged.
