@@ -513,12 +513,22 @@ pub fn link_bytes(modules: &[&[u8]], lock: &[u8]) -> Result<Linked, Error> {
 
 /// Read at most `cap` bytes from `path`. One byte more is attempted, so a
 /// longer file is `Limit` rather than silently truncated to a prefix that
-/// might itself decode. An unreadable path is `Io`.
+/// might itself decode. An unreadable path is `Io`. A cap that cannot be
+/// extended by one byte (`usize::MAX` on 64-bit targets) is `Limit`.
+///
+/// The cap bounds bytes, not time: a FIFO or device can block. Pass only
+/// trusted regular-file paths, or enforce an I/O policy separately.
 pub fn read_bounded(path: &std::path::Path, cap: usize) -> Result<Vec<u8>, Error> {
     use std::io::Read;
+    // Checked before the file is opened: a cap with no room for the extra
+    // byte would otherwise wrap to take(0) and read nothing.
+    let limit = u64::try_from(cap)
+        .ok()
+        .and_then(|c| c.checked_add(1))
+        .ok_or(Error::Limit)?;
     let file = std::fs::File::open(path).map_err(|_| Error::Io)?;
     let mut bytes = Vec::new();
-    file.take(cap as u64 + 1)
+    file.take(limit)
         .read_to_end(&mut bytes)
         .map_err(|_| Error::Io)?;
     if bytes.len() > cap {

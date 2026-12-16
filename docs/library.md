@@ -41,7 +41,10 @@ of the bytes read. `read_bounded(path, cap)` reads at most `cap` bytes and tries
 a longer file is `Limit` rather than truncated to a prefix that might
 itself decode; `link_files` reads the lock and each module that way,
 decoding each module as it is read with the same aggregate accounting.
-Callers passing bytes directly must bound their own reads the same way. `link_bytes`
+Callers passing bytes directly must bound their own reads the same way.
+The byte budgets are not time limits: a FIFO or device path can block, so
+`link_files` is for trusted regular-file paths, or for callers that
+enforce their own I/O policy. A cap of `usize::MAX` is `Limit`. `link_bytes`
 decodes a lock and module files, stops at
 the first module past the aggregate budgets, and links.
 
