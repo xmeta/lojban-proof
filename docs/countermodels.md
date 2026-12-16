@@ -172,7 +172,10 @@ bash experiments/flp1/run.sh /path/to/pinned/peg countermodel-assuming env.tsv 1
 Here the model makes blanu true of ko'a and false of ko'e (two elements),
 whereas plain `countermodel` for statement 1 ignores statement 0.
 
-Reports add the `ASSUMING` line whether or not a model is found, so
+The textual reports of `countermodel-assuming` and
+`check-countermodel-assuming` add the `ASSUMING` line whether or not a
+model is found (the binary artifact and error diagnostics do not carry it;
+the artifact binds the mode through its magic instead), so
 `NO_COUNTERMODEL_WITHIN_BOUND` always says which statements were assumed.
 That answer is not a proof, and with assumptions it can also mean the
 assumptions themselves have no model: `ro bu'a zo'u ko'a cu bu'a` (every
