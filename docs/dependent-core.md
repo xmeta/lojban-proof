@@ -1,7 +1,8 @@
 # Dependent core experiment (#6)
 
-This module checks an ordered sequence of closed transparent definitions.
-It is isolated from the M0 checker. No postulates, holes, inductive types,
+This module checks an ordered sequence of closed transparent definitions
+and, through a separate entry point, explicit postulates (#61).
+It is isolated from the M0 checker. No holes, inductive types,
 recursive declarations or arbitrary rewrite rules are available.
 The public input is an arena of expressions with backwards edges. Only
 declaration roots and their reachable expressions receive typing judgments.
@@ -29,6 +30,32 @@ Conversion compares weak head normal forms recursively under binders and
 in applications. It uses beta reduction and unfolds prior definitions.
 It omits eta and proof irrelevance, so some Lean terms can be rejected.
 No general equivalence with Lean is claimed.
+
+## Explicit postulates and trust reports (#61, part of #43)
+
+`check_declarations` accepts `Declaration::Postulate { ty }` as well as
+definitions. A postulate extends D after its type has a sort; nothing
+else is checked, so it is an unproved assumption. Its global has the
+declared type and is a neutral head: weak head normalization stops at it
+and it converts only to itself. `check` and `check_classified` accept
+definitions only and keep their earlier meaning.
+
+`trust::audit` runs the kernel first and then classifies each accepted
+declaration. A postulate whose type has sort 0 is an axiom, any other
+postulate a parameter; a definition whose type has sort 0 is a theorem,
+any other a definition. For each declaration it lists the prior
+declarations referenced in its type or value, their transitive closure
+and the postulates in that closure. Pi and lambda binders are local and
+are never reported as global assumptions. `is_closed` holds only for a
+definition or theorem with no postulate in its closure; it does not
+forbid using axioms, it reports them. `affected_by` gives the recheck set
+after a declaration is changed or removed. `verify_claim` recomputes the
+report and rejects any supplied report that differs, including an empty
+one. LPCORE01 certificates still contain definitions only.
+
+`tests/dependent/axioms.lean` pairs with `tests/trust.rs`: Lean's
+`#print axioms` lists exactly the reported postulates for each theorem.
+Lean counts the parameter `A : Prop` as an axiom too.
 
 ## Safety argument and limits
 
