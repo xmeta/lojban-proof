@@ -173,3 +173,12 @@ test('shared Pi mode rechecks proofs and never falls back to legacy acceptance',
   const output = execFileSync(process.execPath,['editor/check.mjs','--shared','editor/sample.lp']);
   assert.equal(JSON.parse(output).kernel,'m0+shared-pi');
 });
+
+test('a deep actual tactic proof stays inconclusive at the shared limit', () => {
+  const source = 'deep : ' + 'P -> '.repeat(46) + 'P := ' +
+    'intro h0; '.repeat(46) + 'exact h0';
+  assert.deepEqual(new Document(check).update(source).verified,['deep']);
+  const result = new Document(wasmChecker(instance.exports,{shared:true})).update(source);
+  assert.deepEqual(result.verified,[]);
+  assert.equal(result.diagnostics[0].message,'kernel limit');
+});
