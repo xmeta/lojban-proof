@@ -183,3 +183,164 @@ fn type_only_dependency_is_retained_and_rejected_if_private() {
         Err(E::PrivateDependency)
     );
 }
+
+#[test]
+fn bound_identity_distinguishes_equal_closures_and_snapshot_changes() {
+    use lojban_proof::certificate::{
+        export_bound_linked_theorem as export, verify_bound_linked_theorem as check,
+        BoundLinkedCertificateError as B,
+    };
+    let linked = snapshot(&[base(), importer()]);
+    let proof = export(&linked, "base", "id").unwrap();
+    assert!(check(&linked, "base", "id", &proof).is_ok());
+    assert_eq!(
+        check(&linked, "base", "copy", &proof).unwrap_err(),
+        B::IdentityMismatch
+    );
+    assert_ne!(export(&linked, "base", "copy").unwrap(), proof);
+    let reordered = snapshot(&[importer(), base()]);
+    assert_eq!(export(&reordered, "base", "id").unwrap(), proof);
+    let mut unrelated = importer();
+    unrelated.version += 1;
+    let revised = snapshot(&[base(), unrelated]);
+    assert_eq!(
+        export_linked_theorem(&linked, "base", "id").unwrap(),
+        export_linked_theorem(&revised, "base", "id").unwrap()
+    );
+    assert_eq!(
+        check(&revised, "base", "id", &proof).unwrap_err(),
+        B::IdentityMismatch
+    );
+    let mut changed = base();
+    changed.items[8].name = "renamed_private".into();
+    let revised = snapshot(&[changed, importer()]);
+    assert_eq!(
+        check(&revised, "base", "id", &proof).unwrap_err(),
+        B::IdentityMismatch
+    );
+    assert_eq!(
+        check(&snapshot(&[base()]), "base", "id", &proof).unwrap_err(),
+        B::IdentityMismatch
+    );
+}
+
+#[test]
+fn bound_envelope_rejects_every_single_byte_mutation_and_truncation() {
+    use lojban_proof::certificate::{
+        export_bound_linked_theorem as export, verify_bound_linked_theorem as check,
+        BoundLinkedCertificateError as B, MAX_LINKED_BOUND_BYTES,
+    };
+    let linked = snapshot(&[base(), importer()]);
+    let proof = export(&linked, "user", "theorem").unwrap();
+    for n in 0..proof.len() {
+        assert!(
+            check(&linked, "user", "theorem", &proof[..n]).is_err(),
+            "prefix {n}"
+        );
+    }
+    for n in 0..proof.len() {
+        let mut changed = proof.clone();
+        changed[n] ^= 1;
+        assert!(
+            check(&linked, "user", "theorem", &changed).is_err(),
+            "byte {n}"
+        );
+    }
+    for pos in [8, 12, 16, 20] {
+        let mut changed = proof.clone();
+        changed[pos..pos + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            check(&linked, "user", "theorem", &changed).unwrap_err(),
+            B::Limit
+        );
+    }
+    let mut trailing = proof.clone();
+    trailing.push(0);
+    assert_eq!(
+        check(&linked, "user", "theorem", &trailing).unwrap_err(),
+        B::Malformed
+    );
+    assert_eq!(
+        check(
+            &linked,
+            "user",
+            "theorem",
+            &vec![0; MAX_LINKED_BOUND_BYTES + 1]
+        )
+        .unwrap_err(),
+        B::Limit
+    );
+    let raw = export_linked_theorem(&linked, "user", "theorem").unwrap();
+    assert_eq!(
+        check(&linked, "user", "theorem", &raw).unwrap_err(),
+        B::Malformed
+    );
+}
+
+#[test]
+fn bound_envelope_does_not_authorize_assumptions_or_alternate_proofs() {
+    use lojban_proof::certificate::{
+        export_bound_linked_theorem as export, verify_bound_linked_theorem as check,
+        BoundLinkedCertificateError as B,
+    };
+    let linked = snapshot(&[base(), importer()]);
+    assert_eq!(
+        export(&linked, "base", "assumed_id"),
+        Err(B::Certificate(E::Assumptions))
+    );
+    assert_eq!(
+        export(&linked, "base", "private_id"),
+        Err(B::Certificate(E::Private))
+    );
+    let mut proof = export(&linked, "user", "theorem").unwrap();
+    let raw = export_linked_theorem(&linked, "base", "id").unwrap();
+    let original_core_len = u32::from_le_bytes(proof[20..24].try_into().unwrap()) as usize;
+    proof.truncate(proof.len() - original_core_len);
+    proof[20..24].copy_from_slice(&(raw.len() as u32).to_le_bytes());
+    proof.extend_from_slice(&raw);
+    assert_eq!(
+        check(&linked, "user", "theorem", &proof).unwrap_err(),
+        B::Certificate(E::Mismatch)
+    );
+}
+
+#[test]
+fn bound_envelope_accepts_maximal_lock_and_names() {
+    use lojban_proof::{
+        certificate::{
+            export_bound_linked_theorem as export, verify_bound_linked_theorem as check,
+        },
+        library::{MAX_LOCK_BYTES, MAX_MODULES, MAX_NAME_BYTES},
+    };
+    let mut target = base();
+    target.name = "a".repeat(MAX_NAME_BYTES);
+    target.items[1].name = "i".repeat(MAX_NAME_BYTES);
+    let module = target.name.clone();
+    let item = target.items[1].name.clone();
+    let mut modules = vec![target];
+    for i in 1..MAX_MODULES {
+        modules.push(Module {
+            name: format!("m{i:063}"),
+            version: 1,
+            imports: vec![],
+            symbols: vec![],
+            nodes: vec![],
+            items: vec![],
+        });
+    }
+    let linked = snapshot(&modules);
+    let envelope = export(&linked, &module, &item).unwrap();
+    assert_eq!(
+        u32::from_le_bytes(envelope[8..12].try_into().unwrap()) as usize,
+        MAX_LOCK_BYTES
+    );
+    assert_eq!(
+        u32::from_le_bytes(envelope[12..16].try_into().unwrap()) as usize,
+        MAX_NAME_BYTES
+    );
+    assert_eq!(
+        u32::from_le_bytes(envelope[16..20].try_into().unwrap()) as usize,
+        MAX_NAME_BYTES
+    );
+    assert!(check(&linked, &module, &item, &envelope).is_ok());
+}

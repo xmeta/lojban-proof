@@ -236,6 +236,96 @@ pub fn verify_linked_theorem(
     Ok(checked)
 }
 
+/// The versioned envelope binds the standalone theorem certificate to
+/// the receiver's exact library lock and qualified theorem name.
+const LINKED_BOUND_MAGIC: &[u8; 8] = b"LPLTHM01";
+const LINKED_BOUND_HEADER: usize = 24;
+pub const MAX_LINKED_BOUND_BYTES: usize = LINKED_BOUND_HEADER
+    + crate::library::MAX_LOCK_BYTES
+    + 2 * crate::library::MAX_NAME_BYTES
+    + MAX_BYTES;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum BoundLinkedCertificateError {
+    Limit,
+    Malformed,
+    IdentityMismatch,
+    Lock(crate::library::Error),
+    Certificate(LinkedCertificateError),
+}
+
+/// Export an exact-snapshot-bound certificate. The original LPCORE01
+/// proof remains unchanged; this is not a signature or a publisher claim.
+pub fn export_bound_linked_theorem(
+    library: &crate::library::Linked,
+    module: &str,
+    item: &str,
+) -> Result<Vec<u8>, BoundLinkedCertificateError> {
+    use BoundLinkedCertificateError as E;
+    let core = export_linked_theorem(library, module, item).map_err(E::Certificate)?;
+    let lock = crate::library::encode_lock(library.lock()).map_err(E::Lock)?;
+    // All four fields are bounded by the existing checked formats.
+    let mut out = Vec::with_capacity(
+        LINKED_BOUND_HEADER + lock.len() + module.len() + item.len() + core.len(),
+    );
+    out.extend_from_slice(LINKED_BOUND_MAGIC);
+    for len in [lock.len(), module.len(), item.len(), core.len()] {
+        out.extend_from_slice(&(len as u32).to_le_bytes());
+    }
+    out.extend_from_slice(&lock);
+    out.extend_from_slice(module.as_bytes());
+    out.extend_from_slice(item.as_bytes());
+    out.extend_from_slice(&core);
+    Ok(out)
+}
+
+/// The receiver independently supplies a checked snapshot and target.
+/// Never select a snapshot, theorem or file using envelope contents.
+pub fn verify_bound_linked_theorem(
+    library: &crate::library::Linked,
+    module: &str,
+    item: &str,
+    input: &[u8],
+) -> Result<Verified, BoundLinkedCertificateError> {
+    use crate::library::{MAX_LOCK_BYTES, MAX_NAME_BYTES};
+    use BoundLinkedCertificateError as E;
+    if input.len() > MAX_LINKED_BOUND_BYTES {
+        return Err(E::Limit);
+    }
+    if !input.starts_with(LINKED_BOUND_MAGIC) {
+        return Err(E::Malformed);
+    }
+    let mut pos = LINKED_BOUND_MAGIC.len();
+    let mut lengths = [0usize; 4];
+    for (len, max) in
+        lengths
+            .iter_mut()
+            .zip([MAX_LOCK_BYTES, MAX_NAME_BYTES, MAX_NAME_BYTES, MAX_BYTES])
+    {
+        *len = get(input, &mut pos).map_err(|_| E::Malformed)? as usize;
+        if *len > max {
+            return Err(E::Limit);
+        }
+        if *len == 0 {
+            return Err(E::Malformed);
+        }
+    }
+    let mut rest = input.get(pos..).ok_or(E::Malformed)?;
+    let mut fields = [&[][..]; 4];
+    for (field, len) in fields.iter_mut().zip(lengths) {
+        (*field, rest) = rest.split_at_checked(len).ok_or(E::Malformed)?;
+    }
+    if !rest.is_empty() {
+        return Err(E::Malformed);
+    }
+    let expected_lock = crate::library::encode_lock(library.lock()).map_err(E::Lock)?;
+    if fields[0] != expected_lock || fields[1] != module.as_bytes() || fields[2] != item.as_bytes()
+    {
+        return Err(E::IdentityMismatch);
+    }
+    verify_linked_theorem(library, module, item, fields[3]).map_err(E::Certificate)
+}
+
 // The callers supply a dependency-closed selection from a checked arena,
 // sorted by original declaration ordinal. Recheck after remapping; no
 // assertion or cached trust report is carried into the new certificate.
