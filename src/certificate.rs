@@ -133,26 +133,11 @@ impl Verified {
         let dependency = self.dependencies.get(declaration).ok_or(Error::Malformed)?;
         let mut selected = dependency.transitive.clone();
         selected.push(declaration);
-        let mut globals = vec![None; self.definitions.len()];
-        for (new, &old) in selected.iter().enumerate() {
-            globals[old] = Some(new);
-        }
-        let mut c = Canon {
-            old: &self.nodes,
-            mapped: vec![None; self.nodes.len()],
-            nodes: Vec::new(),
-            intern: BTreeMap::new(),
-            globals: Some(&globals),
-        };
-        let mut defs = Vec::new();
-        for old in selected {
-            let d = self.definitions[old];
-            defs.push(Definition {
-                ty: c.visit(d.ty, 0)?,
-                value: c.visit(d.value, 0)?,
-            });
-        }
-        encode(&c.nodes, &defs)
+        let defs: Vec<_> = selected
+            .into_iter()
+            .map(|old| (old, self.definitions[old]))
+            .collect();
+        encode_selected(&self.nodes, self.definitions.len(), &defs)
     }
 
     /// Emit a Lean candidate using only checked structural nodes and
@@ -179,6 +164,101 @@ impl Verified {
         }
         Ok(out)
     }
+}
+
+/// Errors when exporting a named public theorem from a checked library.
+/// A standalone LPCORE01 certificate cannot represent external assumptions.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LinkedCertificateError {
+    UnknownName,
+    Private,
+    NotTheorem,
+    Assumptions,
+    PrivateDependency,
+    Certificate(Error),
+    /// A checked certificate is not the exact canonical selected closure.
+    Mismatch,
+}
+
+/// Export the selected public theorem and its transitive type/value
+/// dependency closure, in dependency order, without unrelated declarations.
+/// The target is the last definition. Explicitly refuse postulates and
+/// private dependencies; this API does not authorize publishing them.
+/// The standalone certificate is rechecked in an empty environment.
+/// LPCORE01 itself does not encode module names, versions or lock hashes.
+pub fn export_linked_theorem(
+    library: &crate::library::Linked,
+    module: &str,
+    item: &str,
+) -> Result<Vec<u8>, LinkedCertificateError> {
+    use crate::{dependent::Declaration, trust::Kind};
+    use LinkedCertificateError as E;
+    let ordinal = library.lookup(module, item).ok_or(E::UnknownName)?;
+    let entry = &library.report().entries()[ordinal];
+    if !library.names()[ordinal].public {
+        return Err(E::Private);
+    }
+    if entry.kind != Kind::Theorem {
+        return Err(E::NotTheorem);
+    }
+    if !entry.assumptions.is_empty() {
+        return Err(E::Assumptions);
+    }
+    let mut selected = Vec::new();
+    for old in entry.transitive.iter().copied().chain([ordinal]) {
+        if !library.names()[old].public {
+            return Err(E::PrivateDependency);
+        }
+        let Declaration::Definition(d) = library.declarations()[old] else {
+            return Err(E::Assumptions);
+        };
+        selected.push((old, d));
+    }
+    encode_selected(library.nodes(), library.declarations().len(), &selected)
+        .map_err(E::Certificate)
+}
+
+/// Recheck the submitted certificate independently, then require exact
+/// canonical bytes for the receiver's own checked snapshot and named
+/// theorem. This is identity of the structural closure, not authentication
+/// or a claim that distinct snapshots with identical closures are different.
+pub fn verify_linked_theorem(
+    library: &crate::library::Linked,
+    module: &str,
+    item: &str,
+    input: &[u8],
+) -> Result<Verified, LinkedCertificateError> {
+    let checked = verify(input).map_err(LinkedCertificateError::Certificate)?;
+    let expected = export_linked_theorem(library, module, item)?;
+    if expected != input {
+        return Err(LinkedCertificateError::Mismatch);
+    }
+    Ok(checked)
+}
+
+// The callers supply a dependency-closed selection from a checked arena,
+// sorted by original declaration ordinal. Recheck after remapping; no
+// assertion or cached trust report is carried into the new certificate.
+fn encode_selected(nodes: &[Expr], count: usize, selected: &[(usize, Definition)]) -> R<Vec<u8>> {
+    let mut globals = vec![None; count];
+    for (new, &(old, _)) in selected.iter().enumerate() {
+        globals[old] = Some(new);
+    }
+    let mut c = Canon {
+        old: nodes,
+        mapped: vec![None; nodes.len()],
+        nodes: Vec::new(),
+        intern: BTreeMap::new(),
+        globals: Some(&globals),
+    };
+    let mut defs = Vec::new();
+    for &(_, d) in selected {
+        defs.push(Definition {
+            ty: c.visit(d.ty, 0)?,
+            value: c.visit(d.value, 0)?,
+        });
+    }
+    encode(&c.nodes, &defs)
 }
 
 type R<T> = Result<T, Error>;
