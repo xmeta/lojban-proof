@@ -73,6 +73,8 @@ pub enum Error {
     VersionConflict(String),
     /// The same module name and version twice with different content.
     ContentConflict(String),
+    /// A selected declaration or resulting checked definition is not a theorem.
+    NotTheorem,
     UnknownModule(String),
     Cycle(String),
     /// Two items of one module share a name.
@@ -163,6 +165,107 @@ impl Linked {
         TheoremIndex::new(self)
     }
 
+    /// Apply a public theorem by qualified name to explicitly supplied
+    /// arguments and check the resulting proof against an independently
+    /// supplied closed goal. All expression IDs refer to the separate
+    /// caller arena, with Global(k) resolved through public symbols.
+    /// No candidate metadata, ordinal or trust claim is accepted.
+    pub fn apply_theorem<'a>(
+        &'a self,
+        theorem: (&str, &str),
+        symbols: &[(&str, &str)],
+        nodes: &[Expr],
+        goal: usize,
+        arguments: &[usize],
+    ) -> Result<AppliedTheorem<'a>, Error> {
+        let offset = self.nodes.len();
+        let count = self.declarations.len();
+        // One Global node and one App node per argument, one declaration.
+        let total = offset
+            .checked_add(nodes.len())
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(arguments.len()))
+            .ok_or(Error::Limit)?;
+        if total > MAX_TOTAL_NODES || count >= MAX_TOTAL_ITEMS {
+            return Err(Error::Limit);
+        }
+        if goal >= nodes.len() || arguments.iter().any(|&id| id >= nodes.len()) {
+            return Err(Error::Malformed);
+        }
+        let ordinal = self.resolve_public(theorem.0, theorem.1)?;
+        if self.report.entries()[ordinal].kind != trust::Kind::Theorem {
+            return Err(Error::NotTheorem);
+        }
+        let mut arena = self.external_arena(symbols, nodes)?;
+        let mut value = arena.len();
+        arena.push(Expr::Global(ordinal));
+        for &arg in arguments {
+            let next = arena.len();
+            arena.push(Expr::App(value, offset + arg));
+            value = next;
+        }
+        let mut declarations = self.declarations.clone();
+        declarations.push(Declaration::Definition(Definition {
+            ty: offset + goal,
+            value,
+        }));
+        // Audit the exact resulting declaration, including dependencies in
+        // the goal and explicit arguments, not just the candidate theorem.
+        let report = trust::audit(&arena, &declarations).map_err(|e| match e {
+            trust::Error::Limit | trust::Error::Kernel(dependent::Error::Limit) => Error::Limit,
+            other => Error::Kernel(other),
+        })?;
+        if report.entries()[count].kind != trust::Kind::Theorem {
+            return Err(Error::NotTheorem);
+        }
+        Ok(AppliedTheorem {
+            library: self,
+            theorem: ordinal,
+            nodes: arena,
+            declarations,
+            report,
+        })
+    }
+
+    fn resolve_public(&self, module: &str, item: &str) -> Result<usize, Error> {
+        if !valid_name(module) || !valid_name(item) {
+            return Err(Error::Malformed);
+        }
+        let ordinal = self
+            .lookup(module, item)
+            .ok_or_else(|| Error::UnknownName(format!("{module}.{item}")))?;
+        if !self.names[ordinal].public {
+            return Err(Error::Private(format!("{module}.{item}")));
+        }
+        Ok(ordinal)
+    }
+
+    // Caller reserves any additional generated nodes and declarations.
+    fn external_arena(&self, symbols: &[(&str, &str)], nodes: &[Expr]) -> Result<Vec<Expr>, Error> {
+        let offset = self.nodes.len();
+        if symbols.len() > MAX_TOTAL_SYMBOLS || nodes.len() > MAX_TOTAL_NODES - offset {
+            return Err(Error::Limit);
+        }
+        let mut globals = Vec::with_capacity(symbols.len());
+        for &(module, item) in symbols {
+            globals.push(self.resolve_public(module, item)?);
+        }
+        let mut arena = self.nodes.clone();
+        for (id, node) in nodes.iter().enumerate() {
+            arena.push(match *node {
+                Expr::Global(k) => Expr::Global(*globals.get(k).ok_or(Error::Malformed)?),
+                Expr::Pi(a, b) if a < id && b < id => Expr::Pi(a + offset, b + offset),
+                Expr::Lam(a, b) if a < id && b < id => Expr::Lam(a + offset, b + offset),
+                Expr::App(a, b) if a < id && b < id => Expr::App(a + offset, b + offset),
+                Expr::Pi(_, _) | Expr::Lam(_, _) | Expr::App(_, _) => {
+                    return Err(Error::Malformed);
+                }
+                leaf => leaf,
+            });
+        }
+        Ok(arena)
+    }
+
     /// Compare two independently linked snapshots by their pinned module
     /// identities, then propagate changes through each snapshot's own DAG.
     /// This is a conservative module-level invalidation plan, not a proof
@@ -231,6 +334,45 @@ impl Linked {
             }
         }
         found.into_iter().collect()
+    }
+}
+
+/// A checked theorem application in an extended, immutable environment.
+/// The last declaration is the resulting theorem; all earlier declarations
+/// and their names belong to the original snapshot. This is not a new
+/// linked module or authorization to import or persist the declaration.
+#[derive(Debug)]
+pub struct AppliedTheorem<'a> {
+    library: &'a Linked,
+    theorem: usize,
+    nodes: Vec<Expr>,
+    declarations: Vec<Declaration>,
+    report: trust::Report,
+}
+
+impl<'a> AppliedTheorem<'a> {
+    pub fn library(&self) -> &'a Linked {
+        self.library
+    }
+
+    pub fn theorem(&self) -> &'a Name {
+        &self.library.names[self.theorem]
+    }
+
+    pub fn nodes(&self) -> &[Expr] {
+        &self.nodes
+    }
+
+    pub fn declarations(&self) -> &[Declaration] {
+        &self.declarations
+    }
+
+    pub fn report(&self) -> &trust::Report {
+        &self.report
+    }
+
+    pub fn ordinal(&self) -> usize {
+        self.declarations.len() - 1
     }
 }
 
@@ -391,33 +533,7 @@ impl<'a> TheoremIndex<'a> {
         if root >= nodes.len() {
             return Err(Error::Malformed);
         }
-        let mut globals = Vec::with_capacity(symbols.len());
-        for &(module, item) in symbols {
-            if !valid_name(module) || !valid_name(item) {
-                return Err(Error::Malformed);
-            }
-            let ordinal = self
-                .library
-                .lookup(module, item)
-                .ok_or_else(|| Error::UnknownName(format!("{module}.{item}")))?;
-            if !self.library.names()[ordinal].public {
-                return Err(Error::Private(format!("{module}.{item}")));
-            }
-            globals.push(ordinal);
-        }
-        let mut arena = self.library.nodes().to_vec();
-        for (id, node) in nodes.iter().enumerate() {
-            arena.push(match *node {
-                Expr::Global(k) => Expr::Global(*globals.get(k).ok_or(Error::Malformed)?),
-                Expr::Pi(a, b) if a < id && b < id => Expr::Pi(a + offset, b + offset),
-                Expr::Lam(a, b) if a < id && b < id => Expr::Lam(a + offset, b + offset),
-                Expr::App(a, b) if a < id && b < id => Expr::App(a + offset, b + offset),
-                Expr::Pi(_, _) | Expr::Lam(_, _) | Expr::App(_, _) => {
-                    return Err(Error::Malformed);
-                }
-                leaf => leaf,
-            });
-        }
+        let mut arena = self.library.external_arena(symbols, nodes)?;
         let prop = arena.len();
         arena.push(Expr::Sort(0));
         let mut declarations = self.library.declarations().to_vec();

@@ -215,3 +215,31 @@ using a byte-preserving shell or process API, not a text console.
 Output I/O failure may leave partial bytes;
 consumers must require exit status 0 and recheck artifacts. No new proof
 rules, external dependencies, or implicit imports are introduced.
+
+## Checked theorem application (explicit arguments)
+
+`Linked::apply_theorem((module, item), symbols, nodes, goal, arguments)`
+resolves a public theorem in the current immutable snapshot, never
+trusting an index result or a caller-provided global ordinal. The goal
+and explicit argument IDs refer to the same separate caller arena, with
+public qualified names in the symbol table, as for proposition queries.
+All symbol entries and backward child edges are validated.
+
+The method appends a global reference to the selected theorem and one
+application node per argument, then checks and audits a new definition
+whose type is the independently supplied goal. The resulting declaration
+must be a theorem. Zero arguments are allowed; partial applications are
+allowed if they prove the stated proposition. Kernel conversion is used
+at this stage, so an exact structural search miss need not imply failure
+of explicit application. A failed application or exhausted budget is
+not a refutation. There is no metavariable inference or unification.
+
+The immutable result retains the original snapshot, selected qualified
+name, extended arena, declarations and recomputed trust report. Its last
+declaration is the proof; assumptions include those in the goal, theorem
+and arguments (including transitive dependencies). The original library
+is unchanged. Combined node/declaration counts, including generated
+nodes, obey the existing kernel bounds. This is library-wide use in a
+temporary checked environment, not a module import authorization or an
+automatically persisted declaration. To use it inside a named module,
+normal import rules and linking still apply.

@@ -966,3 +966,180 @@ fn external_goal_search_reserves_exact_kernel_declaration_capacity() {
         Err(Error::Limit)
     );
 }
+
+fn polymorphic_identity() -> Module {
+    Module {
+        name: "poly".into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![
+            Sort(0),
+            Var(0),
+            Var(1),
+            Pi(1, 2),
+            Pi(0, 3),
+            Lam(1, 1),
+            Lam(0, 5),
+        ],
+        items: vec![
+            item("id", true, def(4, 6)),
+            item("hidden", false, def(4, 6)),
+        ],
+    }
+}
+
+#[test]
+fn checked_application_instantiates_dependent_theorem_and_audits_arguments() {
+    let mut base = logic();
+    base.items
+        .push(item("h", true, Declaration::Postulate { ty: 1 }));
+    base.items
+        .push(item("Q", true, Declaration::Postulate { ty: 0 }));
+    let modules = [base, polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let p = l.lookup("logic", "P").unwrap();
+    let h = l.lookup("logic", "h").unwrap();
+    let id = l.lookup("poly", "id").unwrap();
+    assert!(l.report().is_closed(id).unwrap());
+    let symbols = [("logic", "P"), ("logic", "h"), ("logic", "Q")];
+    let nodes = [Global(0), Global(1), Global(2), Pi(0, 0)];
+    let partial = l
+        .apply_theorem(("poly", "id"), &symbols, &nodes, 3, &[0])
+        .unwrap();
+    assert_eq!(
+        partial.report().entries()[partial.ordinal()].assumptions,
+        [p]
+    );
+    let full = l
+        .apply_theorem(("poly", "id"), &symbols, &nodes, 0, &[0, 1])
+        .unwrap();
+    let entry = &full.report().entries()[full.ordinal()];
+    assert_eq!(entry.kind, Kind::Theorem);
+    assert_eq!(entry.assumptions, [p, h]);
+    assert_eq!(entry.direct, [p, h, id]);
+    assert_eq!(full.theorem().item, "id");
+    assert_eq!(full.library().lock(), l.lock());
+    assert_eq!(full.ordinal(), l.declarations().len());
+    assert_eq!(&full.declarations()[..full.ordinal()], l.declarations());
+    trust::verify_claim(full.nodes(), full.declarations(), full.report().entries()).unwrap();
+    assert!(matches!(
+        l.apply_theorem(("poly", "id"), &symbols, &nodes, 2, &[0, 1]),
+        Err(Error::Kernel(_))
+    ));
+    assert!(matches!(
+        l.apply_theorem(("poly", "id"), &symbols, &nodes, 0, &[2, 1]),
+        Err(Error::Kernel(_))
+    ));
+    assert!(matches!(
+        l.apply_theorem(("poly", "id"), &symbols, &nodes, 0, &[0, 1, 1]),
+        Err(Error::Kernel(_))
+    ));
+    assert!(matches!(
+        l.apply_theorem(("poly", "id"), &symbols, &nodes, 0, &[0]),
+        Err(Error::Kernel(_))
+    ));
+}
+
+#[test]
+fn checked_application_uses_conversion_and_rejects_forged_or_inaccessible_inputs() {
+    let mut base = logic();
+    base.items.push(item("alias", true, def(0, 1)));
+    base.items
+        .push(item("axiom", true, Declaration::Postulate { ty: 2 }));
+    let modules = [base, polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let nodes = [Global(0), Pi(0, 0)];
+    let symbols = [("logic", "alias")];
+    // Goal mentions a transparent alias, not the structural type of logic.id.
+    assert!(l
+        .theorem_index()
+        .matching_goal(&symbols, &nodes, 1)
+        .unwrap()
+        .is_empty());
+    let applied = l
+        .apply_theorem(("logic", "id"), &symbols, &nodes, 1, &[])
+        .unwrap();
+    assert_eq!(
+        applied.report().entries()[applied.ordinal()].kind,
+        Kind::Theorem
+    );
+    for (name, expected) in [
+        (("poly", "hidden"), Error::Private("poly.hidden".into())),
+        (("logic", "axiom"), Error::NotTheorem),
+        (("logic", "alias"), Error::NotTheorem),
+        (
+            ("logic", "missing"),
+            Error::UnknownName("logic.missing".into()),
+        ),
+    ] {
+        assert_eq!(
+            l.apply_theorem(name, &symbols, &nodes, 1, &[]).unwrap_err(),
+            expected
+        );
+    }
+    assert_eq!(
+        l.apply_theorem(("logic", "id"), &symbols, &nodes, 1, &[usize::MAX])
+            .unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        l.apply_theorem(
+            ("logic", "id"),
+            &[("logic", "alias"), ("poly", "hidden")],
+            &nodes,
+            1,
+            &[]
+        )
+        .unwrap_err(),
+        Error::Private("poly.hidden".into())
+    );
+    assert_eq!(
+        l.apply_theorem(("logic", "id"), &[], &[Pi(0, 0)], 0, &[])
+            .unwrap_err(),
+        Error::Malformed
+    );
+    assert!(matches!(
+        l.apply_theorem(("logic", "id"), &[], &[Var(0)], 0, &[]),
+        Err(Error::Kernel(_))
+    ));
+    assert!(matches!(
+        l.apply_theorem(("logic", "id"), &[], &[Sort(0)], 0, &[]),
+        Err(Error::Kernel(_))
+    ));
+}
+
+#[test]
+fn checked_application_reserves_generated_nodes_and_declaration() {
+    let modules = [polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let mut nodes = vec![Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    nodes.resize(library::MAX_TOTAL_NODES - l.nodes().len() - 1, Sort(0));
+    let result = l
+        .apply_theorem(("poly", "id"), &[], &nodes, 4, &[])
+        .unwrap();
+    assert_eq!(result.nodes().len(), library::MAX_TOTAL_NODES);
+    assert_eq!(
+        l.apply_theorem(("poly", "id"), &[], &nodes, 4, &[0])
+            .unwrap_err(),
+        Error::Limit
+    );
+    nodes.push(Sort(0));
+    assert_eq!(
+        l.apply_theorem(("poly", "id"), &[], &nodes, 4, &[])
+            .unwrap_err(),
+        Error::Limit
+    );
+    let mut m = polymorphic_identity();
+    m.items.extend(
+        (m.items.len()..library::MAX_TOTAL_ITEMS)
+            .map(|i| item(&format!("p{i}"), true, Declaration::Postulate { ty: 0 })),
+    );
+    let modules = [m];
+    let full = link(&modules, &lock(&modules)).unwrap();
+    assert_eq!(
+        full.apply_theorem(("poly", "id"), &[], &nodes[..5], 4, &[])
+            .unwrap_err(),
+        Error::Limit
+    );
+}
