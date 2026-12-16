@@ -172,6 +172,16 @@ bash experiments/flp1/run.sh /path/to/pinned/peg countermodel-assuming env.tsv 1
 Here the model makes blanu true of ko'a and false of ko'e (two elements),
 whereas plain `countermodel` for statement 1 ignores statement 0.
 
+Reports add the `ASSUMING` line whether or not a model is found, so
+`NO_COUNTERMODEL_WITHIN_BOUND` always says which statements were assumed.
+That answer is not a proof, and with assumptions it can also mean the
+assumptions themselves have no model: `ro bu'a zo'u ko'a cu bu'a` (every
+predicate, the empty one included, holds of ko'a) is false in every model,
+so any later statement then has no countermodel. Index 0 assumes nothing
+and gives the plain model. The integration suite checks, for several
+hypotheses and for quantified and relational statements, that the recheck
+of each exported artifact prints exactly the model report of the search.
+
 Still open for #47: existentials and other connectives once the shared IR
 lowers them, hypotheses other than earlier statements, a browser view, and
 the shared versioned manifest of #44.

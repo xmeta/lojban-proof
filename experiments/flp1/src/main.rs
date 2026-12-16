@@ -207,7 +207,7 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
                     eprintln!("RUST_MODEL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN");
                 }
                 None => {
-                    println!("NO_COUNTERMODEL_WITHIN_BOUND");
+                    print!("NO_COUNTERMODEL_WITHIN_BOUND\n{}", assuming(hyps, index));
                     eprintln!("NOT_A_PROOF; domain sizes 1..={}", proof::MODEL_SIZE);
                 }
             }

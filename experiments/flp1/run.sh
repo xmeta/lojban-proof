@@ -283,7 +283,34 @@ for pair in "check-countermodel $tmp/hyp.lpm" "check-countermodel-assuming $tmp/
 done
 # A universal hypothesis that implies the goal leaves no model.
 "$tmp/flp1" countermodel-assuming "$tmp/env" 1 "ro da zo'u da cu blanu .i ko'e cu blanu" > "$tmp/hyp.txt"
-grep -Fx NO_COUNTERMODEL_WITHIN_BOUND "$tmp/hyp.txt"
+diff -u <(printf "NO_COUNTERMODEL_WITHIN_BOUND\nASSUMING\t0..1\n") "$tmp/hyp.txt"
+# Several hypotheses, quantified and relational statements: the search
+# report and the independent recheck of its artifact must agree in full.
+check_assuming() {
+  local index=$1 source=$2 expected=$3
+  "$tmp/flp1" countermodel-assuming "$tmp/env" "$index" "$source" > "$tmp/hyp.txt"
+  diff -u <(printf "$expected") "$tmp/hyp.txt"
+  "$tmp/flp1" countermodel-assuming-artifact "$tmp/env" "$index" "$source" > "$tmp/hyp.lpm"
+  "$tmp/flp1" check-countermodel-assuming "$tmp/env" "$index" "$source" < "$tmp/hyp.lpm" > "$tmp/hyp-check.txt"
+  diff -u <(printf "COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED; LEAN_NOT_RUN\n"; tail -n +2 "$tmp/hyp.txt") "$tmp/hyp-check.txt"
+}
+# Two hypotheses; the plain search would make the first one false.
+check_assuming 2 "ko'a cu blanu .i ko'e cu xunre .i ko'e cu blanu" "REFUTED_WITH_MODEL\nASSUMING\t0..2\nA\t2\nB\t1\nko'a\t0\nko'e\t1\nko'i\t0\nblanu\t{0}\nprami\t{}\nxunre\t{1}\n"
+"$tmp/flp1" countermodel "$tmp/env" 2 "ko'a cu blanu .i ko'e cu xunre .i ko'e cu blanu" > "$tmp/plain.txt"
+grep -Fx $'blanu\t{}' "$tmp/plain.txt"
+# Index 0 assumes nothing: the same model as the plain mode.
+check_assuming 0 "ko'a cu blanu .i ko'e cu blanu" "REFUTED_WITH_MODEL\nASSUMING\t0..0\nA\t1\nB\t1\nko'a\t0\nko'e\t0\nko'i\t0\nblanu\t{}\nprami\t{}\nxunre\t{}\n"
+"$tmp/flp1" countermodel "$tmp/env" 0 "ko'a cu blanu .i ko'e cu blanu" > "$tmp/plain.txt"
+diff -u <(sed 2d "$tmp/hyp.txt") "$tmp/plain.txt"
+check_assuming 1 "ro da zo'u da cu blanu .i ro da zo'u da cu xunre" "REFUTED_WITH_MODEL\nASSUMING\t0..1\nA\t1\nB\t1\nko'a\t0\nko'e\t0\nko'i\t0\nblanu\t{0}\nprami\t{}\nxunre\t{}\n"
+check_assuming 1 "ko'a prami ko'i .i ro da zo'u da prami ko'i" "REFUTED_WITH_MODEL\nASSUMING\t0..1\nA\t2\nB\t1\nko'a\t0\nko'e\t0\nko'i\t0\nblanu\t{}\nprami\t{(0,0)}\nxunre\t{}\n"
+# A hypothesis false in every model (every predicate holds of ko'a,
+# including the empty one) makes the goal hold vacuously: no model, and
+# the report still names the assumed statements.
+"$tmp/flp1" countermodel-assuming "$tmp/env" 1 "ro bu'a zo'u ko'a cu bu'a .i ko'e cu blanu" > "$tmp/hyp.txt"
+diff -u <(printf "NO_COUNTERMODEL_WITHIN_BOUND\nASSUMING\t0..1\n") "$tmp/hyp.txt"
+"$tmp/flp1" countermodel "$tmp/env" 1 "ro bu'a zo'u ko'a cu bu'a .i ko'e cu blanu" > "$tmp/plain.txt"
+grep -Fx REFUTED_WITH_MODEL "$tmp/plain.txt"
 echo FLP1_COUNTERMODEL_HYPOTHESES_PASSED
 # The proof audit fails closed, including an ostensibly successful process.
 status=0
