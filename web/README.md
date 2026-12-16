@@ -9,7 +9,7 @@ goal comparison and Rust kernel. Lean source is an export only. Manual
 mode uses the same offline editor and kernel as the stdio language server.
 
 Try 恒等 (identity), 反例 (counterexample) and パースの法則 (Peirce's law).
-Only a completed proof search returning NotFound triggers Boolean search.
+Boolean search runs first so a proof-search limit cannot hide a refutation.
 Rust checks a candidate assignment against the lowered original goal before
 the UI shows its relevant atoms. No Boolean counterexample leaves the
 constructive question open. Limits and checker failures remain separate.

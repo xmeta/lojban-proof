@@ -27,3 +27,33 @@ assert.deepEqual(run('auto',r).model,[false,false,false]);
 assert.equal(run('manual','id : P -> P := intro h0; exact h0').status,0);
 assert.equal(run('manual','id : P -> Q := intro h0; exact h0').status,8);
 console.log(run('auto',imp(p,p)));
+
+// All ordered trees with up to three implications. Evaluate directly from
+// the generator, independently of the parser, lowering and Wasm checker.
+const levels=[[p,q,r].map((source,i)=>({source,evalAt:m=>m[i]}))];
+for(let size=1;size<=3;size++){
+  const next=[];
+  for(let i=0;i<size;i++){
+    for(const a of levels[i]) for(const b of levels[size-1-i]){
+      next.push({source:imp(a.source,b.source),evalAt:m=>!a.evalAt(m)||b.evalAt(m)});
+    }
+  }
+  levels.push(next);
+}
+const assignments=Array.from({length:8},(_,k)=>[1,2,4].map(bit=>!!(k&bit)));
+const counts={};
+assert.equal(levels.flat().length,471);
+for(const {source,evalAt} of levels.flat()){
+  const {status,model,lean}=run('auto',source);
+  counts[status]=(counts[status]??0)+1;
+  if(assignments.every(evalAt)){
+    // Classical validity alone cannot establish constructive provability.
+    assert.ok([0,1,4].includes(status),source);
+    assert.equal(model,undefined);
+  }else{
+    assert.equal(status,9,source);
+    assert.equal(evalAt(model),false,source);
+    assert.equal(lean,undefined);
+  }
+}
+console.log('471 FLP-0 formulas by status',counts);
