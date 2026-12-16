@@ -12,6 +12,19 @@ for name in poly atProp imp identity underBinder converted; do
     printf "'%s' does not depend on any axioms\n" "$name"
 done > "$tmp/expected"
 diff -u "$tmp/expected" "$tmp/positive"
+# Explicit postulates: Lean's axiom report must match trust::audit
+# assumptions in tests/trust.rs (parameter A, axiom a).
+cargo test --locked --offline --test trust
+"${lean[@]}" tests/dependent/axioms.lean > "$tmp/axioms" 2>&1 || { cat "$tmp/axioms"; exit 1; }
+cat "$tmp/axioms"
+cat > "$tmp/expected-axioms" <<'END'
+'idA' depends on axioms: [A]
+'lem' depends on axioms: [A, a]
+'thm' depends on axioms: [A, a]
+'closed' does not depend on any axioms
+END
+diff -u "$tmp/expected-axioms" "$tmp/axioms"
+
 status=0
 "${lean[@]}" tests/dependent/negative.lean > "$tmp/negative" 2>&1 || status=$?
 cat "$tmp/negative"
