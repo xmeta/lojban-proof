@@ -7,6 +7,18 @@ const run = engine(...['peg','proof'].map(n=> {
   assert.deepEqual(WebAssembly.Module.imports(mod),[]);
   return new WebAssembly.Instance(mod).exports;
 }));
+// LPFLP001: magic, source length, core length, exact source, LPCORE01.
+// Structure and determinism only; the native checker rechecks the proof.
+function envelope(source,c){
+  const view=new DataView(c.buffer,c.byteOffset,c.byteLength);
+  const bytes=new TextEncoder().encode(source);
+  assert.equal(new TextDecoder().decode(c.subarray(0,8)),'LPFLP001',source);
+  assert.equal(view.getUint32(8,true),bytes.length,source);
+  assert.equal(c.length,16+bytes.length+view.getUint32(12,true),source);
+  assert.deepEqual(c.subarray(16,16+bytes.length),bytes,source);
+  assert.equal(new TextDecoder().decode(c.subarray(16+bytes.length,24+bytes.length)),'LPCORE01',source);
+  assert.deepEqual(run('auto',source).certificate,c,'deterministic certificate: '+source);
+}
 const imp = (a,b)=>"lo du'u "+a+" kei cu nibli lo du'u "+b+" kei";
 const p='broda', q='brode', r='brodi';
 for (const [source,status] of [[imp(p,p),0],[imp(p,imp(q,p)),0],
@@ -19,7 +31,11 @@ for (const [source,status] of [[imp(p,p),0],[imp(p,imp(q,p)),0],
   if (status===0) {
     assert.match(result.lean,/theorem flpTheorem/);
     assert.equal(result.nodes.at(-1)[2],source);
-  } else assert.equal(result.lean,undefined);
+    envelope(source,result.certificate);
+  } else {
+    assert.equal(result.lean,undefined);
+    assert.equal(result.certificate,undefined);
+  }
 }
 assert.deepEqual(run('auto',imp(p,q)).model,[true,false,false]);
 assert.deepEqual(run('auto',imp(r,imp(q,p))).model,[false,true,true]);
@@ -44,7 +60,9 @@ const assignments=Array.from({length:8},(_,k)=>[1,2,4].map(bit=>!!(k&bit)));
 const counts={};
 assert.equal(levels.flat().length,471);
 for(const {source,evalAt} of levels.flat()){
-  const {status,model,lean}=run('auto',source);
+  const {status,model,lean,certificate}=run('auto',source);
+  assert.equal(status===0,certificate!==undefined,source);
+  if(status===0) envelope(source,certificate);
   counts[status]=(counts[status]??0)+1;
   if(assignments.every(evalAt)){
     // Classical validity alone cannot establish constructive provability.

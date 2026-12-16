@@ -15,7 +15,6 @@ pub(crate) enum Failure {
     Limit,
     CheckerRejected,
     Internal,
-    #[cfg(not(target_arch = "wasm32"))]
     CertificateRejected,
     #[cfg(not(target_arch = "wasm32"))]
     ModelRejected,
@@ -218,14 +217,19 @@ fn checked_witness(formula: &Formula) -> Result<(Witness, String), Failure> {
     Ok((witness, original.0))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
     let (witness, original) = checked_witness(formula)?;
+    render_lean(&witness, &original)
+}
+
+fn render_lean(witness: &Witness, original: &str) -> Result<String, Failure> {
     let mut out = Output(String::new());
     out.push("set_option warningAsError true\nset_option linter.unusedVariables false\n")?;
     out.push("theorem flpTheorem (P0 P1 P2 : Prop) : ")?;
-    out.push(&original)?;
+    out.push(original)?;
     out.push(" := ")?;
-    out.term(&witness, witness.root, 0, 0)?;
+    out.term(witness, witness.root, 0, 0)?;
     out.push("\n#print axioms flpTheorem\n")?;
     Ok(out.0)
 }
@@ -233,13 +237,10 @@ pub(crate) fn certify(formula: &Formula) -> Result<String, Failure> {
 // The envelope binds exact source bytes and an existing LPCORE01 payload.
 // This is not publisher authentication; the receiver supplies the intended
 // source separately and reparses it before checking the certificate.
-#[cfg(not(target_arch = "wasm32"))]
 const SOURCE_MAGIC: &[u8; 8] = b"LPFLP001";
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const MAX_CERT_BYTES: usize =
     16 + crate::profile::MAX_BYTES + lojban_proof::certificate::MAX_BYTES;
 
-#[cfg(not(target_arch = "wasm32"))]
 fn certificate_error(e: lojban_proof::certificate::Error) -> Failure {
     if e == lojban_proof::certificate::Error::Limit {
         Failure::Limit
@@ -248,7 +249,6 @@ fn certificate_error(e: lojban_proof::certificate::Error) -> Failure {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn shared_error(e: lojban_proof::shared_ir::Error) -> Failure {
     if e == lojban_proof::shared_ir::Error::Limit {
         Failure::Limit
@@ -262,11 +262,33 @@ pub(crate) fn source_certificate(
     parsed: &crate::profile::Parsed,
     source: &str,
 ) -> Result<Vec<u8>, Failure> {
-    use lojban_proof::{certificate, shared_ir};
     if source.len() > crate::profile::MAX_BYTES {
         return Err(Failure::Limit);
     }
     let (w, _) = checked_witness(&parsed.formula)?;
+    envelope(parsed, source, &w)
+}
+
+/// Lean source and the LPFLP001 envelope from one checked witness, so the
+/// browser runs proof search once. Both are produced only after success.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn certify_with_certificate(
+    parsed: &crate::profile::Parsed,
+    source: &str,
+) -> Result<(String, Vec<u8>), Failure> {
+    if source.len() > crate::profile::MAX_BYTES {
+        return Err(Failure::Limit);
+    }
+    let (w, original) = checked_witness(&parsed.formula)?;
+    Ok((render_lean(&w, &original)?, envelope(parsed, source, &w)?))
+}
+
+fn envelope(
+    parsed: &crate::profile::Parsed,
+    source: &str,
+    w: &Witness,
+) -> Result<Vec<u8>, Failure> {
+    use lojban_proof::{certificate, shared_ir};
     let p = shared_ir::lower_implication(&w.types, &w.terms, w.goal, w.root, &[0, 1, 2])
         .map_err(shared_error)?;
     let core =
@@ -280,7 +302,6 @@ pub(crate) fn source_certificate(
     Ok(out)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn check_source_certificate(
     parsed: &crate::profile::Parsed,
     source: &str,
@@ -462,6 +483,9 @@ mod tests {
         let p = parsed(0);
         let cert = source_certificate(&p, src).unwrap();
         assert_eq!(source_certificate(&p, src).unwrap(), cert);
+        // The browser's single-search path yields the same Lean and bytes.
+        let lean = certify(&p.formula).unwrap();
+        assert_eq!(certify_with_certificate(&p, src), Ok((lean, cert.clone())));
         assert_eq!(check_source_certificate(&p, src, &cert), Ok(()));
         let other_cert = source_certificate(&parsed(1), other).unwrap();
         assert_eq!(
@@ -514,6 +538,10 @@ mod tests {
             spans: vec![8..13, 35..40, 0..src.len()],
         };
         assert_eq!(source_certificate(&no_proof, src), Err(Failure::NotFound));
+        assert_eq!(
+            certify_with_certificate(&no_proof, src),
+            Err(Failure::NotFound)
+        );
     }
 
     #[test]

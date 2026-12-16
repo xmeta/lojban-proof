@@ -31,7 +31,7 @@ const messages=[
  ['反例を検証しました','次の割り当てで式全体が偽になることを Rust 検査器が確認しました。']
 ];
 let mode='auto', selected=0, result, worker, timer, pending=false, ready=false;
-let serial=0, request=0;
+let serial=0, request=0, requested=null;
 const encoder=new TextEncoder();
 const cap=()=>mode==='auto'?4096:65536;
 // UTF-8 is never shorter than the UTF-16 code-unit count for JS strings.
@@ -87,6 +87,8 @@ function finish(data){
   clearTimeout(timer);
   pending=false;
   result=data;
+  data.source=requested?.source;
+  data.mode=requested?.mode;
   const [title,detail]=messages[data.status];
   const ok=data.status===0;
   if(mode==='manual'){
@@ -101,6 +103,7 @@ function finish(data){
           ? [pretty('P'+i)+' ('+[p,q,r][i]+') = '+(value?'真':'偽')] : []);
       $('result').append(el('p',values.join('\n')));
     }
+    if(ok&&data.certificate) $('result').append(saver(data));
     if(data.nodes?.length){
       $('details').hidden=false;
       $('code').hidden=!data.lean;
@@ -109,12 +112,39 @@ function finish(data){
   }
   $('time').textContent=data.ms.toFixed(2)+' ms';
 }
+// Offer only the checked LPFLP001 bytes for the source shown now. Editing,
+// switching mode or rerunning replaces this result and detaches the button.
+function saver(data){
+  const wrap=el('div','');
+  wrap.className='save';
+  const button=el('button','証明書を保存 (.lpf)');
+  button.className='link';
+  button.id='save';
+  button.onclick=()=>{
+    if(result!==data||pending||mode!=='auto'||data.mode!=='auto'||src.value!==data.source){
+      button.disabled=true;
+      button.textContent='入力が変更されたため保存できません';
+      return;
+    }
+    const url=URL.createObjectURL(new Blob([data.certificate],{type:'application/octet-stream'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='flp0-proof.lpf';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),0);
+  };
+  wrap.append(button,el('p','原文と証明項を含む LPFLP001 証明書です。受け取った人は同じ原文を別に用意し、ネイティブ検査器で再検査できます。Lean は実行していません。'));
+  return wrap;
+}
 function stop(){
   clearTimeout(timer);
   worker?.terminate();
   worker=null;
   ready=pending=false;
   request=0;
+  requested=null;
   result=null;
   $('runtime').className='runtime';
   $('runtime').textContent='Wasm 待機中';
@@ -135,6 +165,7 @@ function run(){
   if(!src.value.trim()){show('入力が空です','例題を選択するか、命題を入力してください。');return;}
   const payload={source:src.value,mode,id:++serial};
   request=payload.id;
+  requested=payload;
   pending=true;
   show('検査中…','ブラウザ内で処理しています。');
   timer=setTimeout(error,20000);

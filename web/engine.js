@@ -25,6 +25,14 @@ export function engine(peg, core) {
       if (!/^[01]{3}$/.test(payload)) throw Error('Invalid countermodel');
       return {status, nodes, model:[...payload].map(bit=>bit==='1')};
     }
-    return {status, nodes, lean:status === 0 ? payload : undefined};
+    if (status !== 0) return {status, nodes};
+    // Copy the LPFLP001 envelope out of Wasm memory; the next request reuses it.
+    const certificate = new Uint8Array(core.memory.buffer, core.certificate_ptr(),
+      core.certificate_len()).slice();
+    const magic = [...'LPFLP001'].map(c => c.charCodeAt(0));
+    if (certificate.length < 16 || magic.some((c, i) => certificate[i] !== c)) {
+      throw Error('Invalid certificate');
+    }
+    return {status, nodes, lean:payload, certificate};
   };
 }
