@@ -238,6 +238,16 @@ status=0
 test "$status" = 3
 test ! -s "$tmp/rejected"
 grep -Fx COUNTERMODEL_REJECTED "$tmp/rejected.err"
+# Same document, index only: an artifact for statement 0 of a two-statement
+# document does not check as statement 1, although both lower identically.
+two="$name_source .i $name_source"
+"$tmp/flp1" countermodel-artifact "$tmp/name-env" 0 "$two" > "$tmp/two.lpm"
+"$tmp/flp1" check-countermodel "$tmp/name-env" 0 "$two" < "$tmp/two.lpm" > /dev/null
+status=0
+"$tmp/flp1" check-countermodel "$tmp/name-env" 1 "$two" < "$tmp/two.lpm" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -Fx COUNTERMODEL_REJECTED "$tmp/rejected.err"
 # No model within the bound is not a proof and exports nothing.
 identity="lo du'u ko'a cu prami ko'i kei cu nibli lo du'u ko'a cu prami ko'i kei"
 "$tmp/flp1" countermodel "$tmp/env" 0 "$identity" > "$tmp/model.txt"

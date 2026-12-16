@@ -136,13 +136,22 @@ The first prints `REFUTED_WITH_MODEL` and each domain size and parameter
 (elements as 0-based indices, relations as their true tuples): here
 A has two elements, ko'a and ko'e differ and prami holds only for
 (ko'a, ko'i). The check reports `COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED;
-LEAN_NOT_RUN` without searching. A different source, environment or
-statement (including a pure rename, reordered environment rows and the
-same statement at another index), truncation, trailing data and a
-changed value are rejected
-(exit 3, `COUNTERMODEL_REJECTED`). No model exits 6 from the artifact mode,
-`UNSUPPORTED` and `LIMIT` exit 3 and 4. The artifact does not authenticate a
-sender; compare a separately trusted SHA-256 for exact identity.
+LEAN_NOT_RUN` without searching. The integration suite checks that a
+different source, environment or statement (including a pure rename,
+reordered environment rows and the same document at another index),
+truncation, trailing data and a value change that makes the goal true are
+rejected (exit 3, `COUNTERMODEL_REJECTED`). These are tested examples, not
+a claim that every changed byte is detected: an edited artifact that still
+encodes a valid countermodel of the same goal is accepted, because it is
+one. No model exits 6 from the artifact mode, `UNSUPPORTED` and `LIMIT`
+exit 3 and 4. Neither LPFOM001 nor LPFLP1M1 authenticates a sender;
+compare a separately trusted SHA-256 for exact identity.
+
+Search and verification bounds differ on purpose: the CLI searches domain
+sizes 1–3, while the verifier accepts any domain size from 1 to 8 (and at
+most 64 relation cells). A countermodel with larger domains found by other
+means is still checked, but this CLI never reports
+`NO_COUNTERMODEL_WITHIN_BOUND` for sizes above 3.
 
 Still open for #47: existentials and other connectives once the shared IR
 lowers them, explicit hypotheses alongside the goal, a browser view, and
