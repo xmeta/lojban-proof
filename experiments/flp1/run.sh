@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# != 1 && $# != 5 ]]; then
-  echo 'usage: run.sh PEG [explain-ir|explain|verify|bound-certificate|check-bound-certificate ENV INDEX SOURCE]' >&2; exit 2
+  echo 'usage: run.sh PEG [explain-ir|explain|verify|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel ENV INDEX SOURCE]' >&2; exit 2
 fi
 peg=$(realpath "$1")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -59,7 +59,7 @@ if [[ $# == 5 ]]; then
   case "$2" in
     explain) "$tmp/flp1" explain "$3" "$4" "$5";;
     verify) verify "$3" "$4" "$5";;
-    explain-ir|bound-certificate|check-bound-certificate) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
+    explain-ir|bound-certificate|check-bound-certificate|countermodel|countermodel-artifact|check-countermodel) timeout -k 2s 15s "$tmp/flp1" "$2" "$3" "$4" "$5";;
     *) exit 2;;
   esac
   exit 0
@@ -170,6 +170,70 @@ timeout -k 5s 120s elan run "$toolchain" lean "$tmp/Bound.lean" > "$tmp/bound-le
 printf "'lp0' does not depend on any axioms\n'expected' does not depend on any axioms\n" > "$tmp/bound-lean.expected"
 diff -u "$tmp/bound-lean.expected" "$tmp/bound-lean.log"
 echo FLP1_BOUND_CERTIFICATE_PASSED
+# Finite first-order countermodels (#47): bounded search, LPFOM001 export,
+# and a fresh-process recheck against the independently lowered goal.
+model_source="lo du'u ko'a cu prami ko'i kei cu nibli lo du'u ko'e cu prami ko'i kei"
+cat > "$tmp/model.expected" <<'MODEL'
+A	2
+B	1
+ko'a	0
+ko'e	1
+ko'i	0
+blanu	{}
+prami	{(0,0)}
+xunre	{}
+MODEL
+timeout -k 2s 15s "$tmp/flp1" countermodel "$tmp/env" 0 "$model_source" > "$tmp/model.txt" 2> "$tmp/model.err"
+diff -u <(printf 'REFUTED_WITH_MODEL\n'; cat "$tmp/model.expected") "$tmp/model.txt"
+grep -Fx 'RUST_MODEL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN' "$tmp/model.err"
+timeout -k 2s 15s "$tmp/flp1" countermodel-artifact "$tmp/env" 0 "$model_source" > "$tmp/model.lpm"
+timeout -k 2s 15s "$tmp/flp1" countermodel-artifact "$tmp/env" 0 "$model_source" | cmp - "$tmp/model.lpm"
+timeout -k 2s 15s "$tmp/flp1" check-countermodel "$tmp/env" 0 "$model_source" < "$tmp/model.lpm" > "$tmp/model-check.txt"
+diff -u <(printf 'COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED; LEAN_NOT_RUN\n'; cat "$tmp/model.expected") "$tmp/model-check.txt"
+model_reject() {
+  local expected=$1 label=$2 env=$3 source=$4 artifact=$5 status=0
+  "$tmp/flp1" check-countermodel "$env" 0 "$source" < "$artifact" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+  test "$status" = "$expected"
+  test ! -s "$tmp/rejected"
+  grep -Fx "$label" "$tmp/rejected.err"
+}
+# Another goal, another environment, truncation, trailing data and a changed
+# element (ko'e = ko'a makes the implication true) are all rejected.
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/env" "lo du'u ko'a cu prami ko'i kei cu nibli lo du'u ko'a cu prami ko'i kei" "$tmp/model.lpm"
+printf "ko'a\t-\tA\nko'e\t-\tA\nko'i\t-\tA\nprami\t-\tA,A\n" > "$tmp/model-other-env"
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/model-other-env" "$model_source" "$tmp/model.lpm"
+head -c -1 "$tmp/model.lpm" > "$tmp/model-cut.lpm"
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/env" "$model_source" "$tmp/model-cut.lpm"
+{ cat "$tmp/model.lpm"; printf x; } > "$tmp/model-long.lpm"
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/env" "$model_source" "$tmp/model-long.lpm"
+python3 - "$tmp/model.lpm" "$tmp/model-same.lpm" <<'PY'
+import pathlib, struct, sys
+data = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
+assert data[:8] == b"LPFOM001"
+nodes, _ = struct.unpack_from("<II", data, 8)
+values = 16 + 9 * nodes + 4
+assert len(data) == values + 9 * 8
+# Parameters: A, B, ko'a, ko'e, ...; set ko'e (index 3) to element 0.
+assert data[values + 27] == 1 and data[values + 28] == 1
+data[values + 28] = 0
+pathlib.Path(sys.argv[2]).write_bytes(data)
+PY
+model_reject 3 COUNTERMODEL_REJECTED "$tmp/env" "$model_source" "$tmp/model-same.lpm"
+# No model within the bound is not a proof and exports nothing.
+identity="lo du'u ko'a cu prami ko'i kei cu nibli lo du'u ko'a cu prami ko'i kei"
+"$tmp/flp1" countermodel "$tmp/env" 0 "$identity" > "$tmp/model.txt"
+grep -Fx NO_COUNTERMODEL_WITHIN_BOUND "$tmp/model.txt"
+status=0
+"$tmp/flp1" countermodel-artifact "$tmp/env" 0 "$identity" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 6
+test ! -s "$tmp/rejected"
+grep -Fx NO_COUNTERMODEL_WITHIN_BOUND "$tmp/rejected.err"
+# Existentials have no shared-IR lowering yet.
+status=0
+"$tmp/flp1" countermodel "$tmp/env" 0 "su'o da zo'u da cu blanu" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+grep -Fx UNSUPPORTED "$tmp/rejected.err"
+echo FLP1_COUNTERMODEL_PASSED
 # The proof audit fails closed, including an ostensibly successful process.
 status=0
 printf "%s\n" "'flpTheorem' depends on axioms: [sorryAx]" > "$tmp/fake"

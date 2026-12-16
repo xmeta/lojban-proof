@@ -463,3 +463,98 @@ fn ir_error(error: Error) -> Verdict {
         Verdict::Rejected
     }
 }
+
+/// Largest domain size searched for FLP-1 countermodels.
+pub const MODEL_SIZE: u8 = 3;
+
+fn model_error(e: lojban_proof::finite_model::Error) -> Verdict {
+    use lojban_proof::finite_model::Error;
+    match e {
+        Error::Limit => Verdict::Limit,
+        Error::Unsupported => Verdict::Unsupported,
+        Error::InvalidGoal | Error::InvalidModel => Verdict::Rejected,
+    }
+}
+
+/// Human-readable model: domain sizes, then each parameter by name.
+/// Elements are 0-based indices; relations list their true tuples.
+fn describe(doc: &Document, model: &[lojban_proof::finite_model::Value]) -> R<String> {
+    use lojban_proof::finite_model::Value;
+    let env = &doc.revision.environment;
+    let domains = env.domains();
+    let params = env.parameters();
+    if model.len() != domains.len() + params.len() {
+        return Err(Verdict::Rejected);
+    }
+    let size = |d: Domain| -> R<u8> {
+        let i = domains
+            .iter()
+            .position(|x| *x == d)
+            .ok_or(Verdict::Rejected)?;
+        match model[i] {
+            Value::Domain(n) => Ok(n),
+            _ => Err(Verdict::Rejected),
+        }
+    };
+    let mut out = String::new();
+    for d in &domains {
+        out.push_str(&format!("{}\t{}\n", d.lean(), size(*d)?));
+    }
+    for ((name, ty), value) in params.iter().zip(&model[domains.len()..]) {
+        let label = match &name.index {
+            Some(i) => format!("{} xi {i}", name.base),
+            None => name.base.clone(),
+        };
+        let shown = match (ty, value) {
+            (Ty::Individual(_), Value::Element(x)) => x.to_string(),
+            (Ty::Predicate(ds), Value::Relation(cells)) => {
+                let (a, b) = (size(ds[0])?, ds.get(1).map(|d| size(*d)).transpose()?);
+                let mut tuples = Vec::new();
+                for x in 0..a {
+                    for y in 0..b.unwrap_or(1) {
+                        let bit = u32::from(x) * u32::from(b.unwrap_or(1)) + u32::from(y);
+                        if cells >> bit & 1 == 1 {
+                            tuples.push(match b {
+                                Some(_) => format!("({x},{y})"),
+                                None => x.to_string(),
+                            });
+                        }
+                    }
+                }
+                format!("{{{}}}", tuples.join(","))
+            }
+            _ => return Err(Verdict::Rejected),
+        };
+        out.push_str(&format!("{label}\t{shown}\n"));
+    }
+    Ok(out)
+}
+
+/// Search finite models of the independently lowered goal. The artifact is
+/// rechecked against a freshly lowered goal before it is returned.
+pub(crate) fn countermodel(doc: &Document, index: usize) -> R<Option<(Vec<u8>, String)>> {
+    use lojban_proof::finite_model::{encode_artifact, find, Search};
+    let (arena, goal) = lower_goal(doc, index)?;
+    let params = parameters(doc).len();
+    match find(arena.nodes(), goal, params, MODEL_SIZE).map_err(model_error)? {
+        Search::RefutedWithModel(model) => {
+            let bytes = encode_artifact(arena.nodes(), goal, &model).map_err(model_error)?;
+            let report = check_countermodel(doc, index, &bytes)?;
+            Ok(Some((bytes, report)))
+        }
+        Search::NoCountermodelWithinBound => Ok(None),
+        Search::Limit => Err(Verdict::Limit),
+    }
+}
+
+/// Recheck an LPFOM001 artifact without search, against the goal lowered
+/// from the caller's document. Returns the model description.
+pub(crate) fn check_countermodel(doc: &Document, index: usize, bytes: &[u8]) -> R<String> {
+    let (arena, goal) = lower_goal(doc, index)?;
+    let model = lojban_proof::finite_model::verify_artifact(arena.nodes(), goal, bytes)
+        .map_err(model_error)?;
+    if model.len() != parameters(doc).len() {
+        return Err(Verdict::Rejected);
+    }
+    describe(doc, &model)
+}
