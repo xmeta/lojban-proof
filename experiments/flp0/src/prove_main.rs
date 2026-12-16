@@ -14,6 +14,8 @@ fn fail(failure: bridge::Failure) -> ! {
         bridge::Failure::Limit => ("LIMIT", 4),
         bridge::Failure::CheckerRejected => ("CHECKER_REJECTED", 6),
         bridge::Failure::CertificateRejected => ("CERTIFICATE_REJECTED", 6),
+        bridge::Failure::ModelRejected => ("MODEL_REJECTED", 6),
+        bridge::Failure::NoCountermodel => ("NO_COUNTERMODEL_WITHIN_BOUND", 3),
         bridge::Failure::Internal => ("INTERNAL_ERROR", 5),
     };
     eprintln!("{label}");
@@ -26,8 +28,21 @@ fn main() {
     let export = !explain && !model && args.next_if(|arg| arg == "--certificate").is_some();
     let recheck =
         !explain && !model && !export && args.next_if(|arg| arg == "--check-certificate").is_some();
+    let model_export = !explain
+        && !model
+        && !export
+        && !recheck
+        && args
+            .next_if(|arg| arg == "--countermodel-artifact")
+            .is_some();
+    let model_check = !explain
+        && !model
+        && !export
+        && !recheck
+        && !model_export
+        && args.next_if(|arg| arg == "--check-countermodel").is_some();
     let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove [--explain|--countermodel|--certificate|--check-certificate] 'canonical formula'");
+        eprintln!("Usage: flp0-prove [--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel] 'canonical formula'");
         std::process::exit(2);
     };
     if args.next().is_some() {
@@ -61,6 +76,24 @@ fn main() {
             .unwrap_or_else(|_| fail(bridge::Failure::Internal));
         bridge::check_source_certificate(&parsed, &source, &bytes).unwrap_or_else(|e| fail(e));
         println!("SOURCE_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN");
+        return;
+    }
+    if model_export {
+        let bytes = bridge::model_artifact(&parsed.formula).unwrap_or_else(|e| fail(e));
+        std::io::stdout()
+            .write_all(&bytes)
+            .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        eprintln!("REFUTED_WITH_MODEL; ARTIFACT_EXPORTED; PROOF_NOT_RUN");
+        return;
+    }
+    if model_check {
+        let mut bytes = Vec::new();
+        std::io::stdin()
+            .take((lojban_proof::countermodel::MAX_ARTIFACT_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .unwrap_or_else(|_| fail(bridge::Failure::Internal));
+        bridge::check_model_artifact(&parsed.formula, &bytes).unwrap_or_else(|e| fail(e));
+        println!("REFUTED_WITH_MODEL; ARTIFACT_VERIFIED; PROOF_NOT_RUN");
         return;
     }
     let result = if explain {

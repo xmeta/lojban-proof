@@ -9,6 +9,11 @@ use crate::{
 const MAX_SEARCH_ATOMS: usize = 16;
 const MAX_WORK: usize = 1_000_000;
 const MAX_DEPTH: usize = 64;
+const MAX_ASSUMPTIONS: usize = 16;
+const MAX_ARTIFACT_NODES: usize = 4096;
+const MODEL_MAGIC: &[u8; 8] = b"LPBOOL01";
+// Header, atom IDs, 17 goal headers, bounded node records, assignment bytes.
+pub const MAX_ARTIFACT_BYTES: usize = 16 + 63 * 5 + 17 * 8 + MAX_ARTIFACT_NODES * 9;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -88,6 +93,123 @@ pub fn verify(goal: &ClosedGoal, model: &[(u32, bool)]) -> Result<bool, Error> {
     Ok(!eval(nodes, root, model, 0, 0, &mut fuel)?)
 }
 
+/// Check assumptions and conclusion independently in the same valuation.
+/// All assumptions must be true and the conclusion false. No search.
+pub fn verify_under(
+    goal: &ClosedGoal,
+    assumptions: &[ClosedGoal],
+    model: &[(u32, bool)],
+) -> Result<bool, Error> {
+    if assumptions.len() > MAX_ASSUMPTIONS {
+        return Err(Error::Limit);
+    }
+    let mut result = verify(goal, model)?;
+    for assumption in assumptions {
+        if assumption.atoms() != goal.atoms() {
+            return Err(Error::InvalidModel);
+        }
+        // Evaluate even if an earlier assumption is already false.
+        result &= !verify(assumption, model)?;
+    }
+    Ok(result)
+}
+
+// Deterministic serialization of the independently lowered, closed goal
+// arenas. No untrusted indices from the artifact are dereferenced.
+fn artifact_prefix(goal: &ClosedGoal, assumptions: &[ClosedGoal]) -> Result<Vec<u8>, Error> {
+    if assumptions.len() > MAX_ASSUMPTIONS || goal.atoms().len() >= 64 {
+        return Err(Error::Limit);
+    }
+    let mut total = goal.arena().nodes().len();
+    for a in assumptions {
+        if a.atoms() != goal.atoms() {
+            return Err(Error::InvalidModel);
+        }
+        total = total
+            .checked_add(a.arena().nodes().len())
+            .ok_or(Error::Limit)?;
+    }
+    if total > MAX_ARTIFACT_NODES {
+        return Err(Error::Limit);
+    }
+    fn put(out: &mut Vec<u8>, value: usize) -> Result<(), Error> {
+        out.extend(
+            u32::try_from(value)
+                .map_err(|_| Error::Limit)?
+                .to_le_bytes(),
+        );
+        Ok(())
+    }
+    let mut out = MODEL_MAGIC.to_vec();
+    put(&mut out, goal.atoms().len())?;
+    put(&mut out, assumptions.len())?;
+    for &atom in goal.atoms() {
+        out.extend(atom.to_le_bytes());
+    }
+    for g in assumptions.iter().chain(std::iter::once(goal)) {
+        let nodes = g.arena().nodes();
+        put(&mut out, nodes.len())?;
+        put(&mut out, g.root())?;
+        for &expr in nodes {
+            let (tag, a, b) = match expr {
+                Expr::Sort(0) => (0, 0, 0),
+                Expr::Var(i) => (1, i, 0),
+                Expr::Pi(a, b) => (3, a, b),
+                _ => return Err(Error::Unsupported),
+            };
+            out.push(tag);
+            put(&mut out, a)?;
+            put(&mut out, b)?;
+        }
+    }
+    Ok(out)
+}
+
+/// Export a countermodel only after independently checking it.
+pub fn encode_artifact(
+    goal: &ClosedGoal,
+    assumptions: &[ClosedGoal],
+    model: &[(u32, bool)],
+) -> Result<Vec<u8>, Error> {
+    let mut out = artifact_prefix(goal, assumptions)?;
+    if !verify_under(goal, assumptions, model)? {
+        return Err(Error::InvalidModel);
+    }
+    out.extend(model.iter().map(|(_, value)| u8::from(*value)));
+    Ok(out)
+}
+
+/// Verify the exact expected IR and assumptions and re-evaluate the
+/// submitted assignment. No search, no trusted verdict field.
+pub fn verify_artifact(
+    goal: &ClosedGoal,
+    assumptions: &[ClosedGoal],
+    input: &[u8],
+) -> Result<Vec<(u32, bool)>, Error> {
+    if input.len() > MAX_ARTIFACT_BYTES {
+        return Err(Error::Limit);
+    }
+    let prefix = artifact_prefix(goal, assumptions)?;
+    if input.len() != prefix.len() + goal.atoms().len() || !input.starts_with(&prefix) {
+        return Err(Error::InvalidModel);
+    }
+    let model = goal
+        .atoms()
+        .iter()
+        .copied()
+        .zip(&input[prefix.len()..])
+        .map(|(atom, value)| match value {
+            0 => Ok((atom, false)),
+            1 => Ok((atom, true)),
+            _ => Err(Error::InvalidModel),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if !verify_under(goal, assumptions, &model)? {
+        return Err(Error::InvalidModel);
+    }
+    Ok(model)
+}
+
 /// Enumerate Boolean assignments with a separate bottom-up evaluation
 /// of the source Type arena. Every reported model is rechecked against
 /// the independently lowered, kernel-checked shared IR.
@@ -97,11 +219,34 @@ pub fn find(
     atoms: &[u32],
     max_assignments: usize,
 ) -> Result<Search, Error> {
+    find_under(types, root, &[], atoms, max_assignments)
+}
+
+/// Deterministic Boolean search with explicit assumptions from the same
+/// source arena. Report only independently checked countermodels.
+pub fn find_under(
+    types: &[Type],
+    root: TypeId,
+    assumptions: &[TypeId],
+    atoms: &[u32],
+    max_assignments: usize,
+) -> Result<Search, Error> {
+    if assumptions.len() > MAX_ASSUMPTIONS {
+        return Ok(Search::Limit);
+    }
     let goal = match shared_ir::lower_implication_goal(types, root, atoms) {
         Ok(g) => g,
         Err(shared_ir::Error::Limit) => return Ok(Search::Limit),
         Err(e) => return Err(goal_error(e)),
     };
+    let mut checked_assumptions = Vec::new();
+    for &id in assumptions {
+        match shared_ir::lower_implication_goal(types, id, atoms) {
+            Ok(g) => checked_assumptions.push(g),
+            Err(shared_ir::Error::Limit) => return Ok(Search::Limit),
+            Err(e) => return Err(goal_error(e)),
+        }
+    }
     if atoms.len() > MAX_SEARCH_ATOMS {
         return Ok(Search::Limit);
     }
@@ -126,13 +271,13 @@ pub fn find(
             };
             values.push(v);
         }
-        if !values[root] {
+        if !values[root] && assumptions.iter().all(|&i| values[i]) {
             let model: Vec<_> = atoms
                 .iter()
                 .enumerate()
                 .map(|(i, a)| (*a, bits & (1 << i) != 0))
                 .collect();
-            return match verify(&goal, &model) {
+            return match verify_under(&goal, &checked_assumptions, &model) {
                 Ok(true) => Ok(Search::RefutedWithModel(model)),
                 Ok(false) => Err(Error::CheckerDisagreement),
                 Err(Error::Limit) => Ok(Search::Limit),
