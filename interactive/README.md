@@ -86,3 +86,26 @@ toolchain whose processes stay in the group. It is not an OS sandbox.
 If an edit hits a limit or Lean becomes unavailable, the previous OPEN
 prefix remains available for show, undo or retry. A failure before the
 initial goal opens exits immediately. A failed replay never commits a proof.
+
+## Cross-platform CI policy
+
+The normal `Interactive proofs` workflow runs the full Linux interactive
+suite (including pinned Lean) and Windows runner tests for every PR and
+main push. These checks remain required by the project's integration policy.
+
+The separate `macOS runner compatibility` workflow keeps the existing
+macOS 15 runner tests, but runs weekly (Monday 21:17 UTC / Tuesday 06:17 JST),
+on manual dispatch, and when a GitHub release is published. Its result
+is not an ordinary PR or main regression gate. A release maintainer must
+manually dispatch the workflow on the exact release candidate branch or tag
+and confirm the tested commit and successful result before publication.
+The automatic published-release run is a follow-up check, not a substitute
+for this pre-release check. The workflow becomes available for scheduled and
+manual execution once present on the default branch.
+
+For changes to process management, particularly `interactive/runner.py`
+or its tests, dispatch the compatibility workflow on the relevant branch
+and inspect the exact commit's result before integration. Track macOS
+failures or cancellations separately from ordinary PR CI; a cancellation
+does not establish platform compatibility. Do not remove or weaken the
+runner tests to make a check pass.
