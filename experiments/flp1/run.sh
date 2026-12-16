@@ -289,7 +289,7 @@ diff -u <(printf "NO_COUNTERMODEL_WITHIN_BOUND\nASSUMING\t0..1\n") "$tmp/hyp.txt
 check_assuming() {
   local index=$1 source=$2 expected=$3
   "$tmp/flp1" countermodel-assuming "$tmp/env" "$index" "$source" > "$tmp/hyp.txt"
-  diff -u <(printf "$expected") "$tmp/hyp.txt"
+  diff -u <(printf '%b' "$expected") "$tmp/hyp.txt"
   "$tmp/flp1" countermodel-assuming-artifact "$tmp/env" "$index" "$source" > "$tmp/hyp.lpm"
   "$tmp/flp1" check-countermodel-assuming "$tmp/env" "$index" "$source" < "$tmp/hyp.lpm" > "$tmp/hyp-check.txt"
   diff -u <(printf "COUNTERMODEL_VERIFIED; RUST_MODEL_CHECKED; LEAN_NOT_RUN\n"; tail -n +2 "$tmp/hyp.txt") "$tmp/hyp-check.txt"
