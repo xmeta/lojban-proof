@@ -332,10 +332,23 @@ impl<'a> Interactive<'a> {
     }
 
     /// Process one line, without its `\n`. A trailing `\r` is ignored.
+    ///
+    /// An `Err` (output budget, kernel rejection, internal error) ends the
+    /// session like a limit: later calls return `Err(Failure::Internal)`
+    /// and [`Interactive::status`] is never `Proved` again.
     pub(crate) fn line(&mut self, raw: &[u8]) -> Result<Reply, Failure> {
         if self.stopped {
             return Err(Failure::Internal);
         }
+        let reply = self.answer(raw);
+        if reply.is_err() {
+            self.stopped = true;
+            self.verified = false;
+        }
+        reply
+    }
+
+    fn answer(&mut self, raw: &[u8]) -> Result<Reply, Failure> {
         if self.lines >= MAX_COMMANDS {
             return self.stop("command limit");
         }
@@ -380,7 +393,9 @@ impl<'a> Interactive<'a> {
             _ if current.open.is_empty() => s.push("REJECTED\tno open goal\n")?,
             _ => match s.step(&current, command) {
                 Err(reason) => {
-                    s.push(&format!("REJECTED\t{reason}\n"))?;
+                    // Reasons can quote user text (a hypothesis name), so
+                    // they are escaped like the echo.
+                    s.push(&format!("REJECTED\t{}\n", escape(&reason)))?;
                     s.report(&current)?;
                 }
                 Ok(next) => {
@@ -407,7 +422,8 @@ impl<'a> Interactive<'a> {
         Ok(())
     }
 
-    /// Status if input ended now.
+    /// Status if input ended now. After an `Err` from [`Interactive::line`]
+    /// this is `Limit`: the session ended without a success.
     pub(crate) fn status(&self) -> Status {
         match (self.stopped, self.verified) {
             (true, _) => Status::Limit,
@@ -562,6 +578,20 @@ mod tests {
         assert!(out.contains("> foo\\\\bar\\u{1b}\nREJECTED\t"));
         for line in out.lines() {
             assert!(!line.contains('\u{1b}'));
+        }
+        // Unknown names are quoted in the reason: escaped there too.
+        let script = "exact missing\tname\napply a\u{1b}b\nexact h\rx\nexact nope\n";
+        let (out, status) = run(&p, src, script).unwrap();
+        assert_eq!(status, Status::Open);
+        assert!(out.contains("REJECTED\tunknown hypothesis missing\\u{9}name\nOPEN\t1\n"));
+        assert!(out.contains("REJECTED\tunknown hypothesis a\\u{1b}b\n"));
+        assert!(out.contains("REJECTED\tunknown hypothesis h\\u{d}x\n"));
+        assert!(out.contains("> exact nope\nREJECTED\tunknown hypothesis nope\nOPEN\t1\n"));
+        for line in out.lines() {
+            assert!(!line.contains('\u{1b}') && !line.contains('\r'), "{line}");
+            if let Some(rest) = line.strip_prefix("REJECTED\t") {
+                assert!(!rest.contains('\t'), "{line}");
+            }
         }
         let (_, status) = run(&p, src, "intro h0\r\nexact h0\r\n").unwrap();
         assert_eq!(status, Status::Proved);

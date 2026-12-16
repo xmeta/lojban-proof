@@ -48,7 +48,8 @@ Tab-separated, one record per line:
   `UNDONE`, `REPLAY` or `PROVED<TAB>RUST_VERIFIED; LEAN_NOT_RUN`, the new or
   unchanged state where there is one, and `READY`. In the echo, `\` is
   written `\\` and control characters (tab included) as `\u{hex}`, so an
-  echo is always one record. A line that is not UTF-8 is echoed as `> U+FFFD`
+  echo is always one record. Rejection reasons that quote input (an unknown
+  hypothesis name) are escaped the same way. A line that is not UTF-8 is echoed as `> U+FFFD`
   and rejected.
 - `OPEN<TAB>n` with, per open goal (focused first), `hyp<TAB>goal<TAB>name<TAB>…`
   lines in scope order and one `goal<TAB>goal<TAB>…` line. Each carries the

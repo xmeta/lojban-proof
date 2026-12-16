@@ -246,6 +246,9 @@ def send(command):
 first = response()
 assert first[0] == "ELABORATED" and first[-1].startswith("goal\t1\tP0 -> P0\t"), first
 assert send("exact h0")[:2] == ["> exact h0", "REJECTED\tunknown hypothesis h0"]
+r = send("exact missing\tna\x1bme")
+assert r[:2] == ["> exact missing\\u{9}na\\u{1b}me", "REJECTED\tunknown hypothesis missing\\u{9}na\\u{1b}me"], r
+assert r[2:] == first[1:], r
 r = send("intro h0")
 assert r[1] == "ACCEPTED" and r[-1] == "goal\t1\tP0\tbroda\t35..40\tbroda", r
 assert send("exact h0") == ["> exact h0", "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN"]
