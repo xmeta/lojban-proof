@@ -855,7 +855,10 @@ fn external_goal_search_resolves_names_and_checks_the_proposition() {
         index.matching_goal(&[], &[Global(0)], 0),
         Err(Error::Malformed)
     );
-    assert_eq!(index.matching_goal(&[], &[Pi(0, 0)], 0), Err(Error::Malformed));
+    assert_eq!(
+        index.matching_goal(&[], &[Pi(0, 0)], 0),
+        Err(Error::Malformed)
+    );
     assert_eq!(index.matching_goal(&[], &[], 0), Err(Error::Malformed));
     assert!(matches!(
         index.matching_goal(&[], &[Sort(0)], 0),
@@ -868,6 +871,20 @@ fn external_goal_search_resolves_names_and_checks_the_proposition() {
     assert_eq!(
         index.matching_goal(&[], &vec![Sort(0); library::MAX_TOTAL_NODES], 0),
         Err(Error::Limit)
+    );
+    // Validate even unused symbol entries.
+    let goal = [Global(0), Pi(0, 0)];
+    assert_eq!(
+        index.matching_goal(&[("logic", "P"), ("logic", "private")], &goal, 1),
+        Err(Error::Private("logic.private".into()))
+    );
+    assert_eq!(
+        index.matching_goal(&[("logic", "P"), ("logic", "missing")], &goal, 1),
+        Err(Error::UnknownName("logic.missing".into()))
+    );
+    assert_eq!(
+        index.matching_goal(&[("logic", "P"), ("bad/name", "P")], &goal, 1),
+        Err(Error::Malformed)
     );
     // Queries cannot change the checked environment, report or lock.
     assert_eq!(index.lock(), l.lock());
@@ -907,4 +924,45 @@ fn external_goal_search_handles_bound_variables_and_empty_library() {
         .matching_goal(&[], &goal, 4)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn external_goal_search_reserves_exact_kernel_node_capacity() {
+    let l = link(&[], &[]).unwrap();
+    let index = l.theorem_index();
+    let mut goal = vec![Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    goal.resize(library::MAX_TOTAL_NODES - 1, Sort(0));
+    assert!(index.matching_goal(&[], &goal, 4).unwrap().is_empty());
+    goal.push(Sort(0));
+    assert_eq!(index.matching_goal(&[], &goal, 4), Err(Error::Limit));
+}
+
+#[test]
+fn external_goal_search_reserves_exact_kernel_declaration_capacity() {
+    let mut m = Module {
+        name: "capacity".into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![Sort(0)],
+        items: (0..library::MAX_TOTAL_ITEMS - 1)
+            .map(|i| item(&format!("p{i}"), true, Declaration::Postulate { ty: 0 }))
+            .collect(),
+    };
+    let goal = [Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    let modules = std::slice::from_ref(&m);
+    let l = link(modules, &lock(modules)).unwrap();
+    assert!(l
+        .theorem_index()
+        .matching_goal(&[], &goal, 4)
+        .unwrap()
+        .is_empty());
+    m.items
+        .push(item("last", true, Declaration::Postulate { ty: 0 }));
+    let modules = [m];
+    let full = link(&modules, &lock(&modules)).unwrap();
+    assert_eq!(
+        full.theorem_index().matching_goal(&[], &goal, 4),
+        Err(Error::Limit)
+    );
 }
