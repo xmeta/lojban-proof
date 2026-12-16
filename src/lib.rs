@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 pub mod certificate;
 pub mod countermodel;
 pub mod dependent;
+pub mod inductive;
 pub mod shared_ir;
 pub mod trust;
 
