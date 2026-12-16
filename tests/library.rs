@@ -407,7 +407,7 @@ fn module_and_lock_files_round_trip_and_link_from_another_directory() {
     use library::{decode, decode_lock, encode_lock, link_bytes};
     let modules = vec![logic(), user("app", &["logic"])];
     let l = lock(&modules);
-    let dir = std::env::temp_dir().join(format!("lp-library-{}", std::process::id()));
+    let dir = fresh_dir();
     let a = dir.join("a");
     let b = dir.join("b");
     std::fs::create_dir_all(&a).unwrap();
@@ -523,6 +523,121 @@ fn every_single_byte_change_is_rejected_or_changes_the_hash() {
             if let Ok(m) = decode(&b) {
                 assert_ne!(lock_entry(&m).unwrap().hash, hash, "byte {i}");
                 assert_eq!(encode(&m).unwrap(), b);
+            }
+        }
+    }
+}
+
+/// A new, empty temporary directory that did not exist before.
+fn fresh_dir() -> std::path::PathBuf {
+    let base = std::env::temp_dir();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    for n in 0..1000 {
+        let dir = base.join(format!("lp-library-{}-{nanos}-{n}", std::process::id()));
+        if std::fs::create_dir(&dir).is_ok() {
+            return dir;
+        }
+    }
+    panic!("no fresh temporary directory");
+}
+
+#[test]
+fn byte_bounds_are_exact_and_a_near_limit_module_round_trips() {
+    use library::{
+        decode, MAX_LOCK_BYTES, MAX_MODULES, MAX_MODULE_BYTES, MAX_NAME_BYTES, MAX_TOTAL_ITEMS,
+        MAX_TOTAL_NODES, MAX_TOTAL_SYMBOLS,
+    };
+    assert_eq!(MAX_MODULE_BYTES, 935_008);
+    assert_eq!(MAX_LOCK_BYTES, 26_636);
+    let long = |p: &str, i: usize| format!("{p}{i:0w$}", w = MAX_NAME_BYTES - p.len());
+    // Every field at its largest: only node 0 cannot be a two-child node.
+    let m = Module {
+        name: long("z", 0),
+        version: u32::MAX,
+        imports: (0..MAX_MODULES).map(|i| long("i", i)).collect(),
+        symbols: (0..MAX_TOTAL_SYMBOLS)
+            .map(|i| Symbol::Imported {
+                module: long("i", i % MAX_MODULES),
+                name: long("n", i),
+            })
+            .collect(),
+        nodes: std::iter::once(Sort(0))
+            .chain((1..MAX_TOTAL_NODES).map(|i| App(i - 1, i - 1)))
+            .collect(),
+        items: (0..MAX_TOTAL_ITEMS)
+            .map(|i| item(&long("x", i), true, def(0, 0)))
+            .collect(),
+    };
+    let bytes = encode(&m).unwrap();
+    assert_eq!(bytes.len(), MAX_MODULE_BYTES - 4);
+    assert_eq!(decode(&bytes).unwrap(), m);
+}
+
+#[test]
+fn counts_need_room_for_their_records() {
+    use library::decode;
+    // An empty module claiming 4096 nodes with no bytes left for them.
+    let mut m = logic();
+    m.symbols.clear();
+    m.nodes.clear();
+    m.items.clear();
+    let mut bytes = encode(&m).unwrap();
+    let nodes_at = bytes.len() - 8;
+    bytes[nodes_at..nodes_at + 4].copy_from_slice(&4096u32.to_le_bytes());
+    assert_eq!(decode(&bytes).unwrap_err(), Error::Malformed);
+    bytes[nodes_at..nodes_at + 4].copy_from_slice(&4097u32.to_le_bytes());
+    assert_eq!(decode(&bytes).unwrap_err(), Error::Limit);
+}
+
+#[test]
+fn link_bytes_enforces_aggregate_budgets_and_module_count() {
+    use library::{encode_lock, link_bytes, MAX_MODULES, MAX_TOTAL_NODES};
+    let filler = |name: &str, nodes: usize| Module {
+        name: name.into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![],
+        nodes: vec![Sort(0); nodes],
+        items: vec![],
+    };
+    let half = MAX_TOTAL_NODES / 2;
+    let fits = vec![filler("a", half), filler("b", half)];
+    let lock_fits = encode_lock(&lock(&fits)).unwrap();
+    let enc: Vec<Vec<u8>> = fits.iter().map(|m| encode(m).unwrap()).collect();
+    let refs: Vec<&[u8]> = enc.iter().map(Vec::as_slice).collect();
+    link_bytes(&refs, &lock_fits).unwrap();
+    // Each module is within bounds alone; together they are one over.
+    let over = vec![filler("a", half), filler("b", half + 1)];
+    let enc: Vec<Vec<u8>> = over.iter().map(|m| encode(m).unwrap()).collect();
+    let refs: Vec<&[u8]> = enc.iter().map(Vec::as_slice).collect();
+    let lock_over = encode_lock(&lock(&over)).unwrap();
+    assert_eq!(link_bytes(&refs, &lock_over).unwrap_err(), Error::Limit);
+    let one = encode(&filler("a", 1)).unwrap();
+    let many = vec![one.as_slice(); MAX_MODULES + 1];
+    assert_eq!(link_bytes(&many, &lock_fits).unwrap_err(), Error::Limit);
+}
+
+#[test]
+fn lock_files_reject_trailing_bytes_and_every_mutation_is_caught() {
+    use library::{decode_lock, encode_lock};
+    let modules = vec![logic(), user("app", &["logic"])];
+    let l = lock(&modules);
+    let bytes = encode_lock(&l).unwrap();
+    let mut longer = bytes.clone();
+    longer.push(0);
+    assert_eq!(decode_lock(&longer).unwrap_err(), Error::Malformed);
+    for i in 0..bytes.len() {
+        let mut b = bytes.clone();
+        b[i] ^= 1;
+        match decode_lock(&b) {
+            Err(_) => {}
+            Ok(other) => {
+                assert_ne!(other, l, "byte {i}");
+                // A changed entry no longer links the original modules.
+                assert!(link(&modules, &other).is_err(), "byte {i}");
             }
         }
     }
