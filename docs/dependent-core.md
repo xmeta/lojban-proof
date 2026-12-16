@@ -48,10 +48,25 @@ declarations referenced in its type or value, their transitive closure
 and the postulates in that closure. Pi and lambda binders are local and
 are never reported as global assumptions. `is_closed` holds only for a
 definition or theorem with no postulate in its closure; it does not
-forbid using axioms, it reports them. `affected_by` gives the recheck set
-after a declaration is changed or removed. `verify_claim` recomputes the
+forbid using axioms, it reports them. `verify_claim` recomputes the
 report and rejects any supplied report that differs, including an empty
-one. LPCORE01 certificates still contain definitions only.
+one.
+
+`Global` references are positional ordinals, not stable names.
+`affected_by` is the recheck set after a declaration's type or value is
+changed in place, with every ordinal unchanged. It is not a removal set:
+deleting an earlier declaration without remapping can make an unchanged
+later declaration state a different proposition and still check.
+`removal_affected` adds every later declaration that refers to a shifted
+ordinal. `remove` deletes a declaration with its transitive dependents,
+rewrites each reference to the kept declaration's new ordinal, keeps only
+reachable nodes and checks and audits the result from an empty
+environment; kept declarations state the same propositions. Stable IDs,
+content hashes and provenance remain open in #43.
+
+All entries of a report together store at most `MAX_ENTRIES` (2^20)
+ordinals, so a long chain of definitions cannot make the quadratic
+transitive lists unbounded. Reaching the budget is inconclusive. LPCORE01 certificates still contain definitions only.
 
 `tests/dependent/axioms.lean` pairs with `tests/trust.rs`: Lean's
 `#print axioms` lists exactly the reported postulates for each theorem.

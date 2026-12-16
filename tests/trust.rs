@@ -1,5 +1,5 @@
 use lojban_proof::dependent::{check_declarations, Declaration, Definition, Error::*, Expr::*};
-use lojban_proof::trust::{audit, verify_claim, Error, Kind};
+use lojban_proof::trust::{audit, remove, verify_claim, Error, Kind, MAX_ENTRIES};
 
 fn postulate(ty: usize) -> Declaration {
     Declaration::Postulate { ty }
@@ -73,7 +73,8 @@ fn changing_an_axiom_affects_exactly_its_dependents() {
     assert_eq!(report.affected_by(5).unwrap(), [5]);
     assert_eq!(report.affected_by(6), Err(Error::Malformed));
 
-    // Dropping the axiom and every dependent leaves the rest unchanged.
+    // Dropping a suffix keeps every remaining ordinal, so raw reuse is
+    // sound here; see removal_accounts_for_positional_references.
     let kept: Vec<_> = [0, 2].iter().map(|&i| decls()[i]).collect();
     let before = &report.entries()[..1];
     let after = audit(&NODES, &kept).unwrap();
@@ -136,4 +137,118 @@ fn postulates_are_opaque_and_checked() {
     );
     // An empty environment proves nothing and has an empty report.
     assert!(audit(&nodes, &[]).unwrap().entries().is_empty());
+}
+
+fn render(nodes: &[lojban_proof::dependent::Expr], id: usize, names: &[&str]) -> String {
+    match nodes[id] {
+        Sort(i) => format!("Sort {i}"),
+        Var(i) => format!("#{i}"),
+        Global(g) => names[g].to_string(),
+        Pi(a, b) => format!(
+            "(Pi {} {})",
+            render(nodes, a, names),
+            render(nodes, b, names)
+        ),
+        Lam(a, b) => format!(
+            "(fun {} {})",
+            render(nodes, a, names),
+            render(nodes, b, names)
+        ),
+        App(a, b) => format!("({} {})", render(nodes, a, names), render(nodes, b, names)),
+    }
+}
+
+// Review counterexample on #62: A, B, C, D : Prop and idB : B -> B.
+// References are positional, so deleting A without remapping makes the
+// same declaration body prove C -> C.
+#[test]
+fn removal_accounts_for_positional_references() {
+    let nodes = [Sort(0), Global(1), Var(0), Pi(1, 1), Lam(1, 2)];
+    let env = [
+        postulate(0),
+        postulate(0),
+        postulate(0),
+        postulate(0),
+        def(3, 4),
+    ];
+    let names = ["A", "B", "C", "D", "idB"];
+    let report = audit(&nodes, &env).unwrap();
+    // In-place change set: nothing depends on A.
+    assert_eq!(report.affected_by(0).unwrap(), [0]);
+    // Deletion set: idB's reference to B shifts.
+    assert_eq!(report.removal_affected(0).unwrap(), [0, 4]);
+    assert_eq!(report.removal_affected(3).unwrap(), [3]);
+    assert_eq!(report.removal_affected(4).unwrap(), [4]);
+    assert_eq!(report.removal_affected(5), Err(Error::Malformed));
+
+    // Raw deletion still checks, but now states a different proposition.
+    let raw = audit(&nodes, &env[1..]).unwrap();
+    assert_eq!(render(&nodes, 3, &names[1..]), "(Pi C C)");
+    assert_eq!(raw.entries()[3].direct, [1]);
+
+    // Checked removal remaps references and keeps statement identity.
+    let removed = remove(&nodes, &env, 0).unwrap();
+    assert_eq!(removed.ordinals, [None, Some(0), Some(1), Some(2), Some(3)]);
+    let kept = &names[1..];
+    let ty = removed.declarations[3].ty();
+    assert_eq!(render(&nodes, 3, &names), "(Pi B B)");
+    assert_eq!(render(&removed.nodes, ty, kept), "(Pi B B)");
+    let value = removed.declarations[3].value().unwrap();
+    assert_eq!(render(&removed.nodes, value, kept), "(fun B #0)");
+    assert_eq!(removed.report.entries()[3].direct, [0]);
+
+    // Removing B removes its dependent too; unreachable nodes are dropped.
+    let removed = remove(&nodes, &env, 1).unwrap();
+    assert_eq!(removed.ordinals, [Some(0), None, Some(1), Some(2), None]);
+    assert_eq!(removed.declarations, [postulate(0); 3]);
+    assert_eq!(removed.nodes, [Sort(0)]);
+    assert_eq!(remove(&nodes, &env, 5).unwrap_err(), Error::Malformed);
+}
+
+#[test]
+fn removal_of_an_axiom_keeps_unrelated_statements() {
+    // Remove the axiom a from the main environment: lem and thm go.
+    let removed = remove(&NODES, &decls(), 1).unwrap();
+    assert_eq!(
+        removed.ordinals,
+        [Some(0), None, Some(1), None, None, Some(2)]
+    );
+    let old = ["A", "a", "idA", "lem", "thm", "closed"];
+    let new = ["A", "idA", "closed"];
+    for (o, n) in [(0, 0), (2, 1), (5, 2)] {
+        let before = decls()[o];
+        let after = removed.declarations[n];
+        assert_eq!(
+            render(&NODES, before.ty(), &old),
+            render(&removed.nodes, after.ty(), &new)
+        );
+        assert_eq!(
+            before.value().map(|v| render(&NODES, v, &old)),
+            after.value().map(|v| render(&removed.nodes, v, &new))
+        );
+    }
+    assert!(removed.report.is_closed(2).unwrap());
+}
+
+#[test]
+fn audit_output_budget_is_inclusive() {
+    // P : Prop, a : P, then d_k : P := d_{k-1} (d_1 = a).
+    fn chain(n: usize) -> (Vec<lojban_proof::dependent::Expr>, Vec<Declaration>) {
+        let mut nodes = vec![Sort(0)];
+        nodes.extend((0..n - 1).map(Global));
+        let mut env = vec![postulate(0), postulate(1)];
+        env.extend((2..n).map(|k| def(1, k)));
+        (nodes, env)
+    }
+    // Entries stored: a has 3; d_k has 2 direct, k transitive, 2 assumptions.
+    let total = |n: usize| 3 + (2..n).map(|k| k + 4).sum::<usize>();
+    let n = (2..4096)
+        .take_while(|&n| total(n) <= MAX_ENTRIES)
+        .last()
+        .unwrap();
+    let (nodes, env) = chain(n);
+    assert_eq!(audit(&nodes, &env).unwrap().entries().len(), n);
+    let (nodes, env) = chain(n + 1);
+    assert_eq!(check_declarations(&nodes, &env).unwrap().len(), n + 1);
+    assert_eq!(audit(&nodes, &env).unwrap_err(), Error::Limit);
 }
