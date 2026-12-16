@@ -164,3 +164,36 @@ fn rejects_wrong_fields_and_forward_edges() {
     large.push(node(0, &[]));
     assert_eq!(s.values(&[], &large).unwrap_err(), Error::Limit);
 }
+
+#[test]
+fn dependent_cases_recheck_and_bind_the_original_value() {
+    use lojban_proof::{certificate, dependent};
+    let s = signature(0, &[&[], &[R]]).unwrap();
+    let terms = [node(0, &[]), node(1, &[C(0)]), node(1, &[C(1)])];
+    let (arena, def) = s.eliminate(&[], &terms, 2).unwrap();
+    let bytes = certificate::encode(arena.nodes(), &[def]).unwrap();
+    certificate::verify(&bytes).unwrap();
+    let mut nodes = arena.nodes().to_vec();
+    let mut body = def.value;
+    while let Expr::Lam(_, next) = nodes[body] {
+        body = next;
+    }
+    // Swap the result for its predecessor's induction hypothesis.
+    let Expr::App(_, ih) = nodes[body] else {
+        panic!()
+    };
+    nodes[body] = nodes[ih];
+    assert!(dependent::check(&nodes, &[def]).is_err());
+    assert!(s.eliminate(&[], &terms, 3).is_err());
+    let tree = signature(1, &[&[P(0)], &[R, P(0), R]]).unwrap();
+    tree.eliminate(
+        &[0, 0],
+        &[
+            node(0, &[L(0)]),
+            node(0, &[L(1)]),
+            node(1, &[C(1), L(0), C(0)]),
+        ],
+        2,
+    )
+    .unwrap();
+}
