@@ -54,6 +54,8 @@ use Error::*;
 type Result<T> = std::result::Result<T, Error>;
 
 const INPUT: usize = 4096;
+/// Most nodes, and most declarations, one environment may hold.
+pub const MAX_INPUT: usize = INPUT;
 const STORAGE: usize = 32768;
 const DEPTH: usize = 96;
 const WORK: usize = 100_000;
