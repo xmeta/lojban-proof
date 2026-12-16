@@ -46,6 +46,18 @@ flow returns Malformed and a well-indexed but unjustified call returns
 NonStructural. All are separate from successful values.
 
 Run `cargo test --locked --test structural`. The pinned Lean comparison
-in `scripts/check-dependent.sh` checks 43 results against arithmetic,
+in `scripts/check-dependent.sh` checks 48 results against arithmetic,
 factorial, length and a noncommutative right fold. It compares concrete
-answers only. List-valued map and proof-kernel reduction remain open.
+answers only. Proof-kernel reduction remains open.
+
+## List-valued map
+
+ListMap::check accepts a scalar head expression with only Field(0),
+the fixed parameter, constants, aliases, addition and multiplication.
+Even dead references to the list, tail or recursive result are rejected.
+The surrounding recursion is fixed: nil maps to nil and cons x xs maps
+to cons (head x) (map xs). Internally the evaluator stores one mapped
+head per nonempty suffix. Reversing this buffer and dropping the empty
+suffix marker implements cons without quadratic copying. The same node,
+operation and arithmetic limits apply. Five Lean examples compare this
+path with List.map, including the empty list and repeated values.
