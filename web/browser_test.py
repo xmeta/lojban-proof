@@ -127,6 +127,10 @@ def certificates(browser, url, out):
     page.on("download", lambda d: downloads.append(d))
     page.goto(url, wait_until="domcontentloaded", timeout=60000)
     result = page.locator("#result")
+    # Expected sources are written here, independently of the page's samples.
+    imp = lambda a, b: "lo du'u " + a + " kei cu nibli lo du'u " + b + " kei"
+    expected = {"identity": imp("broda", "broda"),
+                "composition": imp(imp("brode", "brodi"), imp(imp("broda", "brode"), imp("broda", "brodi")))}
     for name, index in (("identity", 0), ("composition", 2)):
         page.locator("#examples button").nth(index).click()
         page.locator("#result.good").wait_for()
@@ -139,7 +143,8 @@ def certificates(browser, url, out):
         assert download.url.startswith("blob:")
         assert len(downloads) == before + 1
         download.save_as(out / (name + ".lpf"))
-        (out / (name + ".src")).write_bytes(page.locator("#src").input_value().encode())
+        assert page.locator("#src").input_value() == expected[name], name
+        (out / (name + ".src")).write_bytes(expected[name].encode())
     # A counterexample, undecided result, rejection or limit never offers a save.
     for index, kind in ((3, "bad"), (4, ""), (5, "bad")):
         page.locator("#examples button").nth(index).click()

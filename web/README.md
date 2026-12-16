@@ -36,8 +36,10 @@ bash experiments/flp0/run-e2e.sh /path/to/pinned/lojban_peg_rs --check-certifica
 sha256sum flp0-proof.lpf
 ```
 
-別の原文、証明項の改変、切り詰め、末尾の追加は終了コード 6
-(`CERTIFICATE_REJECTED`) で拒否されます。この検査は Rust の検査器だけで
+CI では、別の原文、証明項の改変、切り詰め、末尾の追加の各例が終了コード 6
+(`CERTIFICATE_REJECTED`) で拒否されることを確かめています。これは試した
+改変の例が拒否されることを示すもので、あらゆるバイト列の書き換えを検出する
+保証ではありません。書き換え後も同じ原文の正しい証明であれば受理されます。この検査は Rust の検査器だけで
 行い、`LEAN_NOT_RUN` のとおり Lean では検査していません。Lean で確認する
 場合は `--verify` を別に使います。証明書は送り手を認証しません。同じ
 ファイルであることを確かめるには、別経路で受け取った SHA-256 と比べます。

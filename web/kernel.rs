@@ -83,9 +83,7 @@ fn solve(s: &mut Request, end: i32, limited: bool, truncated: bool) -> Result<u3
     }
     // The envelope is built from the checked witness and rechecked against
     // the goal lowered again from these exact source bytes before export.
-    let proved = bridge::certify(&parsed.formula)
-        .and_then(|proof| Ok((proof, bridge::source_certificate(&parsed, source)?)));
-    match proved {
+    match bridge::certify_with_certificate(&parsed, source) {
         Ok((proof, certificate)) => {
             s.output.push('\0');
             s.output.push_str(&proof);
