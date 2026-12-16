@@ -363,7 +363,7 @@ impl<'a> TheoremIndex<'a> {
         // A new structural class cannot match a library class, nor can
         // any expression containing it. No recursive expansion or new
         // interning is necessary for the query.
-        let mut classes = Vec::with_capacity(nodes.len());
+        let mut classes: Vec<Option<usize>> = Vec::with_capacity(nodes.len());
         for node in &arena[offset..prop] {
             let pair = |a: usize, b: usize, make: fn(usize, usize) -> Shape| {
                 Some(make(classes[a - offset]?, classes[b - offset]?))

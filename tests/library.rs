@@ -829,7 +829,7 @@ fn external_goal_search_resolves_names_and_checks_the_proposition() {
         matches.iter().map(|c| c.ordinal).collect::<Vec<_>>(),
         vec![id, client]
     );
-    assert!(matches.iter().all(|c| c.trust.assumptions == vec![p]));
+    assert!(matches.iter().all(|c| c.trust.assumptions == [p]));
     assert_eq!(matches, index.matching_theorems(id).unwrap());
     // Identical spelling in a different module is a different global.
     let other_matches = index
@@ -838,12 +838,9 @@ fn external_goal_search_resolves_names_and_checks_the_proposition() {
     assert_eq!(other_matches.len(), 1);
     assert_eq!(other_matches[0].name.module, "other");
     // Well-typed but structurally new proposition: not a proof of absence.
+    let different = [Global(0), Pi(0, 0), Pi(1, 0)];
     assert!(index
-        .matching_goal(
-            &[("logic", "P")],
-            &[Global(0), Pi(0, 0), Pi(1, 0)],
-            2
-        )
+        .matching_goal(&[("logic", "P")], &different, 2)
         .unwrap()
         .is_empty());
     assert_eq!(
@@ -858,10 +855,7 @@ fn external_goal_search_resolves_names_and_checks_the_proposition() {
         index.matching_goal(&[], &[Global(0)], 0),
         Err(Error::Malformed)
     );
-    assert_eq!(
-        index.matching_goal(&[], &[Pi(0, 0)], 0),
-        Err(Error::Malformed)
-    );
+    assert_eq!(index.matching_goal(&[], &[Pi(0, 0)], 0), Err(Error::Malformed));
     assert_eq!(index.matching_goal(&[], &[], 0), Err(Error::Malformed));
     assert!(matches!(
         index.matching_goal(&[], &[Sort(0)], 0),
