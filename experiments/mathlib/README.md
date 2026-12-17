@@ -129,3 +129,23 @@ and validates the serialized graph. The new summary records input source
 hashes, dependency revisions, raw-log hash, per-declaration status, node
 and edge counts, and the axiom agreement flag. Use a new output directory.
 No upstream payload or new Mathlib result is committed by this change.
+
+### Diagnostic evidence hardening
+
+The JSON reader rejects duplicate object keys and non-JSON numeric constants.
+The validator requires exact fields, nonempty string names, unique name lists,
+integer counts (not booleans or floats), compatible declaration flags,
+and status-specific records. It still cannot authenticate a graph or
+establish that the Lean environment exposed all proof dependencies.
+
+The full runner additionally writes a bounded, deterministic inventory of
+compiled files (.olean, .olean.private, .olean.server, .ilean, .ir) under
+the configured Mathlib/package library roots, identifying each by relative
+path, byte length and SHA-256. It refuses symlink artifacts/directories
+and checks the inventory again after execution before producing a summary.
+The summary binds the inventory and runner hashes. Limits are 50,000
+files and 16 GiB of artifact bytes per inventory; absent library roots
+are recorded. This is a local snapshot inventory, not a verified import
+trace, a source-reproducibility certificate or authentication of cached
+artifacts. The Lean system library, arbitrary concurrent changes between
+snapshots and other file types are outside this inventory.
