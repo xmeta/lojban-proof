@@ -273,6 +273,22 @@ rows, and records hashes. Raw logs and cache assets remain local. The
 core-only smoke also checks the new allowlisted constants, instance and
 lambda binder annotations, encode depth failure and rejected arities.
 
+To revalidate saved reference IR evidence without executing Lean again,
+pass the saved run output directory:
+
+```sh
+python3 -B experiments/mathlib/verify_poly_ir_run.py target/poly-ir-v2
+```
+
+The verifier checks that directory's `summary.json` against `recheck.log`
+and its `LP_POLY_IR` rows, the `compile-ir`, `compile-audit` and `recheck`
+exit codes, `cache-inventory.json` counts and digests, the fixed manifest and
+package revisions, and the current source hashes for `PolyIR.lean`,
+`RecheckPolyIR.lean`, `ClosureAudit.lean` and `run_poly_ir.py`. It accepts
+the v1/v2 schemas and requires the fixed denominator 17 and
+`lojban_conversion: NOT_RUN`. This is a consistency check of saved evidence,
+not authentication, independent execution, or proof verification.
+
 
 ### Observed reference IR experiment (2026-12-17 JST)
 
