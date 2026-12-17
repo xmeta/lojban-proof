@@ -9,7 +9,7 @@ const STORAGE: usize = 8192;
 pub type LevelId = usize;
 pub type Id = usize;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     Zero,
     Param(usize),

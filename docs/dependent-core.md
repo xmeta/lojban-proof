@@ -231,3 +231,62 @@ arbitrary universes. The pinned Lean comparison checks five
 positive definitions (empty axiom reports) and four negative type
 mismatches. These are local regression/differential tests, not a
 claim of general translation or proof of kernel soundness.
+
+
+### Explicit declaration-local universe instantiation
+
+The separate `polymorphic::check(program)` API adds ordered, local
+universe parameters to each definition. Each declaration has its own
+level and expression DAGs. `Global(g, args)` denotes a strictly
+earlier declaration with exactly its declared number of ordered
+universe arguments, each a level in the caller's local DAG.
+It is not a term-level application and does not infer arguments.
+No postulates, forward/recursive references, universe metavariables,
+cumulativity or proof certificates are introduced.
+
+For each declaration in original order, build a fresh expanded
+environment under its own arbitrary parameters. Recursively substitute
+caller levels for the callee's parameters in every level node (including
+max, imax and succ), remap all local child IDs, and replace each global
+reference with the ordinal of an instantiated definition. A memo keyed
+by original declaration ordinal and structural level IDs shares
+identical instantiations in that expansion. A definition is appended
+only after all its instantiated dependencies. Neither a previously
+successful specialization nor syntactic memoization is a proof:
+the entire expanded environment is checked by `universe::check`
+under the root's arbitrary assignment. Every original declaration is
+also checked universally in its own parameter scope, even when unused;
+a concrete specialization cannot hide a non-universal definition.
+Classification is that of the root's type across all assignments.
+
+The specialization argument is structural substitution of level
+expressions in a closed, prior-only declaration DAG; this preserves
+the meaning of zero/succ/max/imax and does not change term binder
+indices. The subsequent kernel checks type and value from scratch.
+This is a conservative bounded implementation strategy, not a
+mechanized proof of kernel equivalence or full Lean elaboration.
+No persistent symbolic format or FLP surface syntax is added.
+
+Limits: at most 64 declarations, six parameters per declaration,
+4096 input term nodes and 4096 level nodes across the program.
+Per root: 256 specialized instances (including root), depth below
+32, 65,536 expansion steps, 4096 expanded term/level nodes each,
+then the existing symbolic kernel budgets. Level DAGs are structurally
+interned; term nodes are not globally interned. All input level
+and term child references are validated including unused nodes.
+Unused well-formed terms need not have a type (same arena contract as
+the concrete checker); unused global references still expand their
+definitions and check level arity/scope. Exceeding any bound returns
+Limit, never a false proof. Repeated expansions may cost more than
+a native polymorphic environment; no performance improvement is
+claimed.
+
+The paired regression covers identity at Prop, successor, max and
+imax; nested/reordered arguments; two different instances within
+one declaration; a manually constructed dependent evaluation
+function and its reflexive evaluation equation. The latter matches
+the mathematical shape needed for Mathlib Function.eval_apply but
+is not a conversion of that declaration and adds no #51 conversion
+credit. Incorrect universe arguments and specialization-only
+definitions are rejected. Tests also check invalid unused references,
+exact instance/depth caps and memo reuse.
