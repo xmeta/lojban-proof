@@ -89,6 +89,11 @@ positive equality_transitive 0 "ro da zo'u lo du'u ko'a cu du ko'e kei cu nibli 
 # The selected equality may be referenced, but not used as an assumption.
 positive equality_reverse_chain 0 "ro da zo'u lo du'u ko'e cu du ko'a kei cu nibli lo du'u lo du'u da cu du ko'e kei cu nibli lo du'u ko'a cu du da kei kei" "(∀ (b0 : A), ((p1 = p0) -> ((b0 = p1) -> (p0 = b0))))" RUST_VERIFIED
 positive equality_reference 1 "ko'a cu du ko'a .i go'i" "(p0 = p0)" RUST_VERIFIED
+# Predicate substitution preserves argument positions and resolved predicate identity.
+eq_unary="lo du'u ko'a cu du ko'e kei cu nibli lo du'u lo du'u ko'a cu blanu kei cu nibli lo du'u ko'e cu blanu kei kei"
+eq_binary="ro di zo'u lo du'u ko'a cu du ko'e kei cu nibli lo du'u lo du'u ko'i cu du di kei cu nibli lo du'u lo du'u ko'a cu prami ko'i kei cu nibli lo du'u ko'e cu prami di kei kei kei"
+positive equality_predicate_unary 0 "$eq_unary" "((p0 = p1) -> ((p3 p0) -> (p3 p1)))" RUST_VERIFIED
+positive equality_predicate_binary 0 "$eq_binary" "(∀ (b0 : B), ((p0 = p1) -> ((p2 = b0) -> ((p4 p0 p2) -> (p4 p1 b0)))))" RUST_VERIFIED
 status=0
 verify "$tmp/env" 0 "ko'a cu du ko'e" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
 test "$status" = 8
@@ -116,6 +121,42 @@ status=0
 test "$status" = 5
 grep -Fx 'bound certificate: NotFound' "$tmp/rejected.err"
 test ! -s "$tmp/rejected"
+# Extract the exact checked envelope's core, never regenerate a proof.
+extract_eq_core() {
+python3 - "$1" "$2" <<'PYEOF'
+import struct, sys
+from pathlib import Path
+data = Path(sys.argv[1]).read_bytes()
+assert data[:8] == b"LPFLP102"
+e, s, c, i = struct.unpack_from("<IIII", data, 8)
+assert i == 0 and len(data) == 24 + e + s + c
+Path(sys.argv[2]).write_bytes(data[24+e+s:])
+PYEOF
+}
+extract_eq_core "$tmp/eq.lpf" "$tmp/eq-core.lpc"
+cargo run --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --release --locked --offline --quiet --example proof_certificate -- lean-v2 < "$tmp/eq-core.lpc" > "$tmp/EqReplay.lean"
+# Independent expected type with the exact environment parameter order.
+cat >> "$tmp/EqReplay.lean" <<'EOF'
+example (A B : Type) (a b : A) (c : B) (P : A → Prop) (R : A → B → Prop) (Q : A → Prop) :
+    a = b → b = a := lp0 A B a b c P R Q
+EOF
+timeout -k 5s 120s elan run "$toolchain" lean "$tmp/EqReplay.lean" > "$tmp/eq-replay.log" 2>&1 || { cat "$tmp/eq-replay.log"; exit 1; }
+cmp "$tmp/eq-replay.log" <(printf "%s\n" "'lp0' does not depend on any axioms")
+# Replay a persisted binary predicate substitution, including the nested
+# transports and two different typed argument domains.
+"$tmp/flp1" bound-certificate "$tmp/env" 0 "$eq_binary" > "$tmp/eq-predicate.lpf"
+"$tmp/flp1" check-bound-certificate "$tmp/env" 0 "$eq_binary" < "$tmp/eq-predicate.lpf" > "$tmp/eq-predicate-check"
+grep -Fx 'BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/eq-predicate-check"
+extract_eq_core "$tmp/eq-predicate.lpf" "$tmp/eq-predicate-core.lpc"
+cargo run --manifest-path "$root/Cargo.toml" --target-dir "$tmp/core" --release --locked --offline --quiet --example proof_certificate -- lean-v2 < "$tmp/eq-predicate-core.lpc" > "$tmp/EqPredicateReplay.lean"
+cat >> "$tmp/EqPredicateReplay.lean" <<'EOF'
+example (A B : Type) (a b : A) (c : B) (P : A → Prop) (R : A → B → Prop) (Q : A → Prop) :
+    ∀ d : B, a = b → c = d → R a c → R b d := lp0 A B a b c P R Q
+EOF
+timeout -k 5s 120s elan run "$toolchain" lean "$tmp/EqPredicateReplay.lean" > "$tmp/eq-predicate-replay.log" 2>&1 || { cat "$tmp/eq-predicate-replay.log"; exit 1; }
+cmp "$tmp/eq-predicate-replay.log" <(printf "%s\n" "'lp0' does not depend on any axioms")
+echo FLP1_PREDICATE_WITNESS_REPLAY_PASSED
+echo FLP1_EQUALITY_WITNESS_REPLAY_PASSED
 echo FLP1_EQUALITY_CERTIFICATE_PASSED
 
 status=0

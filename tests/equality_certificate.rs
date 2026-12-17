@@ -47,7 +47,12 @@ fn transport_certificate_tracks_all_children_and_remaps_globals() {
     assert_eq!(s.dependencies()[3].direct, [0, 1, 2]);
     assert_eq!(s.dependencies()[3].transitive, [0, 1, 2]);
     assert_eq!(s.dependency_certificate(3).unwrap(), slice);
-    assert_eq!(s.lean_candidate(), Err(Error::Malformed));
+    let lean = s.lean_candidate().unwrap();
+    assert!(lean.contains("set_option debug.skipKernelTC false"));
+    assert!(lean.contains("def lp2 :"));
+    assert!(lean.contains("(Eq.rec (motive := fun lpz _ => (lp0 lpz)) lp1 lp2)"));
+    assert!(!lean.contains("sorry"));
+    assert!(!lean.contains(":= by"));
     assert!(verify(&slice).is_err());
     assert!(encode(&NODES, &DEFS).is_err());
 }

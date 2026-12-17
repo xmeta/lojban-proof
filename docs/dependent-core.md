@@ -167,7 +167,7 @@ and hand-paired comparison, not a mechanized soundness proof.
 Trust traversal/removal includes all three children, irrespective of
 reduction. LPCORE02 supports transport. Legacy certificate, module, external-query
 and finite model formats still reject reachable transport (modules/queries reject any
-transport node). No new binary tag or full J rule is introduced.
+transport node). No new legacy tag or full J rule is introduced.
 FLP-1 synthesizes native witnesses for symmetry and transitivity using
 the bounded hypothesis graph described in flp-1.md. Tests in `tests/equality_transport.rs` construct those
 witnesses directly and test negative cases, beta/delta and opaque proofs.
