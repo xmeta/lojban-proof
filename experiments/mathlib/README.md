@@ -390,3 +390,18 @@ recorded; this is not source-build authentication or a conversion result.
 Routine CI runs Python validation tests, not this prepared-Mathlib suite.
 The local raw log and summary are project-generated diagnostic metadata;
 compiled Mathlib artifacts and full cache inventory stay local.
+
+Observed WSL2 run on 2026-12-18: source revision
+`75b347830eb605380480c862de979f7bf939f676`, tree
+`978d9f89087f57de37595a9445522326414e6f21`. The tested Lean and runner
+source bytes match their hashes in the recorded summary. Both stage exit
+files contained literal 0 LF; both stderr files were empty. All four
+positive identity controls were accepted; 21 unique mutations were
+rejected: 15 ill-typed and 6 well-typed nonconvertible, zero well-typed
+non-propositions. The inventory was unchanged (4575 files,
+748181161 bytes). The committed [raw log](results-poly-ir-negative-20261218.log)
+and [summary](results-poly-ir-negative-20261218.json) contain only
+diagnostic metadata; the full inventory stays local in
+`target/negative-v2`. Their raw/source/inventory digests and stage status
+were locally checked. This is reported local execution, not independent
+reviewer execution. Conversion remains NOT_RUN, 0/17.

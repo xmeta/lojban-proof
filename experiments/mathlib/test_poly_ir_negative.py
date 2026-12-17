@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -21,6 +22,27 @@ def fixture():
 
 
 class PolyIRNegativeTests(unittest.TestCase):
+    def test_published_run_matches_raw_evidence(self):
+        here = Path(__file__).resolve().parent
+        raw = here / "results-poly-ir-negative-20261218.log"
+        summary = json.loads((here / "results-poly-ir-negative-20261218.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["schema"], "lojban-proof.reference-poly-ir-negative.v2")
+        self.assertEqual(summary["raw_sha256"], hashlib.sha256(raw.read_bytes()).hexdigest())
+        rows = parse_log(raw)
+        self.assertEqual(rows, summary["rows"])
+        counts = validate_rows(rows)
+        for key, value in counts.items():
+            self.assertEqual(summary[key], value)
+        self.assertEqual(counts["categories"], {
+            "ILL_TYPED": 15, "WELL_TYPED_NONCONVERTIBLE": 6, "WELL_TYPED_NON_PROP": 0})
+        self.assertEqual(summary["source_sha256"], {
+            "PolyIR.lean": "95a742699362e259db2325b42d033124c30b958d3504adba0567f7ec127e4d4f",
+            "RecheckPolyIRNegative.lean": "50c8feb9689951c92dff51f970b47d7c099572f8f1897dd86a36482f5ba5347a",
+            "run_poly_ir_negative.py": "b82f30821a867ccd4c5cf8167ceec976d705fc4c6bf9b56e49da67f933ba7818",
+        })
+        self.assertEqual(summary["fixed_theorem_denominator"], 17)
+        self.assertEqual(summary["lojban_conversion"], "NOT_RUN")
+
     def test_fixed_target_and_mutation_counts(self):
         self.assertEqual(EXPECTED_TARGETS, 4)
         self.assertEqual(EXPECTED_MUTATIONS, 21)
