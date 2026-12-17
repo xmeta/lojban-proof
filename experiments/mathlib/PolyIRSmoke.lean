@@ -31,6 +31,23 @@ def checkIR (n : Name) : TermElabM Unit := do
   let .ok narrowed := decode env info.levelParams (.pi bi (.sort .zero) body)
     | throwError "narrowed decode failed"
   if ← isDefEq info.type narrowed then throwError "narrowed type accepted"
+  -- The identity conversion witness must pass kernel checking, and a
+  -- nonconvertible target type must be rejected by the kernel.
+  let witness := Expr.lam `x restored (.bvar 0) .default
+  let opts ← getOptions
+  let env ← getEnv
+  let okType ← mkArrow restored info.type
+  match Lean.Kernel.Environment.addDecl env.toKernelEnv opts (.thmDecl {
+      name := `polySmokeConvert, levelParams := info.levelParams,
+      type := okType, value := witness }) with
+  | .error _ => throwError "identity conversion witness rejected"
+  | .ok _ => pure ()
+  let badType ← mkArrow restored narrowed
+  match Lean.Kernel.Environment.addDecl env.toKernelEnv opts (.thmDecl {
+      name := `polySmokeBadConvert, levelParams := info.levelParams,
+      type := badType, value := witness }) with
+  | .error _ => pure ()
+  | .ok _ => throwError "nonconvertible roundtrip witness accepted"
   for bad in [Term.bound 0, .sort (.param 16), .global .eq [], .global .nonempty [],
       .global .injective [.param 0], .global .injective [.param 0, .param 0, .param 1],
       .pi .explicit (.sort .zero) (.bound 1)] do
