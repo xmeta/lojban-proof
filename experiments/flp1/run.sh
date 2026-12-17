@@ -84,9 +84,10 @@ positive shadow 0 "ro da zo'u lo du'u ro da zo'u da cu blanu kei cu nibli lo du'
 positive existential_elimination 0 "ro bu'a ro bu'i zo'u lo du'u su'o da zo'u da cu bu'a kei cu nibli lo du'u lo du'u ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'i kei kei cu nibli lo du'u su'o da zo'u da cu bu'i kei kei" "(∀ (b0 : A -> Prop), (∀ (b1 : A -> Prop), ((Exists (fun (b2 : A) => (b0 b2))) -> ((∀ (b3 : A), ((b0 b3) -> (b1 b3))) -> (Exists (fun (b4 : A) => (b1 b4)))))))" RUST_UNSUPPORTED
 # Homogeneous equality uses the actual Lean Eq, not an arbitrary predicate.
 positive equality_reflexive 0 "ro da zo'u da cu du da" "(∀ (b0 : A), (b0 = b0))" RUST_VERIFIED
-positive equality_symmetry 0 "lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu du ko'a kei" "((p0 = p1) -> (p1 = p0))" RUST_NOT_FOUND
-positive equality_transitive 0 "ro da zo'u lo du'u ko'a cu du ko'e kei cu nibli lo du'u lo du'u ko'e cu du da kei cu nibli lo du'u ko'a cu du da kei kei" "(∀ (b0 : A), ((p0 = p1) -> ((p1 = b0) -> (p0 = b0))))" RUST_NOT_FOUND
+positive equality_symmetry 0 "lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu du ko'a kei" "((p0 = p1) -> (p1 = p0))" RUST_VERIFIED
+positive equality_transitive 0 "ro da zo'u lo du'u ko'a cu du ko'e kei cu nibli lo du'u lo du'u ko'e cu du da kei cu nibli lo du'u ko'a cu du da kei kei" "(∀ (b0 : A), ((p0 = p1) -> ((p1 = b0) -> (p0 = b0))))" RUST_VERIFIED
 # The selected equality may be referenced, but not used as an assumption.
+positive equality_reverse_chain 0 "ro da zo'u lo du'u ko'e cu du ko'a kei cu nibli lo du'u lo du'u da cu du ko'e kei cu nibli lo du'u ko'a cu du da kei kei" "(∀ (b0 : A), ((p1 = p0) -> ((b0 = p1) -> (p0 = b0))))" RUST_VERIFIED
 positive equality_reference 1 "ko'a cu du ko'a .i go'i" "(p0 = p0)" RUST_VERIFIED
 status=0
 verify "$tmp/env" 0 "ko'a cu du ko'e" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?

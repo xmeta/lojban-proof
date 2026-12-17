@@ -14,7 +14,7 @@ authority; a complete successful parse is necessary but not sufficient.
 | `go'i`, `go'e`, `go'i xi n` | Previous main bridi at offsets 1, 2, n>0; fully resolved earlier proposition only. Embedded bridi uses the same main history. No implicit proof reuse. |
 | `go'a`, `go'u`, `go'o`, `nei`, `no'a` | Rejected: this profile supplies no deterministic finite meaning. |
 | `lo du'u P kei cu nibli lo du'u Q kei` | Explicit implication as in FLP-0. |
-| `x cu du y` | Homogeneous identity of two explicitly typed individual references in the same domain. Lean Eq and native Eq/Refl; native proof search is limited to reflexivity and existing hypotheses, artifacts/countermodels unsupported. |
+| `x cu du y` | Homogeneous identity of two explicitly typed individual references in the same domain. Lean Eq and native Eq/Refl/Transport; bounded native equality-path synthesis, artifacts/countermodels unsupported. |
 | Other syntax | Fail closed (including tense, negation, `ra'o`, quotations, implicit quantification, ambiguous scope, additional places and nondecimal subscripts). |
 
 The explicit type environment is TSV (name, index or `-`, ordered
@@ -154,12 +154,35 @@ Lean proof generation tries reflexivity, existing assumptions and
 bounded symmetry/transitivity search; Lean checks the actual candidate
 and audits axioms. Failure to synthesize a proof is not a refutation.
 The native dependent kernel checks Eq formation, Refl introduction
-and restricted endpoint-dependent transport; the FLP-1 generator does not
-yet construct transport witnesses.
-The bounded native candidate generator proves reflexive goals and
-matches explicitly introduced equality hypotheses; different endpoints
-without a matching hypothesis return NotFound (not a refutation).
-Symmetry and transitivity are still Lean-only candidate strategies.
+and restricted endpoint-dependent transport. The FLP-1 candidate
+generator first reuses exact matching hypotheses and reflexivity.
+For distinct individual endpoints it performs deterministic breadth-first
+search on the undirected graph of active, explicitly introduced atomic
+equality hypotheses, using resolved symbols (not spellings) and the
+current homogeneous domain. It reconstructs a shortest path in input
+hypothesis order, reverses edges by a checked transport of reflexivity,
+and composes the path with transport. The generated witness must pass
+the native kernel against the independently lowered goal. Quantified
+or compound hypotheses are not graph edges; earlier statements are not
+implicit assumptions. No predicate congruence, arbitrary rewriting,
+or equality saturation is implemented.
+
+The graph admits at most MAX_DEPTH (48) hypotheses and at most 97
+vertices, including the start. At most 97*48 hypothesis scans are
+performed, with bounded linear membership checks; witness construction
+and checking remain subject to the existing arena, kernel fuel and
+depth limits. A disconnected graph yields NotFound, not a refutation;
+resource exhaustion yields Limit. This is completeness for undirected
+reachability in the explicitly admitted graph, not proof-search
+completeness for FLP-1 or Lean.
+
+Regression tests enumerate all 64 subsets of the six directed
+non-self edges on three same-domain individual parameters and all nine
+ordered equality goals. Real PEG elaboration plus kernel checking
+agrees with an independent Floyd-Warshall reachability calculation
+(534 accepted, 42 NotFound). Additional tests cover four-hop paths,
+cycles, deterministic shortest-path tie breaking, exact graph cap,
+shadowing, unrelated domains, and non-atomic or historical hypotheses.
 The combined verifier reports RUST_VERIFIED or RUST_NOT_FOUND separately
 from LEAN_VERIFIED. The independent native goal trace also checks the
 proposition without proving it. Equality-bearing legacy certificates
