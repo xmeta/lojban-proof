@@ -1,0 +1,4 @@
+LP_POLY_IR {"axioms":[],"ir_json_bytes":983,"level_parameters":2,"lojban_conversion":"NOT_RUN","name":"Function.eval_apply","status":"REFERENCE_IR_REPROVED","visible_nodes":4}
+LP_POLY_IR {"axioms":[],"ir_json_bytes":788,"level_parameters":2,"lojban_conversion":"NOT_RUN","name":"Function.const_def","status":"REFERENCE_IR_REPROVED","visible_nodes":4}
+LP_POLY_IR {"axioms":[],"ir_json_bytes":1465,"level_parameters":3,"lojban_conversion":"NOT_RUN","name":"Function.onFun_apply","status":"REFERENCE_IR_REPROVED","visible_nodes":4}
+LP_POLY_IR {"axioms":[],"ir_json_bytes":797,"level_parameters":2,"lojban_conversion":"NOT_RUN","name":"Function.const_injective","status":"REFERENCE_IR_ROUNDTRIP","visible_nodes":7}
