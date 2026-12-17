@@ -1,14 +1,16 @@
-//! Bounded, canonical structural certificates for the transparent Pi fragment.
+//! Bounded canonical certificates: LPCORE01 (Pi), LPCORE02 (Pi + equality).
 //! No postulates, external references, or stored verification flags.
 use crate::dependent::{self, Definition, Expr, Id};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 const MAGIC: &[u8; 8] = b"LPCORE01";
+const MAGIC_V2: &[u8; 8] = b"LPCORE02";
 const MAX: usize = 4096;
 const DEPTH: usize = 96;
 const WORK: usize = 1_000_000;
 pub const MAX_BYTES: usize = 16 + MAX * 9 + MAX * 8;
+pub const MAX_BYTES_V2: usize = 16 + MAX * 13 + MAX * 8;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -41,6 +43,7 @@ pub struct Verified {
     nodes: Vec<Expr>,
     definitions: Vec<Definition>,
     dependencies: Vec<Dependency>,
+    extended: bool,
 }
 
 impl Verified {
@@ -62,8 +65,10 @@ impl Verified {
         if self.definitions.len() != 1 || self.dependencies[0].sort != 0 {
             return Ok(false);
         }
-        Ok(canonical_root(&self.nodes, self.definitions[0].ty)?
-            == canonical_root(goal.arena().nodes(), goal.root())?)
+        Ok(
+            canonical_root(&self.nodes, self.definitions[0].ty, self.extended)?
+                == canonical_root(goal.arena().nodes(), goal.root(), self.extended)?,
+        )
     }
 
     /// Compare to a closed, independently lowered proposition from any
@@ -90,7 +95,10 @@ impl Verified {
         if self.definitions.len() != 1 || self.dependencies[0].sort != 0 {
             return Ok(false);
         }
-        Ok(canonical_root(&self.nodes, self.definitions[0].ty)? == canonical_root(nodes, root)?)
+        Ok(
+            canonical_root(&self.nodes, self.definitions[0].ty, self.extended)?
+                == canonical_root(nodes, root, self.extended)?,
+        )
     }
 
     /// Exact structural type matches in this checked, canonical environment.
@@ -137,11 +145,12 @@ impl Verified {
             .into_iter()
             .map(|old| (old, self.definitions[old]))
             .collect();
-        encode_selected(&self.nodes, self.definitions.len(), &defs)
+        encode_selected(&self.nodes, self.definitions.len(), &defs, self.extended)
     }
 
     /// Emit a Lean candidate using only checked structural nodes and
-    /// generated identifiers. This does not execute Lean.
+    /// generated identifiers. This does not execute Lean. Equality nodes
+    /// are not supported by this legacy renderer (including in LPCORE02).
     pub fn lean_candidate(&self) -> R<String> {
         let mut out = String::from(
             "set_option linter.unusedVariables false\nset_option maxHeartbeats 100000\n",
@@ -214,8 +223,13 @@ pub fn export_linked_theorem(
         };
         selected.push((old, d));
     }
-    encode_selected(library.nodes(), library.declarations().len(), &selected)
-        .map_err(E::Certificate)
+    encode_selected(
+        library.nodes(),
+        library.declarations().len(),
+        &selected,
+        false,
+    )
+    .map_err(E::Certificate)
 }
 
 /// Recheck the submitted certificate independently, then require exact
@@ -329,7 +343,12 @@ pub fn verify_bound_linked_theorem(
 // The callers supply a dependency-closed selection from a checked arena,
 // sorted by original declaration ordinal. Recheck after remapping; no
 // assertion or cached trust report is carried into the new certificate.
-fn encode_selected(nodes: &[Expr], count: usize, selected: &[(usize, Definition)]) -> R<Vec<u8>> {
+fn encode_selected(
+    nodes: &[Expr],
+    count: usize,
+    selected: &[(usize, Definition)],
+    extended: bool,
+) -> R<Vec<u8>> {
     let mut globals = vec![None; count];
     for (new, &(old, _)) in selected.iter().enumerate() {
         globals[old] = Some(new);
@@ -340,6 +359,7 @@ fn encode_selected(nodes: &[Expr], count: usize, selected: &[(usize, Definition)
         nodes: Vec::new(),
         intern: BTreeMap::new(),
         globals: Some(&globals),
+        extended,
     };
     let mut defs = Vec::new();
     for &(_, d) in selected {
@@ -348,7 +368,7 @@ fn encode_selected(nodes: &[Expr], count: usize, selected: &[(usize, Definition)
             value: c.visit(d.value, 0)?,
         });
     }
-    encode(&c.nodes, &defs)
+    encode_version(&c.nodes, &defs, extended)
 }
 
 type R<T> = Result<T, Error>;
@@ -408,14 +428,17 @@ fn word(n: usize) -> R<u32> {
     u32::try_from(n).map_err(|_| Error::Limit)
 }
 
-fn record(e: Expr) -> R<(u8, u32, u32)> {
+fn record(e: Expr, extended: bool) -> R<(u8, u32, u32, u32)> {
     Ok(match e {
-        Expr::Sort(n) => (0, n, 0),
-        Expr::Var(n) => (1, word(n)?, 0),
-        Expr::Global(n) => (2, word(n)?, 0),
-        Expr::Pi(a, b) => (3, word(a)?, word(b)?),
-        Expr::Lam(a, b) => (4, word(a)?, word(b)?),
-        Expr::App(a, b) => (5, word(a)?, word(b)?),
+        Expr::Sort(n) => (0, n, 0, 0),
+        Expr::Var(n) => (1, word(n)?, 0, 0),
+        Expr::Global(n) => (2, word(n)?, 0, 0),
+        Expr::Pi(a, b) => (3, word(a)?, word(b)?, 0),
+        Expr::Lam(a, b) => (4, word(a)?, word(b)?, 0),
+        Expr::App(a, b) => (5, word(a)?, word(b)?, 0),
+        Expr::Eq(a, b) if extended => (6, word(a)?, word(b)?, 0),
+        Expr::Refl(a) if extended => (7, word(a)?, 0, 0),
+        Expr::Transport(m, b, p) if extended => (8, word(m)?, word(b)?, word(p)?),
         Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..) => return Err(Error::Malformed),
     })
 }
@@ -424,8 +447,9 @@ struct Canon<'a> {
     old: &'a [Expr],
     mapped: Vec<Option<Id>>,
     nodes: Vec<Expr>,
-    intern: BTreeMap<(u8, u32, u32), Id>,
+    intern: BTreeMap<(u8, u32, u32, u32), Id>,
     globals: Option<&'a [Option<usize>]>,
+    extended: bool,
 }
 
 impl Canon<'_> {
@@ -440,6 +464,15 @@ impl Canon<'_> {
             Expr::Pi(a, b) => Expr::Pi(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
             Expr::Lam(a, b) => Expr::Lam(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
             Expr::App(a, b) => Expr::App(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?),
+            Expr::Eq(a, b) if self.extended => {
+                Expr::Eq(self.visit(a, depth + 1)?, self.visit(b, depth + 1)?)
+            }
+            Expr::Refl(a) if self.extended => Expr::Refl(self.visit(a, depth + 1)?),
+            Expr::Transport(m, b, p) if self.extended => Expr::Transport(
+                self.visit(m, depth + 1)?,
+                self.visit(b, depth + 1)?,
+                self.visit(p, depth + 1)?,
+            ),
             Expr::Global(g) if self.globals.is_some() => Expr::Global(
                 self.globals
                     .and_then(|map| map.get(g))
@@ -449,7 +482,7 @@ impl Canon<'_> {
             ),
             e => e,
         };
-        let key = record(expr)?;
+        let key = record(expr, self.extended)?;
         let n = *self.intern.entry(key).or_insert_with(|| {
             let n = self.nodes.len();
             self.nodes.push(expr);
@@ -462,19 +495,24 @@ impl Canon<'_> {
 
 // Both callers use checked, backward-edge arenas. Canonicalize the root
 // alone so proof-only nodes and sharing cannot affect the type comparison.
-fn canonical_root(nodes: &[Expr], root: Id) -> R<(Vec<Expr>, Id)> {
+fn canonical_root(nodes: &[Expr], root: Id, extended: bool) -> R<(Vec<Expr>, Id)> {
     let mut c = Canon {
         old: nodes,
         mapped: vec![None; nodes.len()],
         nodes: Vec::new(),
         intern: BTreeMap::new(),
         globals: None,
+        extended,
     };
     let root = c.visit(root, 0)?;
     Ok((c.nodes, root))
 }
 
-fn normalize(nodes: &[Expr], definitions: &[Definition]) -> R<(Vec<Expr>, Vec<Definition>)> {
+fn normalize(
+    nodes: &[Expr],
+    definitions: &[Definition],
+    extended: bool,
+) -> R<(Vec<Expr>, Vec<Definition>)> {
     // Check before dropping any nodes or changing the representation.
     if definitions.is_empty() {
         return Err(Error::Malformed);
@@ -486,6 +524,7 @@ fn normalize(nodes: &[Expr], definitions: &[Definition]) -> R<(Vec<Expr>, Vec<De
         nodes: Vec::new(),
         intern: BTreeMap::new(),
         globals: None,
+        extended,
     };
     let mut ds = Vec::new();
     for d in definitions {
@@ -501,15 +540,18 @@ fn put(out: &mut Vec<u8>, n: u32) {
     out.extend(n.to_le_bytes());
 }
 
-fn bytes(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<u8>> {
-    let mut out = MAGIC.to_vec();
+fn bytes(nodes: &[Expr], definitions: &[Definition], extended: bool) -> R<Vec<u8>> {
+    let mut out = if extended { MAGIC_V2 } else { MAGIC }.to_vec();
     put(&mut out, word(nodes.len())?);
     put(&mut out, word(definitions.len())?);
     for &e in nodes {
-        let (tag, a, b) = record(e)?;
+        let (tag, a, b, c) = record(e, extended)?;
         out.push(tag);
         put(&mut out, a);
         put(&mut out, b);
+        if extended {
+            put(&mut out, c);
+        }
     }
     for d in definitions {
         put(&mut out, word(d.ty)?);
@@ -523,7 +565,7 @@ fn charge(fuel: &mut usize) -> R<()> {
     Ok(())
 }
 
-fn audit(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<Dependency>> {
+fn audit(nodes: &[Expr], definitions: &[Definition], extended: bool) -> R<Vec<Dependency>> {
     let sorts = dependent::check_classified(nodes, definitions).map_err(kernel)?;
     let mut out: Vec<Dependency> = Vec::new();
     let mut fuel = WORK;
@@ -544,6 +586,9 @@ fn audit(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<Dependency>> {
                     direct.insert(g);
                 }
                 Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) => stack.extend([a, b]),
+                Expr::Eq(a, b) if extended => stack.extend([a, b]),
+                Expr::Refl(a) if extended => stack.push(a),
+                Expr::Transport(m, b, p) if extended => stack.extend([m, b, p]),
                 Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..) => return Err(Error::Malformed),
                 _ => {}
             }
@@ -567,9 +612,18 @@ fn audit(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<Dependency>> {
 /// Serialize checked declarations in canonical structural form. The output
 /// is checked again, including dependency audit, before being released.
 pub fn encode(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<u8>> {
-    let (nodes, definitions) = normalize(nodes, definitions)?;
-    audit(&nodes, &definitions)?;
-    bytes(&nodes, &definitions)
+    encode_version(nodes, definitions, false)
+}
+
+/// Explicit equality-capable format. Does not change the legacy encoder.
+pub fn encode_v2(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<u8>> {
+    encode_version(nodes, definitions, true)
+}
+
+fn encode_version(nodes: &[Expr], definitions: &[Definition], extended: bool) -> R<Vec<u8>> {
+    let (nodes, definitions) = normalize(nodes, definitions, extended)?;
+    audit(&nodes, &definitions, extended)?;
+    bytes(&nodes, &definitions, extended)
 }
 
 fn get(input: &[u8], pos: &mut usize) -> R<u32> {
@@ -584,19 +638,33 @@ fn get(input: &[u8], pos: &mut usize) -> R<u32> {
 /// Decode, verify canonical form, and recheck every declaration from an
 /// empty environment. No trust in an encoder, cached verdict, or filename.
 pub fn verify(input: &[u8]) -> R<Verified> {
-    if input.len() > MAX_BYTES {
+    verify_version(input, false)
+}
+
+/// Explicitly verify LPCORE02, never reinterpret LPCORE01 as this format.
+pub fn verify_v2(input: &[u8]) -> R<Verified> {
+    verify_version(input, true)
+}
+
+fn verify_version(input: &[u8], extended: bool) -> R<Verified> {
+    let (magic, max, width) = if extended {
+        (MAGIC_V2, MAX_BYTES_V2, 13)
+    } else {
+        (MAGIC, MAX_BYTES, 9)
+    };
+    if input.len() > max {
         return Err(Error::Limit);
     }
-    if !input.starts_with(MAGIC) {
+    if !input.starts_with(magic) {
         return Err(Error::Malformed);
     }
-    let mut pos = MAGIC.len();
+    let mut pos = magic.len();
     let n = get(input, &mut pos)? as usize;
     let d = get(input, &mut pos)? as usize;
     if n > MAX || d > MAX {
         return Err(Error::Limit);
     }
-    if d == 0 || input.len() != 16 + n * 9 + d * 8 {
+    if d == 0 || input.len() != 16 + n * width + d * 8 {
         return Err(Error::Malformed);
     }
     let mut nodes = Vec::with_capacity(n);
@@ -605,13 +673,17 @@ pub fn verify(input: &[u8]) -> R<Verified> {
         pos += 1;
         let a = get(input, &mut pos)?;
         let b = get(input, &mut pos)?;
-        let e = match (tag, b) {
-            (0, 0) => Expr::Sort(a),
-            (1, 0) => Expr::Var(a as usize),
-            (2, 0) => Expr::Global(a as usize),
-            (3, _) => Expr::Pi(a as usize, b as usize),
-            (4, _) => Expr::Lam(a as usize, b as usize),
-            (5, _) => Expr::App(a as usize, b as usize),
+        let c = if extended { get(input, &mut pos)? } else { 0 };
+        let e = match (tag, b, c) {
+            (0, 0, 0) => Expr::Sort(a),
+            (1, 0, 0) => Expr::Var(a as usize),
+            (2, 0, 0) => Expr::Global(a as usize),
+            (3, _, 0) => Expr::Pi(a as usize, b as usize),
+            (4, _, 0) => Expr::Lam(a as usize, b as usize),
+            (5, _, 0) => Expr::App(a as usize, b as usize),
+            (6, _, 0) if extended => Expr::Eq(a as usize, b as usize),
+            (7, 0, 0) if extended => Expr::Refl(a as usize),
+            (8, _, _) if extended => Expr::Transport(a as usize, b as usize, c as usize),
             _ => return Err(Error::Malformed),
         };
         nodes.push(e);
@@ -623,14 +695,15 @@ pub fn verify(input: &[u8]) -> R<Verified> {
             value: get(input, &mut pos)? as usize,
         });
     }
-    let (canonical, ds) = normalize(&nodes, &definitions)?;
-    if bytes(&canonical, &ds)? != input {
+    let (canonical, ds) = normalize(&nodes, &definitions, extended)?;
+    if bytes(&canonical, &ds, extended)? != input {
         return Err(Error::NonCanonical);
     }
-    let dependencies = audit(&nodes, &definitions)?;
+    let dependencies = audit(&nodes, &definitions, extended)?;
     Ok(Verified {
         nodes,
         definitions,
         dependencies,
+        extended,
     })
 }

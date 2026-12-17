@@ -444,7 +444,10 @@ fn equality_is_homogeneous_and_explicit() {
     let trace = goal_trace(&d, 0).unwrap();
     assert!(trace.starts_with("FLP-1/v2\t"));
     assert!(trace.contains("\tEq\t"));
-    assert_eq!(certificate(&d, 0), Err(Verdict::UnsupportedEquality));
+    let core = certificate(&d, 0).unwrap();
+    assert!(core.starts_with(b"LPCORE02"));
+    lojban_proof::certificate::verify_v2(&core).unwrap();
+    assert!(lojban_proof::certificate::verify(&core).is_err());
     assert!(lean_candidate(&d, 0).unwrap().contains("first | rfl"));
     let other = parse("ro de zo'u de cu du de");
     assert!(same(&d, 0, &other, 0));
@@ -471,9 +474,12 @@ fn equality_references_and_artifacts_fail_closed() {
     assert!(same(&d, 0, &d, 1));
     assert_eq!(d.statements[1].references.len(), 1);
     assert_eq!(rust_check(&d, 1), Verdict::Verified);
+    let bytes = bound_certificate(&d, 1, source, raw).unwrap();
+    assert!(bytes.starts_with(b"LPFLP102"));
+    assert_eq!(verify_bound(&d, 1, source, raw, &bytes), Ok(()));
     assert_eq!(
-        bound_certificate(&d, 1, source, raw),
-        Err(Verdict::UnsupportedEquality)
+        verify_bound(&d, 0, source, raw, &bytes),
+        Err(Verdict::Rejected)
     );
     assert_eq!(
         countermodel(&d, 1, source, raw, Hypotheses::None),
@@ -518,7 +524,7 @@ fn equality_hypothesis_is_not_implicit_and_old_artifacts_cannot_prove_it() {
     forged.extend(&old_bytes[24 + raw.len() + old.len()..]);
     assert_eq!(
         verify_bound(&b, 0, new, raw, &forged),
-        Err(Verdict::UnsupportedEquality)
+        Err(Verdict::Rejected)
     );
 }
 
@@ -619,8 +625,54 @@ fn equality_search_four_edge_chain() {
     let source = "lo du'u ko'e cu du ko'a kei cu nibli lo du'u lo du'u ko'e cu du ko'i kei cu nibli lo du'u lo du'u ko'o cu du ko'i kei cu nibli lo du'u lo du'u ko'o cu du ko'u kei cu nibli lo du'u ko'a cu du ko'u kei kei kei kei";
     let doc = elaborate(&mut LojbanParser::new(), source, &env).unwrap();
     assert_eq!(rust_check(&doc, 0), Verdict::Verified);
+    let bytes = bound_certificate(&doc, 0, source, &raw).unwrap();
+    assert_eq!(verify_bound(&doc, 0, source, &raw, &bytes), Ok(()));
+}
+
+#[test]
+fn equality_certificate_roundtrip_and_version_boundaries() {
+    let raw = "ko'a\t-\tA\nko'e\t-\tA\n";
+    let env = Environment::from_tsv(raw).unwrap();
+    let src = "lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu du ko'a kei";
+    let other = "lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'a cu du ko'e kei";
+    let d = elaborate(&mut LojbanParser::new(), src, &env).unwrap();
+    let o = elaborate(&mut LojbanParser::new(), other, &env).unwrap();
+    let bytes = bound_certificate(&d, 0, src, raw).unwrap();
+    assert_eq!(&bytes[..8], b"LPFLP102");
+    assert_eq!(bound_certificate(&d, 0, src, raw).unwrap(), bytes);
+    assert_eq!(verify_bound(&d, 0, src, raw, &bytes), Ok(()));
+    for i in 0..bytes.len() {
+        assert!(verify_bound(&d, 0, src, raw, &bytes[..i]).is_err());
+    }
+    let core = 24 + raw.len() + src.len();
+    let verified = lojban_proof::certificate::verify_v2(&bytes[core..]).unwrap();
+    assert!(verified
+        .nodes()
+        .iter()
+        .any(|n| matches!(n, lojban_proof::dependent::Expr::Transport(..))));
+    assert_eq!(verified.dependencies()[0].sort, 0);
+    let mut bad = bytes.clone();
+    bad[..8].copy_from_slice(b"LPFLP101");
+    assert!(verify_bound(&d, 0, src, raw, &bad).is_err());
+    let mut bad = bytes.clone();
+    bad[core..core + 8].copy_from_slice(b"LPCORE01");
+    assert!(verify_bound(&d, 0, src, raw, &bad).is_err());
+    let mut forged = bytes[..24].to_vec();
+    forged[12..16].copy_from_slice(&(other.len() as u32).to_le_bytes());
+    forged.extend(raw.as_bytes());
+    forged.extend(other.as_bytes());
+    forged.extend(&bytes[core..]);
     assert_eq!(
-        bound_certificate(&doc, 0, source, &raw),
-        Err(Verdict::UnsupportedEquality)
+        verify_bound(&o, 0, other, raw, &forged),
+        Err(Verdict::Rejected)
+    );
+    let mut bad = bytes.clone();
+    bad.push(0);
+    assert!(verify_bound(&d, 0, src, raw, &bad).is_err());
+    let unproved = "ko'a cu du ko'e";
+    let neg = elaborate(&mut LojbanParser::new(), unproved, &env).unwrap();
+    assert_eq!(
+        bound_certificate(&neg, 0, unproved, raw),
+        Err(Verdict::NotFound)
     );
 }

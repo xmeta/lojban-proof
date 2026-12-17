@@ -492,21 +492,21 @@ pub fn rust_check(doc: &Document, index: usize) -> Verdict {
 /// re-elaborating the original source/environment, not trusting a filename.
 pub fn certificate(doc: &Document, index: usize) -> R<Vec<u8>> {
     let (goal, ty) = lower_goal(doc, index)?;
-    reject_equality_artifact(&goal)?;
+    let extended = has_equality(&goal);
     let (arena, decl) = prove_lowered_goal(doc, index, goal, ty)?;
-    lojban_proof::certificate::encode(arena.nodes(), &[decl]).map_err(|e| {
-        if e == lojban_proof::certificate::Error::Limit {
-            Verdict::Limit
-        } else {
-            Verdict::Rejected
-        }
-    })
+    let encode = if extended {
+        lojban_proof::certificate::encode_v2
+    } else {
+        lojban_proof::certificate::encode
+    };
+    encode(arena.nodes(), &[decl]).map_err(cert_error)
 }
 
 const MAGIC: &[u8; 8] = b"LPFLP101";
+const MAGIC_V2: &[u8; 8] = b"LPFLP102";
 pub const MAX_ENV_BYTES: usize = 32768;
 pub const MAX_BOUND_BYTES: usize =
-    24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::certificate::MAX_BYTES;
+    24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::certificate::MAX_BYTES_V2;
 
 fn cert_error(e: lojban_proof::certificate::Error) -> Verdict {
     if e == lojban_proof::certificate::Error::Limit {
@@ -530,12 +530,15 @@ fn lower_goal(doc: &Document, index: usize) -> R<(Arena, Id)> {
     Ok((l.arena, goal))
 }
 
-fn reject_equality_artifact(arena: &Arena) -> R<()> {
-    if arena
+fn has_equality(arena: &Arena) -> bool {
+    arena
         .nodes()
         .iter()
         .any(|e| matches!(e, Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..)))
-    {
+}
+
+fn reject_equality_artifact(arena: &Arena) -> R<()> {
+    if has_equality(arena) {
         Err(Verdict::UnsupportedEquality)
     } else {
         Ok(())
@@ -592,13 +595,28 @@ pub(crate) fn verify_bound(
     {
         return Err(Verdict::Limit);
     }
-    if bytes.len() < 24 || !bytes.starts_with(MAGIC) {
+    if bytes.len() < 24 {
         return Err(Verdict::Rejected);
+    }
+    let extended = if bytes.starts_with(MAGIC_V2) {
+        true
+    } else if bytes.starts_with(MAGIC) {
+        false
+    } else {
+        return Err(Verdict::Rejected);
+    };
+    let max_core = if extended {
+        certificate::MAX_BYTES_V2
+    } else {
+        certificate::MAX_BYTES
+    };
+    if bytes.len() > 24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + max_core {
+        return Err(Verdict::Limit);
     }
     let field =
         |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
     let (e, s, c, i) = (field(8), field(12), field(16), field(20));
-    if e > MAX_ENV_BYTES || s > crate::ast::MAX_BYTES || c > certificate::MAX_BYTES {
+    if e > MAX_ENV_BYTES || s > crate::ast::MAX_BYTES || c > max_core {
         return Err(Verdict::Limit);
     }
     if bytes.len() != 24 + e + s + c
@@ -609,8 +627,15 @@ pub(crate) fn verify_bound(
         return Err(Verdict::Rejected);
     }
     let (arena, goal) = lower_goal(doc, index)?;
-    reject_equality_artifact(&arena)?;
-    let verified = certificate::verify(&bytes[24 + e + s..]).map_err(cert_error)?;
+    if has_equality(&arena) != extended {
+        return Err(Verdict::Rejected);
+    }
+    let verify = if extended {
+        certificate::verify_v2
+    } else {
+        certificate::verify
+    };
+    let verified = verify(&bytes[24 + e + s..]).map_err(cert_error)?;
     if !verified
         .matches_closed_goal(arena.nodes(), goal)
         .map_err(cert_error)?
@@ -630,7 +655,12 @@ pub(crate) fn bound_certificate(
         return Err(Verdict::Limit);
     }
     let core = certificate(doc, index)?;
-    let mut bytes = MAGIC.to_vec();
+    let mut bytes = if core.starts_with(b"LPCORE02") {
+        MAGIC_V2
+    } else {
+        MAGIC
+    }
+    .to_vec();
     for n in [env.len(), source.len(), core.len(), index] {
         bytes.extend(u32::try_from(n).map_err(|_| Verdict::Limit)?.to_le_bytes());
     }
