@@ -676,3 +676,80 @@ fn equality_certificate_roundtrip_and_version_boundaries() {
         Err(Verdict::NotFound)
     );
 }
+
+#[test]
+fn equality_substitutes_unary_and_binary_predicates_by_position() {
+    let env = Environment::from_tsv("ko'a\t-\tA\nko'e\t-\tA\nko'i\t-\tA\nko'o\t-\tB\nko'u\t-\tB\nblanu\t-\tA\nxunre\t-\tA\nprami\t-\tA,B\nbu'e\t-\tA,A\nda\t-\tA\n").unwrap();
+    let goal = |hs: &[&str], target: &str| {
+        hs.iter().rev().fold(target.to_owned(), |tail, h| {
+            format!("lo du'u {h} kei cu nibli lo du'u {tail} kei")
+        })
+    };
+    let yes = [
+        goal(&["ko'a cu du ko'e", "ko'a cu blanu"], "ko'e cu blanu"),
+        goal(
+            &["ko'e cu du ko'a", "ko'i cu du ko'e", "ko'a cu blanu"],
+            "ko'i cu blanu",
+        ),
+        goal(
+            &["ko'a cu du ko'e", "ko'o cu du ko'u", "ko'a cu prami ko'o"],
+            "ko'e cu prami ko'u",
+        ),
+        goal(
+            &["ko'a cu du ko'e", "ko'a cu bu'e ko'a"],
+            "ko'e cu bu'e ko'a",
+        ),
+        goal(
+            &["ko'a cu du ko'e", "ko'a cu bu'e ko'a"],
+            "ko'e cu bu'e ko'e",
+        ),
+        goal(
+            &["ko'a cu du ko'e", "ko'a cu blanu", "ko'i cu blanu"],
+            "ko'e cu blanu",
+        ),
+        goal(
+            &["ko'a cu du ko'e", "ko'a cu blanu"],
+            "ro da zo'u ko'e cu blanu",
+        ),
+    ];
+    for src in yes {
+        let src = if src.contains("bu'e") {
+            format!("ro bu'e zo'u {src}")
+        } else {
+            src
+        };
+        let doc = elaborate(&mut LojbanParser::new(), &src, &env)
+            .unwrap_or_else(|e| panic!("{src}: {e:?}"));
+        assert_eq!(rust_check(&doc, 0), Verdict::Verified, "{src}");
+        let core = certificate(&doc, 0).unwrap();
+        assert!(core.starts_with(b"LPCORE02"));
+        let checked = lojban_proof::certificate::verify_v2(&core).unwrap();
+        assert!(checked
+            .nodes()
+            .iter()
+            .any(|n| matches!(n, lojban_proof::dependent::Expr::Transport(..))));
+    }
+    let no = [
+        goal(&["ko'a cu du ko'e","ko'a cu blanu"],"ko'e cu xunre"),
+        goal(&["ko'a cu du ko'e","ko'a cu blanu"],"ko'i cu blanu"),
+        goal(&["ko'a cu du ko'e","ko'a cu prami ko'o"],"ko'e cu prami ko'u"),
+        goal(&["ko'a cu du ko'e","ko'a cu bu'e ko'i"],"ko'i cu bu'e ko'e"),
+        goal(&["ko'a cu du ko'e","ro da zo'u da cu blanu"],"ko'e cu blanu"),
+        "ko'a cu blanu .i lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu blanu kei".into(),
+        "ro da zo'u lo du'u da cu du ko'a kei cu nibli lo du'u lo du'u da cu blanu kei cu nibli lo du'u ro da zo'u da cu blanu kei kei".into(),
+    ];
+    for src in no {
+        let src = if src.contains("bu'e") {
+            format!("ro bu'e zo'u {src}")
+        } else {
+            src
+        };
+        let doc = elaborate(&mut LojbanParser::new(), &src, &env)
+            .unwrap_or_else(|e| panic!("{src}: {e:?}"));
+        assert_eq!(
+            rust_check(&doc, doc.statements.len() - 1),
+            Verdict::NotFound,
+            "{src}"
+        );
+    }
+}
