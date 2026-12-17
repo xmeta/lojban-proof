@@ -440,8 +440,10 @@ fn equality_is_homogeneous_and_explicit() {
         render(&d.statements[0].formula).unwrap(),
         "(∀ (b0 : A), (b0 = b0))"
     );
-    assert_eq!(rust_check(&d, 0), Verdict::UnsupportedEquality);
-    assert_eq!(goal_trace(&d, 0), Err(Verdict::UnsupportedEquality));
+    assert_eq!(rust_check(&d, 0), Verdict::Verified);
+    let trace = goal_trace(&d, 0).unwrap();
+    assert!(trace.starts_with("FLP-1/v2\t"));
+    assert!(trace.contains("\tEq\t"));
     assert_eq!(certificate(&d, 0), Err(Verdict::UnsupportedEquality));
     assert!(lean_candidate(&d, 0).unwrap().contains("first | rfl"));
     let other = parse("ro de zo'u de cu du de");
@@ -449,7 +451,7 @@ fn equality_is_homogeneous_and_explicit() {
     let distinct = parse("ro da ro de zo'u da cu du de");
     let swapped = parse("ro da ro de zo'u de cu du da");
     assert!(!same(&distinct, 0, &swapped, 0));
-    assert_eq!(rust_check(&distinct, 0), Verdict::UnsupportedEquality);
+    assert_eq!(rust_check(&distinct, 0), Verdict::NotFound);
     reject("ko'a cu du ko'i", Kind::Type);
     reject("ro da ro di zo'u da cu du di", Kind::Type);
     reject("ko'a du ko'e", Kind::Unsupported);
@@ -468,7 +470,7 @@ fn equality_references_and_artifacts_fail_closed() {
     let d = elaborate(&mut LojbanParser::new(), source, &env).unwrap();
     assert!(same(&d, 0, &d, 1));
     assert_eq!(d.statements[1].references.len(), 1);
-    assert_eq!(rust_check(&d, 1), Verdict::UnsupportedEquality);
+    assert_eq!(rust_check(&d, 1), Verdict::Verified);
     assert_eq!(
         bound_certificate(&d, 1, source, raw),
         Err(Verdict::UnsupportedEquality)
@@ -485,6 +487,37 @@ fn equality_references_and_artifacts_fail_closed() {
     assert_eq!(rust_check(&d, 1), Verdict::Verified);
     assert_eq!(
         countermodel(&d, 1, source, raw, Hypotheses::Earlier),
+        Err(Verdict::UnsupportedEquality)
+    );
+}
+
+#[test]
+fn equality_hypothesis_is_not_implicit_and_old_artifacts_cannot_prove_it() {
+    let src = "ko'a cu du ko'e .i go'i .i lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'a cu du ko'e kei";
+    let doc = parse(src);
+    assert_eq!(rust_check(&doc, 0), Verdict::NotFound);
+    assert_eq!(rust_check(&doc, 1), Verdict::NotFound);
+    assert_eq!(rust_check(&doc, 2), Verdict::Verified);
+    reject(
+        "ko'a cu du ko'e .i go'i cei broda",
+        Kind::UnsupportedReference,
+    );
+    let raw = "ko'a\t-\tA\nko'e\t-\tA\nblanu\t-\tA\n";
+    let env = Environment::from_tsv(raw).unwrap();
+    let old = "lo du'u ko'a cu blanu kei cu nibli lo du'u ko'a cu blanu kei";
+    let new = "ko'a cu du ko'a";
+    let a = elaborate(&mut LojbanParser::new(), old, &env).unwrap();
+    let b = elaborate(&mut LojbanParser::new(), new, &env).unwrap();
+    let old_bytes = bound_certificate(&a, 0, old, raw).unwrap();
+    // Rebind the legacy envelope to the new exact source, not merely a
+    // wrong-source rejection. The inner certificate must not be accepted.
+    let mut forged = old_bytes[..24].to_vec();
+    forged[12..16].copy_from_slice(&(new.len() as u32).to_le_bytes());
+    forged.extend(raw.as_bytes());
+    forged.extend(new.as_bytes());
+    forged.extend(&old_bytes[24 + raw.len() + old.len()..]);
+    assert_eq!(
+        verify_bound(&b, 0, new, raw, &forged),
         Err(Verdict::UnsupportedEquality)
     );
 }

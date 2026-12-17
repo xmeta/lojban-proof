@@ -136,7 +136,9 @@ impl Eval<'_> {
                 })
             }
             Expr::App(_, _) => Ok(Kind::Proposition),
-            Expr::Lam(_, _) | Expr::Global(_) => Err(Error::Unsupported),
+            Expr::Lam(_, _) | Expr::Global(_) | Expr::Eq(..) | Expr::Refl(_) => {
+                Err(Error::Unsupported)
+            }
         }
     }
     fn element(&self, id: Id) -> Result<u8> {
@@ -209,7 +211,9 @@ impl Eval<'_> {
                 }
                 Ok(true)
             }
-            Expr::Sort(_) | Expr::Lam(_, _) | Expr::Global(_) => Err(Error::Unsupported),
+            Expr::Sort(_) | Expr::Lam(_, _) | Expr::Global(_) | Expr::Eq(..) | Expr::Refl(_) => {
+                Err(Error::Unsupported)
+            }
         }
     }
 }
@@ -298,9 +302,11 @@ fn check_fragment(nodes: &[Expr], root: Id, params: usize) -> Result<()> {
                     _ => ShapeKind::Proposition,
                 },
                 Expr::App(_, _) => ShapeKind::Proposition,
-                Expr::Sort(_) | Expr::Lam(_, _) | Expr::Global(_) => {
-                    return Err(Error::Unsupported)
-                }
+                Expr::Sort(_)
+                | Expr::Lam(_, _)
+                | Expr::Global(_)
+                | Expr::Eq(..)
+                | Expr::Refl(_) => return Err(Error::Unsupported),
             })
         }
         fn element(&mut self, id: Id, depth: usize) -> Result<()> {
@@ -456,6 +462,7 @@ fn occurs(nodes: &[Expr], id: Id, k: usize, depth: usize, work: &mut usize) -> R
     Ok(match *nodes.get(id).ok_or(Error::InvalidGoal)? {
         Expr::Var(i) => i == k,
         Expr::Sort(_) | Expr::Global(_) => false,
+        Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Unsupported),
         Expr::App(a, b) => {
             occurs(nodes, a, k, depth + 1, work)? || occurs(nodes, b, k, depth + 1, work)?
         }
@@ -566,7 +573,9 @@ fn goal_prefix(nodes: &[Expr], root: Id) -> Result<Vec<u8>> {
             Expr::Var(i) => put(&mut out, 1, field(i)?, 0),
             Expr::Pi(a, b) => put(&mut out, 3, field(a)?, field(b)?),
             Expr::App(a, b) => put(&mut out, 5, field(a)?, field(b)?),
-            Expr::Global(_) | Expr::Lam(_, _) => return Err(Error::Unsupported),
+            Expr::Global(_) | Expr::Lam(_, _) | Expr::Eq(..) | Expr::Refl(_) => {
+                return Err(Error::Unsupported)
+            }
         }
     }
     Ok(out)

@@ -23,13 +23,34 @@ successor. There is no cumulativity.
 * Given G ⊢ A : Sort i and G,A ⊢ b : B, λ A.b has type Π A.B.
 * Given f whose type reduces to Π A.B and x whose inferred type converts
   to A, f x has type B[x/0].
+* Given G ⊢ a : A and G ⊢ b : B, with A and B convertible and A
+  having a sort, Eq(a,b) has sort 0.
+* Given G ⊢ a : A with A having a sort, Refl(a) has type Eq(a,a).
 * A definition extends D only after its declared type has a sort and the
   inferred type of its closed value converts to that declaration in D.
 
 Conversion compares weak head normal forms recursively under binders and
-in applications. It uses beta reduction and unfolds prior definitions.
+in applications and the corresponding Eq/Refl operands. Neither Eq
+nor Refl introduces a binder. It uses beta reduction and unfolds prior definitions.
 It omits eta and proof irrelevance, so some Lean terms can be rejected.
-No general equivalence with Lean is claimed.
+No general equivalence with Lean is claimed. Equality is homogeneous and
+its common type is inferred, not caller-asserted. No equality elimination,
+proof irrelevance, congruence proof constructor or function extensionality
+is added. Equality formation and reflexivity use the existing charged
+inference, sort and conversion calls; limits are still inconclusive.
+These rules are a conservative fragment of Lean Eq, subject to review.
+
+Native equality is currently an in-memory extension only. The old
+LPCORE01 certificate and LPMOD001 module formats retain their exact
+tags; reachable equality in a certificate and any equality in a
+module or external library query is refused, not encoded as another
+constructor. Finite model checking remains restricted to its previous
+fragment. Trust audit and removal traverse and remap both Eq operands
+and the Refl child; even a syntactically referenced postulate erased
+by beta reduction remains in the dependency report. Existing formats
+can still ignore unused well-formed nodes according to their original
+canonicalization contracts. Downstream exhaustive Expr matches need
+to account for the two new constructors.
 
 ## Explicit postulates and trust reports (#61, part of #43)
 

@@ -155,6 +155,12 @@ fn render(nodes: &[lojban_proof::dependent::Expr], id: usize, names: &[&str]) ->
             render(nodes, b, names)
         ),
         App(a, b) => format!("({} {})", render(nodes, a, names), render(nodes, b, names)),
+        Eq(a, b) => format!(
+            "({} = {})",
+            render(nodes, a, names),
+            render(nodes, b, names)
+        ),
+        Refl(a) => format!("(Eq.refl {})", render(nodes, a, names)),
     }
 }
 

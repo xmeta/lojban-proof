@@ -10,6 +10,10 @@ pub enum Expr {
     Pi(Id, Id),
     Lam(Id, Id),
     App(Id, Id),
+    /// Homogeneous equality; both operands must have convertible inferred types.
+    Eq(Id, Id),
+    /// Reflexivity witness for a well-typed operand.
+    Refl(Id),
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -111,7 +115,10 @@ fn check_all(
     }
     for (id, node) in nodes.iter().enumerate() {
         match *node {
-            Pi(a, b) | Lam(a, b) | App(a, b) if a >= id || b >= id => return Err(Malformed),
+            Pi(a, b) | Lam(a, b) | App(a, b) | Eq(a, b) if a >= id || b >= id => {
+                return Err(Malformed)
+            }
+            Refl(a) if a >= id => return Err(Malformed),
             _ => {}
         }
     }
@@ -233,9 +240,9 @@ impl Kernel {
                 }
                 Edit::Substitute(_) => self.add(Var(i - 1)),
             },
-            Pi(a, b) | Lam(a, b) | App(a, b) => {
+            Pi(a, b) | Lam(a, b) | App(a, b) | Eq(a, b) => {
                 let left = self.edit(a, op, cutoff, depth + 1)?;
-                let inner = cutoff + usize::from(!matches!(node, App(..)));
+                let inner = cutoff + usize::from(matches!(node, Pi(..) | Lam(..)));
                 let right = self.edit(b, op, inner, depth + 1)?;
                 if (a, b) == (left, right) {
                     return Ok(id);
@@ -243,8 +250,17 @@ impl Kernel {
                 self.add(match node {
                     Pi(..) => Pi(left, right),
                     Lam(..) => Lam(left, right),
+                    Eq(..) => Eq(left, right),
                     _ => App(left, right),
                 })
+            }
+            Refl(a) => {
+                let child = self.edit(a, op, cutoff, depth + 1)?;
+                if child == a {
+                    Ok(id)
+                } else {
+                    self.add(Refl(child))
+                }
             }
             _ => Ok(id),
         }
@@ -281,10 +297,14 @@ impl Kernel {
         let r = self.whnf(b, depth + 1)?;
         match (self.nodes[l], self.nodes[r]) {
             (x, y) if x == y => Ok(()),
-            (Pi(a, b), Pi(c, d)) | (Lam(a, b), Lam(c, d)) | (App(a, b), App(c, d)) => {
+            (Pi(a, b), Pi(c, d))
+            | (Lam(a, b), Lam(c, d))
+            | (App(a, b), App(c, d))
+            | (Eq(a, b), Eq(c, d)) => {
                 self.equal(a, c, depth + 1)?;
                 self.equal(b, d, depth + 1)
             }
+            (Refl(a), Refl(b)) => self.equal(a, b, depth + 1),
             _ => Err(Mismatch),
         }
     }
@@ -321,6 +341,18 @@ impl Kernel {
                 let result = self.infer(b, depth + 1);
                 self.locals.pop();
                 self.add(Pi(a, result?))
+            }
+            Eq(a, b) => {
+                let left = self.infer(a, depth + 1)?;
+                let right = self.infer(b, depth + 1)?;
+                self.equal(left, right, depth + 1)?;
+                self.sort(left, depth + 1)?;
+                self.add(Sort(0))
+            }
+            Refl(a) => {
+                let ty = self.infer(a, depth + 1)?;
+                self.sort(ty, depth + 1)?;
+                self.add(Eq(a, a))
             }
             App(f, x) => {
                 let ty = self.infer(f, depth + 1)?;
