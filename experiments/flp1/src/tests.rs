@@ -521,3 +521,106 @@ fn equality_hypothesis_is_not_implicit_and_old_artifacts_cannot_prove_it() {
         Err(Verdict::UnsupportedEquality)
     );
 }
+
+#[test]
+fn equality_search_exhaustive_three_individual_graphs() {
+    let names = ["ko'a", "ko'e", "ko'o"];
+    let env = Environment::from_tsv("ko'a\t-\tA\nko'e\t-\tA\nko'o\t-\tA\n").unwrap();
+    let edges = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)];
+    let mut count = 0;
+    let mut positives = 0;
+    for mask in 0..(1 << edges.len()) {
+        let mut reachable = [[false; 3]; 3];
+        let mut assumptions = vec![];
+        for (i, row) in reachable.iter_mut().enumerate() {
+            row[i] = true;
+        }
+        for (i, &(a, b)) in edges.iter().enumerate() {
+            if mask & (1 << i) != 0 {
+                reachable[a][b] = true;
+                reachable[b][a] = true;
+                assumptions.push(format!("{} cu du {}", names[a], names[b]));
+            }
+        }
+        // Independent reference: Floyd-Warshall connectivity, not BFS.
+        for k in 0..3 {
+            for i in 0..3 {
+                for j in 0..3 {
+                    reachable[i][j] |= reachable[i][k] && reachable[k][j];
+                }
+            }
+        }
+        for (i, row) in reachable.iter().enumerate() {
+            for (j, &expected) in row.iter().enumerate() {
+                let mut source = format!("{} cu du {}", names[i], names[j]);
+                for h in assumptions.iter().rev() {
+                    source = format!("lo du'u {h} kei cu nibli lo du'u {source} kei");
+                }
+                let doc = elaborate(&mut LojbanParser::new(), &source, &env)
+                    .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+                let verdict = if expected {
+                    Verdict::Verified
+                } else {
+                    Verdict::NotFound
+                };
+                assert_eq!(
+                    rust_check(&doc, 0),
+                    verdict,
+                    "mask {mask}, {i}->{j}: {source}"
+                );
+                count += 1;
+                positives += usize::from(expected);
+            }
+        }
+    }
+    assert_eq!((count, positives, count - positives), (576, 534, 42));
+}
+
+#[test]
+fn equality_search_scope_and_assumption_boundaries() {
+    for source in [
+        // Reverse both edges, across a quantifier introduced before the premises.
+        "ro da zo'u lo du'u ko'e cu du ko'a kei cu nibli lo du'u lo du'u da cu du ko'e kei cu nibli lo du'u ko'a cu du da kei kei",
+        // An unrelated inner binder must not move the existing equality endpoints.
+        "lo du'u ko'e cu du ko'a kei cu nibli lo du'u ro da zo'u ko'a cu du ko'e kei",
+        // A same-type shadowed binder does not hide old hypotheses on parameters.
+        "ro da zo'u lo du'u ko'e cu du ko'a kei cu nibli lo du'u ro da zo'u ko'a cu du ko'e kei",
+    ] {
+        assert_eq!(rust_check(&parse(source),0),Verdict::Verified, "{source}");
+    }
+    for source in [
+        // Outer da is not the newly bound da.
+        "ro da zo'u lo du'u ko'a cu du da kei cu nibli lo du'u ro da zo'u da cu du ko'a kei",
+        // A disconnected equality from another domain is not an edge.
+        "lo du'u ko'i cu du ko'i kei cu nibli lo du'u ko'a cu du ko'e kei",
+        // A quantified hypothesis is not an atomic equality assumption.
+        "lo du'u ro da zo'u da cu du ko'a kei cu nibli lo du'u ko'a cu du ko'e kei",
+        // A prior statement is not a proof assumption.
+        "ko'a cu du ko'e .i ko'e cu du ko'a",
+    ] {
+        let doc = parse(source);
+        assert_eq!(
+            rust_check(&doc, doc.statements.len() - 1),
+            Verdict::NotFound,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn equality_search_four_edge_chain() {
+    let names = ["ko'a", "ko'e", "ko'i", "ko'o", "ko'u"];
+    let raw = names
+        .iter()
+        .map(|name| format!("{name}\t-\tA\n"))
+        .collect::<String>();
+    let env = Environment::from_tsv(&raw).unwrap();
+    // Alternating edge directions, with four necessary hops.
+    let source = "lo du'u ko'e cu du ko'a kei cu nibli lo du'u lo du'u ko'e cu du ko'i kei cu nibli lo du'u lo du'u ko'o cu du ko'i kei cu nibli lo du'u lo du'u ko'o cu du ko'u kei cu nibli lo du'u ko'a cu du ko'u kei kei kei kei";
+    let doc = elaborate(&mut LojbanParser::new(), source, &env).unwrap();
+    assert_eq!(rust_check(&doc, 0), Verdict::Verified);
+    assert_eq!(
+        bound_certificate(&doc, 0, source, &raw),
+        Err(Verdict::UnsupportedEquality)
+    );
+}
