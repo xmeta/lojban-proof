@@ -176,8 +176,13 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
         }
         "certificate" => {
             use std::io::Write;
-            let bytes = proof::certificate(&doc, index)
-                .map_err(|e| RunError::Operational(format!("generate certificate: {e:?}")))?;
+            let bytes = proof::certificate(&doc, index).map_err(|e| {
+                if e == proof::Verdict::UnsupportedEquality {
+                    certificate_failure(e)
+                } else {
+                    RunError::Operational(format!("generate certificate: {e:?}"))
+                }
+            })?;
             std::io::stdout()
                 .write_all(&bytes)
                 .map_err(|e| RunError::Operational(format!("write certificate: {e}")))?;

@@ -475,6 +475,7 @@ impl Linked {
                 Expr::Pi(a, b) if a < id && b < id => Expr::Pi(a + offset, b + offset),
                 Expr::Lam(a, b) if a < id && b < id => Expr::Lam(a + offset, b + offset),
                 Expr::App(a, b) if a < id && b < id => Expr::App(a + offset, b + offset),
+                Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Malformed),
                 Expr::Pi(_, _) | Expr::Lam(_, _) | Expr::App(_, _) => {
                     return Err(Error::Malformed);
                 }
@@ -667,6 +668,8 @@ enum Shape {
     Pi(usize, usize),
     Lam(usize, usize),
     App(usize, usize),
+    Eq(usize, usize),
+    Refl(usize),
 }
 
 /// Exact structural type search within one linked environment. Borrowing the
@@ -695,6 +698,8 @@ impl<'a> TheoremIndex<'a> {
                 Expr::Pi(a, b) => Shape::Pi(classes[a], classes[b]),
                 Expr::Lam(a, b) => Shape::Lam(classes[a], classes[b]),
                 Expr::App(a, b) => Shape::App(classes[a], classes[b]),
+                Expr::Eq(a, b) => Shape::Eq(classes[a], classes[b]),
+                Expr::Refl(a) => Shape::Refl(classes[a]),
             };
             let class = *intern.entry(key).or_insert(classes.len());
             classes.push(class);
@@ -791,6 +796,8 @@ impl<'a> TheoremIndex<'a> {
                 Expr::Pi(a, b) => pair(a, b, Shape::Pi),
                 Expr::Lam(a, b) => pair(a, b, Shape::Lam),
                 Expr::App(a, b) => pair(a, b, Shape::App),
+                Expr::Eq(a, b) => pair(a, b, Shape::Eq),
+                Expr::Refl(a) => classes[a - offset].map(Shape::Refl),
             };
             classes.push(key.and_then(|k| self.intern.get(&k).copied()));
         }
@@ -876,7 +883,7 @@ pub fn encode(m: &Module) -> Result<Vec<u8>, Error> {
             Expr::Pi(x, y) => (3, x, Some(y)),
             Expr::Lam(x, y) => (4, x, Some(y)),
             Expr::App(x, y) => (5, x, Some(y)),
-            Expr::Global(_) => return Err(Error::Malformed),
+            Expr::Global(_) | Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Malformed),
         };
         if tag >= 3 && (a >= id || b.is_some_and(|b| b >= id)) {
             return Err(Error::Malformed);
@@ -1348,6 +1355,7 @@ pub fn link(modules: &[Module], lock: &[LockEntry]) -> Result<Linked, Error> {
                 Expr::Pi(a, b) => Expr::Pi(a + offset, b + offset),
                 Expr::Lam(a, b) => Expr::Lam(a + offset, b + offset),
                 Expr::App(a, b) => Expr::App(a + offset, b + offset),
+                Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Malformed),
                 leaf => leaf,
             });
         }

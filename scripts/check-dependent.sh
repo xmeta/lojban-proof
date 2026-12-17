@@ -60,3 +60,20 @@ cargo test --locked --offline --test structural
 cargo run --quiet --locked --offline --example structural_matrix > "$tmp/Structural.lean"
 test "$(grep -c '^example :' "$tmp/Structural.lean")" = 48
 "${lean[@]}" "$tmp/Structural.lean"
+
+
+# Paired native Eq/Refl tests: actual Lean kernel and empty axiom reports.
+cargo test --locked --offline --test equality
+"${lean[@]}" tests/dependent/equality-positive.lean > "$tmp/eq-positive" 2>&1 || { cat "$tmp/eq-positive"; exit 1; }
+for name in eqRefl eqSpecial eqBeta eqProof eqWeakening; do
+    printf "'%s' does not depend on any axioms\n" "$name"
+done > "$tmp/eq-expected"
+diff -u "$tmp/eq-expected" "$tmp/eq-positive"
+status=0
+"${lean[@]}" tests/dependent/equality-negative.lean > "$tmp/eq-negative" 2>&1 || status=$?
+test "$status" = 1
+test "$(grep -c 'error:' "$tmp/eq-negative")" = 3
+for line in 2 3 4; do
+    grep -Ei "^tests/dependent/equality-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/eq-negative"
+done
+echo NATIVE_EQUALITY_LEAN_COMPARISON_PASSED

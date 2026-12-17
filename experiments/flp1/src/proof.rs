@@ -63,7 +63,7 @@ pub fn render(f: &F) -> Result<String> {
 pub fn lean_candidate(doc: &Document, index: usize) -> Result<String> {
     let f = &doc.statements.get(index).ok_or_else(bad)?.formula;
     let env = &doc.revision.environment;
-    let mut out=String::from("set_option warningAsError true\nset_option linter.unusedVariables false\nset_option maxHeartbeats 100000\ntheorem flpTheorem");
+    let mut out=String::from("set_option debug.skipKernelTC false\nset_option warningAsError true\nset_option linter.unusedVariables false\nset_option maxHeartbeats 100000\ntheorem flpTheorem");
     for d in env.domains() {
         write!(out, " ({} : Type)", d.lean()).unwrap();
     }
@@ -227,7 +227,11 @@ impl Lower {
                 }
                 Ok(p)
             }
-            Formula::Equality(..) => Err(Verdict::UnsupportedEquality),
+            Formula::Equality(a, b) => {
+                let a = self.var(Slot::Sym(*a))?;
+                let b = self.var(Slot::Sym(*b))?;
+                self.add(Expr::Eq(a, b))
+            }
             Formula::Arrow(a, b) => {
                 let a = self.formula(a, depth + 1)?;
                 self.scope.push(Slot::Anonymous);
@@ -272,8 +276,11 @@ impl Lower {
                 self.add(Expr::Lam(t, body))
             }
             Formula::Quant(Quantifier::Exists, _, _) => Err(Verdict::Unsupported),
-            Formula::Equality(..) => Err(Verdict::UnsupportedEquality),
-            Formula::Atom(_) => Err(Verdict::NotFound),
+            Formula::Equality(a, b) if a == b => {
+                let a = self.var(Slot::Sym(*a))?;
+                self.add(Expr::Refl(a))
+            }
+            Formula::Equality(..) | Formula::Atom(_) => Err(Verdict::NotFound),
         }
     }
     fn wrap(&mut self, params: &[(Slot, Option<Ty>)], f: &F, proof: bool) -> R<Id> {
@@ -317,14 +324,22 @@ fn parameters(doc: &Document) -> Vec<(Slot, Option<Ty>)> {
 }
 
 fn checked_declaration(doc: &Document, index: usize) -> R<(Arena, Definition)> {
+    let (arena, ty) = lower_goal(doc, index)?;
+    prove_lowered_goal(doc, index, arena, ty)
+}
+
+fn prove_lowered_goal(
+    doc: &Document,
+    index: usize,
+    arena: Arena,
+    ty: Id,
+) -> R<(Arena, Definition)> {
     let f = &doc.statements.get(index).ok_or(Verdict::Rejected)?.formula;
-    let params = parameters(doc);
     let mut l = Lower {
-        arena: Arena::default(),
+        arena,
         scope: vec![],
     };
-    let ty = l.wrap(&params, f, false)?;
-    let value = l.wrap(&params, f, true)?;
+    let value = l.wrap(&parameters(doc), f, true)?;
     l.arena.check_closed(ty, value).map_err(ir_error)?;
     Ok((l.arena, Definition { ty, value }))
 }
@@ -340,7 +355,9 @@ pub fn rust_check(doc: &Document, index: usize) -> Verdict {
 /// The certificate proves the IR; source identity must be established by
 /// re-elaborating the original source/environment, not trusting a filename.
 pub fn certificate(doc: &Document, index: usize) -> R<Vec<u8>> {
-    let (arena, decl) = checked_declaration(doc, index)?;
+    let (goal, ty) = lower_goal(doc, index)?;
+    reject_equality_artifact(&goal)?;
+    let (arena, decl) = prove_lowered_goal(doc, index, goal, ty)?;
     lojban_proof::certificate::encode(arena.nodes(), &[decl]).map_err(|e| {
         if e == lojban_proof::certificate::Error::Limit {
             Verdict::Limit
@@ -376,13 +393,30 @@ fn lower_goal(doc: &Document, index: usize) -> R<(Arena, Id)> {
     Ok((l.arena, goal))
 }
 
+fn reject_equality_artifact(arena: &Arena) -> R<()> {
+    if arena
+        .nodes()
+        .iter()
+        .any(|e| matches!(e, Expr::Eq(..) | Expr::Refl(_)))
+    {
+        Err(Verdict::UnsupportedEquality)
+    } else {
+        Ok(())
+    }
+}
+
 /// Check the selected proposition independently of proof synthesis.
 pub fn goal_trace(doc: &Document, index: usize) -> R<String> {
     let (mut arena, root) = lower_goal(doc, index)?;
     let prop = arena.push(Expr::Sort(0)).map_err(ir_error)?;
     arena.check_closed(prop, root).map_err(ir_error)?;
     let statement = &doc.statements[index];
-    let mut out = format!("FLP-1/v1\t{index}\t{:?}\t{root}\n", statement.span);
+    let profile = if arena.nodes().iter().any(|e| matches!(e, Expr::Eq(..))) {
+        "FLP-1/v2"
+    } else {
+        "FLP-1/v1"
+    };
+    let mut out = format!("{profile}\t{index}\t{:?}\t{root}\n", statement.span);
     for edge in &statement.references {
         writeln!(
             out,
@@ -397,7 +431,8 @@ pub fn goal_trace(doc: &Document, index: usize) -> R<String> {
             Expr::Var(n) => ("Var", n.to_string()),
             Expr::Pi(a, b) => ("Pi", format!("{a},{b}")),
             Expr::App(a, b) => ("App", format!("{a},{b}")),
-            Expr::Lam(..) | Expr::Global(_) => return Err(Verdict::Rejected),
+            Expr::Eq(a, b) => ("Eq", format!("{a},{b}")),
+            Expr::Lam(..) | Expr::Global(_) | Expr::Refl(_) => return Err(Verdict::Rejected),
         };
         writeln!(out, "node\t{id}\t{tag}\t{args}").unwrap();
     }
@@ -435,6 +470,7 @@ pub(crate) fn verify_bound(
         return Err(Verdict::Rejected);
     }
     let (arena, goal) = lower_goal(doc, index)?;
+    reject_equality_artifact(&arena)?;
     let verified = certificate::verify(&bytes[24 + e + s..]).map_err(cert_error)?;
     if !verified
         .matches_closed_goal(arena.nodes(), goal)
@@ -599,6 +635,7 @@ pub(crate) fn countermodel(
         return Err(Verdict::Limit);
     }
     let (arena, goal) = model_goal(doc, index, hyps)?;
+    reject_equality_artifact(&arena)?;
     let params = parameters(doc).len();
     match find(arena.nodes(), goal, params, MODEL_SIZE).map_err(model_error)? {
         Search::RefutedWithModel(model) => {
@@ -655,6 +692,7 @@ pub(crate) fn check_countermodel(
         return Err(Verdict::Rejected);
     }
     let (arena, goal) = model_goal(doc, index, hyps)?;
+    reject_equality_artifact(&arena)?;
     let model =
         lojban_proof::finite_model::verify_artifact(arena.nodes(), goal, &bytes[24 + e + s..])
             .map_err(model_error)?;
