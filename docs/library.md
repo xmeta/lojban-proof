@@ -243,3 +243,26 @@ nodes, obey the existing kernel bounds. This is library-wide use in a
 temporary checked environment, not a module import authorization or an
 automatically persisted declaration. To use it inside a named module,
 normal import rules and linking still apply.
+
+### Bounded argument-pool search
+
+`Linked::search_theorem_application` tries one named public theorem with
+arguments drawn from an explicit caller-supplied pool of arena node IDs.
+It validates the goal independently, removes duplicate pool IDs (retaining
+first occurrence), then enumerates spines by length starting at zero and
+lexicographically by pool position, allowing repeated arguments. Each
+attempt uses `apply_theorem`; only a kernel-checked and audited witness is
+returned. The result exposes the chosen IDs, attempt count and checked
+proof, or no proof if the finite search space is exhausted. A malformed
+goal, bad symbol, inaccessible theorem or budget error is not a search
+miss. Kernel argument/type failures are skipped; a kernel or audit limit
+stops the search with Limit.
+
+The hard caps are 32 submitted pool entries, 4 arguments and 128 attempts;
+the caller can lower arity and attempt bounds (attempts must be positive).
+No Cartesian product is allocated. Each attempt may recheck the whole
+bounded environment; this is deliberately a small baseline, not a
+performance claim. The first success is shortest in this enumeration,
+not necessarily the proof with the fewest assumptions or smallest
+certificate. There is no general unification, automatic pool synthesis,
+ranking by trust, or proof of nonexistence outside the finite pool.

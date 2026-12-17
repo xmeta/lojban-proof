@@ -227,6 +227,124 @@ impl Linked {
         })
     }
 
+    /// Search a finite, explicitly supplied argument pool for a checked
+    /// application of one public theorem. Try shorter spines first, then
+    /// lexicographic order of pool positions, with repetition allowed.
+    /// None means only that this finite search space was exhausted.
+    pub fn search_theorem_application<'a>(
+        &'a self,
+        theorem: (&str, &str),
+        symbols: &[(&str, &str)],
+        nodes: &[Expr],
+        goal: usize,
+        pool: &[usize],
+        options: ApplicationSearchOptions,
+    ) -> Result<ApplicationSearch<'a>, Error> {
+        if pool.len() > MAX_APPLICATION_POOL
+            || options.max_arguments > MAX_APPLICATION_ARGUMENTS
+            || options.max_attempts > MAX_APPLICATION_ATTEMPTS
+        {
+            return Err(Error::Limit);
+        }
+        if options.max_attempts == 0 || pool.iter().any(|&id| id >= nodes.len()) {
+            return Err(Error::Malformed);
+        }
+        let ordinal = self.resolve_public(theorem.0, theorem.1)?;
+        if self.report.entries()[ordinal].kind != trust::Kind::Theorem {
+            return Err(Error::NotTheorem);
+        }
+        // Validate the goal independently even when no argument works.
+        self.checked_goal_arena(symbols, nodes, goal)?;
+        // Deduplicate IDs without changing the caller's priority order.
+        let mut seen = BTreeSet::new();
+        let pool: Vec<_> = pool.iter().copied().filter(|id| seen.insert(*id)).collect();
+        let mut attempts = 0;
+        for arity in 0..=options.max_arguments {
+            if arity != 0 && pool.is_empty() {
+                break;
+            }
+            let mut digits = vec![0; arity];
+            loop {
+                if attempts == options.max_attempts {
+                    return Err(Error::Limit);
+                }
+                attempts += 1;
+                let arguments: Vec<_> = digits.iter().map(|&i| pool[i]).collect();
+                match self.apply_theorem(theorem, symbols, nodes, goal, &arguments) {
+                    Ok(proof) => {
+                        return Ok(ApplicationSearch {
+                            attempts,
+                            arguments,
+                            proof: Some(proof),
+                        })
+                    }
+                    // These failures describe this particular argument
+                    // spine. A budget error or other failure is not absence.
+                    Err(Error::Kernel(trust::Error::Kernel(
+                        dependent::Error::Unbound
+                        | dependent::Error::ExpectedSort
+                        | dependent::Error::ExpectedFunction
+                        | dependent::Error::Mismatch,
+                    ))) => {}
+                    Err(other) => return Err(other),
+                }
+                // Odometer; no exponentiation or materialized Cartesian product.
+                let mut advanced = false;
+                for digit in digits.iter_mut().rev() {
+                    *digit += 1;
+                    if *digit < pool.len() {
+                        advanced = true;
+                        break;
+                    }
+                    *digit = 0;
+                }
+                if !advanced {
+                    break;
+                }
+            }
+        }
+        Ok(ApplicationSearch {
+            attempts,
+            arguments: Vec::new(),
+            proof: None,
+        })
+    }
+
+    fn checked_goal_arena(
+        &self,
+        symbols: &[(&str, &str)],
+        nodes: &[Expr],
+        root: usize,
+    ) -> Result<Vec<Expr>, Error> {
+        let offset = self.nodes.len();
+        if symbols.len() > MAX_TOTAL_SYMBOLS
+            || nodes.len() >= MAX_TOTAL_NODES - offset
+            || self.declarations.len() >= MAX_TOTAL_ITEMS
+        {
+            return Err(Error::Limit);
+        }
+        if root >= nodes.len() {
+            return Err(Error::Malformed);
+        }
+        let mut arena = self.external_arena(symbols, nodes)?;
+        let prop = arena.len();
+        arena.push(Expr::Sort(0));
+        let mut declarations = self.declarations.clone();
+        declarations.push(Declaration::Definition(Definition {
+            ty: prop,
+            value: root + offset,
+        }));
+        dependent::check_declarations(&arena, &declarations).map_err(|e| {
+            if e == dependent::Error::Limit {
+                Error::Limit
+            } else {
+                Error::Kernel(trust::Error::Kernel(e))
+            }
+        })?;
+        arena.pop();
+        Ok(arena)
+    }
+
     fn resolve_public(&self, module: &str, item: &str) -> Result<usize, Error> {
         if !valid_name(module) || !valid_name(item) {
             return Err(Error::Malformed);
@@ -334,6 +452,41 @@ impl Linked {
             }
         }
         found.into_iter().collect()
+    }
+}
+
+/// Hard limits on finite argument-pool search, in addition to kernel bounds.
+pub const MAX_APPLICATION_POOL: usize = 32;
+pub const MAX_APPLICATION_ARGUMENTS: usize = 4;
+pub const MAX_APPLICATION_ATTEMPTS: usize = 128;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApplicationSearchOptions {
+    /// Maximum number of arguments per spine (zero permits direct reuse).
+    pub max_arguments: usize,
+    /// Positive cap on attempted spines, including the zero-argument case.
+    pub max_attempts: usize,
+}
+
+#[derive(Debug)]
+pub struct ApplicationSearch<'a> {
+    attempts: usize,
+    arguments: Vec<usize>,
+    proof: Option<AppliedTheorem<'a>>,
+}
+
+impl<'a> ApplicationSearch<'a> {
+    pub fn attempts(&self) -> usize {
+        self.attempts
+    }
+
+    /// The chosen caller-arena IDs, only when a checked proof was found.
+    pub fn arguments(&self) -> Option<&[usize]> {
+        self.proof.as_ref().map(|_| self.arguments.as_slice())
+    }
+
+    pub fn proof(&self) -> Option<&AppliedTheorem<'a>> {
+        self.proof.as_ref()
     }
 }
 
@@ -522,38 +675,12 @@ impl<'a> TheoremIndex<'a> {
         root: usize,
     ) -> Result<Vec<TheoremCandidate<'a>>, Error> {
         let offset = self.library.nodes().len();
-        let count = self.library.declarations().len();
-        // Reserve one node and one declaration for the temporary Prop check.
-        if symbols.len() > MAX_TOTAL_SYMBOLS
-            || nodes.len() >= MAX_TOTAL_NODES - offset
-            || count >= MAX_TOTAL_ITEMS
-        {
-            return Err(Error::Limit);
-        }
-        if root >= nodes.len() {
-            return Err(Error::Malformed);
-        }
-        let mut arena = self.library.external_arena(symbols, nodes)?;
-        let prop = arena.len();
-        arena.push(Expr::Sort(0));
-        let mut declarations = self.library.declarations().to_vec();
-        declarations.push(Declaration::Definition(Definition {
-            ty: prop,
-            value: root + offset,
-        }));
-        dependent::check_declarations(&arena, &declarations).map_err(|e| {
-            if e == dependent::Error::Limit {
-                Error::Limit
-            } else {
-                Error::Kernel(trust::Error::Kernel(e))
-            }
-        })?;
-
+        let arena = self.library.checked_goal_arena(symbols, nodes, root)?;
         // A new structural class cannot match a library class, nor can
         // any expression containing it. No recursive expansion or new
         // interning is necessary for the query.
         let mut classes: Vec<Option<usize>> = Vec::with_capacity(nodes.len());
-        for node in &arena[offset..prop] {
+        for node in &arena[offset..] {
             let pair = |a: usize, b: usize, make: fn(usize, usize) -> Shape| {
                 Some(make(classes[a - offset]?, classes[b - offset]?))
             };
