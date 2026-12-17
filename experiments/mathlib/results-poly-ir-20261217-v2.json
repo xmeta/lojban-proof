@@ -46,11 +46,11 @@
   "manifest_sha256": "16c0f567f37b3b8fda21084bd7f664381b1726551fec843cd2c53c0709cd9b32",
   "source_sha256": {
     "PolyIR.lean": "95a742699362e259db2325b42d033124c30b958d3504adba0567f7ec127e4d4f",
-    "RecheckPolyIR.lean": "6abbdd09cbbb55ebee15de208f9723176534998dbe14d83dcdb4fdeacd23b543",
+    "RecheckPolyIR.lean": "5e8da22c4c4c0fb1d3f7a0a6ed196948a440e0e0f171c9153f6a61174bad6511",
     "ClosureAudit.lean": "0ac089a7e2817b0bc93f17c2c385a08d5de22594a4149cf2cf1fb585ad4d5372",
-    "run_poly_ir.py": "8837aa53feb74a30d21cfbf10ffec568fa658743f3f2595d0ea5b197458d86b0"
+    "run_poly_ir.py": "63dfb1135530817dc14e1643f6cef638e103ca06301eb98cec930be946b3dfcb"
   },
-  "raw_sha256": "1c8292878ef79034d70fc0dc6d3fb1b0e316651f93d68cc80ab76bf7f486567a",
+  "raw_sha256": "d5c1f8ccd67f0d99c3b0c27702c975e9c63dc5ffe0f44d7a27ce2d426f3b7a96",
   "cache_inventory_sha256": "89989ae64749fc06aa6dd3499e86865463c254aeb525b0396bcbfb97fadbefdf",
   "cache_files": 4575,
   "cache_bytes": 748181161,
@@ -83,13 +83,13 @@
       "visible_nodes": 4
     },
     {
-      "axioms": null,
+      "axioms": [],
       "ir_json_bytes": 797,
       "level_parameters": 2,
       "lojban_conversion": "NOT_RUN",
       "name": "Function.const_injective",
       "status": "REFERENCE_IR_ROUNDTRIP",
-      "visible_nodes": null
+      "visible_nodes": 7
     }
   ],
   "fixed_theorem_denominator": 17,

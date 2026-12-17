@@ -47,6 +47,14 @@ def checkIR (n : Name) : TermElabM Unit := do
     | throwError "injective decode failed"
   unless injective == Expr.const `Function.Injective [.param `u, .succ (.param `v)] do
     throwError "injective decode changed"
+  let .ok nonemptyTerm := encode params2 (.const `Nonempty [.param `u])
+    | throwError "nonempty encode failed"
+  unless nonemptyTerm == Term.global .nonempty [.param 0] do
+    throwError "nonempty encode changed"
+  let .ok injectiveTerm := encode params2 (.const `Function.Injective [.param `u, .param `v])
+    | throwError "injective encode failed"
+  unless injectiveTerm == Term.global .injective [.param 0, .param 1] do
+    throwError "injective encode changed"
   for bad in [Expr.const `True [], .sort (.param `unknown), .bvar 0] do
     match encode info.levelParams bad with
     | .error _ => pure ()

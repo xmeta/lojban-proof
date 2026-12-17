@@ -208,7 +208,7 @@ hidden dependencies or forbidden semantic equivalents. All 17 theorem
 translations, meaning-preserving roundtrips and converted proof checks
 remain NOT_RUN. The 12-theorem acceptance target is unchanged.
 
-## Experimental polymorphic equality IR (reference side only)
+## Experimental polymorphic equality and Function IR (reference side only)
 
 The typed interchange experiment covers the full elaborated types of all
 four fixed Function theorems (eval_apply, const_def, onFun_apply and
@@ -233,20 +233,26 @@ statement also uses the allowlisted constants Nonempty and
 Function.Injective and an instance-implicit binder.
 
 The experiment constructs a JSON record from the original type, decodes
-it, reconstructs the Lean Expr, checks structural IR roundtrip and Lean
-definitional equality, then constructs a new Eq.refl witness against
-the reconstructed type. It submits that witness to Lean's kernel against
-both reconstructed and original exact types, with their original universe
-parameters. It requires empty axiom reports and checks the visible
-dependency graph for the three original target names. A visible
+it, reconstructs the Lean Expr, and checks structural IR roundtrip and
+Lean definitional equality. For the three equality targets, it then
+constructs a new Eq.refl witness against the reconstructed type. It
+submits that witness to Lean's kernel against both reconstructed and
+original exact types, with their original universe parameters. It
+requires empty axiom reports and checks the visible dependency graph for
+the four fixed target names. A visible
 forbidden-name miss does not exclude hidden dependencies or arbitrary
 semantic equivalents. No source theorem proof body is copied.
 A successful reproof is REFERENCE_IR_REPROVED; it also audits the visible
 graph of the fresh theorem against the original exact type. A successful
 roundtrip without a constructed proof (const_injective) is
-REFERENCE_IR_ROUNDTRIP with null visible-graph and axiom fields. Neither
-status is STATEMENT_ROUNDTRIP, LEAN_VERIFIED or DUAL_VERIFIED in the
-issue's Lojban conversion ledger.
+REFERENCE_IR_ROUNDTRIP: the runner submits the identity proof of the
+implication `restored → original`, so Lean's kernel checks that the
+reconstructed type is well formed and converts to the original type,
+without proving the target statement. That fresh declaration is also
+axiom-audited and visible-graph checked. Both statuses require an empty
+axiom list and
+a visible graph. Neither status is STATEMENT_ROUNDTRIP, LEAN_VERIFIED or
+DUAL_VERIFIED in the issue's Lojban conversion ledger.
 
 Run the core-only smoke (also in ordinary FLP CI):
 
@@ -307,7 +313,7 @@ Lojban conversions still NOT_RUN 0/17; Rust verification not run.
 ### Observed four-target reference IR experiment (2026-12-17 JST)
 
 The same pinned cached Mathlib environment was used on WSL2 with Lean
-4.35.0. The complete runner exited 0 in 9 seconds wall time, including
+4.35.0. The complete runner exited 0 in 78 seconds wall time, including
 both cache inventories and compilation. The 4,575 compiled artifact
 inventory (748,181,161 bytes) was unchanged and matched the earlier
 closure run digest. The four-target record is
@@ -321,11 +327,13 @@ still validates it.
 | Function.eval_apply | 2 | 983 | REFERENCE_IR_REPROVED | 4 | none |
 | Function.const_def | 2 | 788 | REFERENCE_IR_REPROVED | 4 | none |
 | Function.onFun_apply | 3 | 1,465 | REFERENCE_IR_REPROVED | 4 | none |
-| Function.const_injective | 2 | 797 | REFERENCE_IR_ROUNDTRIP | not audited | not audited |
+| Function.const_injective | 2 | 797 | REFERENCE_IR_ROUNDTRIP | 7 | none |
 
-For const_injective, the full elaborated type roundtripped structurally
-and definitionally matched the original type in Lean. No proof was
-constructed for this non-reflexive statement, so its row reports null
-for the visible-graph and axiom fields. It is not counted as a reproof,
-theorem conversion, Rust check or Lojban success. Lojban conversions
-remain NOT_RUN 0/17; fixed denominator and target 12 are unchanged.
+For const_injective, the full elaborated type roundtripped structurally.
+Lean's kernel checked the reconstructed type and its conversion to the
+original exact type by accepting the identity proof of `restored →
+original`. No proof of the target statement was constructed. The fresh
+declaration had an empty axiom report and a 7-node visible graph with no
+forbidden target reference. It is not counted as a reproof, theorem
+conversion, Rust check or Lojban success. Lojban conversions remain
+NOT_RUN 0/17; fixed denominator and target 12 are unchanged.

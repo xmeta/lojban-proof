@@ -20,18 +20,28 @@ def recheck (n : Name) : TermElabM Json := do
   unless ← isDefEq info.type restored do throwError "type mismatch: {n}"
   let isEqGoal ← forallTelescope restored fun _ goal => pure (goal.isAppOfArity ``Eq 3)
   if !isEqGoal then
-    -- A non-reflexive statement has no constructed proof here. Report only
-    -- the structural IR roundtrip and exact definitional-equality check.
+    -- No proof of the target statement is constructed. Submit the identity
+    -- proof of `restored → original` instead: Lean's kernel then checks that
+    -- the reconstructed type is well formed and converts to the original.
+    let idProof ← withLocalDecl `x .default restored fun x => mkLambdaFVars #[x] x
+    let fresh := Name.str `LojbanProofPolyRecheck n.toString
+    Lean.addDecl (.thmDecl {
+      name := fresh, levelParams := info.levelParams,
+      type := Expr.forallE `x restored info.type .default, value := idProof })
+    let axioms ← collectAxioms fresh
+    unless axioms.isEmpty do throwError "unexpected conversion axioms"
+    let .ok graph := visibleClosure ((← getEnv).setExporting false) fresh 4096 65536
+      | throwError "conversion dependency graph failed"
+    unless (forbiddenRefs graph targets).isEmpty do throwError "conversion dependency"
     return Json.mkObj [
       ("name", toJson n.toString),
       ("status", toJson "REFERENCE_IR_ROUNDTRIP"),
       ("level_parameters", toJson info.levelParams.length),
       ("ir_json_bytes", toJson bytes),
-      ("visible_nodes", Json.null),
-      ("axioms", Json.null),
+      ("visible_nodes", toJson graph.rows.size),
+      ("axioms", namesJson axioms),
       ("lojban_conversion", toJson "NOT_RUN")]
   let proof ← forallTelescope restored fun xs goal => do
-    unless goal.isAppOfArity ``Eq 3 do throwError "expected equality"
     let p ← mkEqRefl goal.getAppArgs[1]!
     unless ← isDefEq (← inferType p) goal do throwError "reflexivity mismatch"
     mkLambdaFVars xs p

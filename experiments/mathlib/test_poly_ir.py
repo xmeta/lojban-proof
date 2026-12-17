@@ -8,22 +8,19 @@ from run_closure import decode_row, require_pinned_version
 from run_poly_ir import TARGETS, V1_TARGETS, V2_STATUSES, validate_rows, validate_rows_v2
 
 
+def fixture(targets, statuses, arities):
+    return [{"name": n, "status": status, "level_parameters": arity,
+             "ir_json_bytes": 100, "visible_nodes": 5, "axioms": [],
+             "lojban_conversion": "NOT_RUN"}
+            for n, status, arity in zip(targets, statuses, arities)]
+
+
 def fixture_v1():
-    return [{"name": n, "status": "REFERENCE_IR_REPROVED",
-             "level_parameters": arity, "ir_json_bytes": 100,
-             "visible_nodes": 5, "axioms": [], "lojban_conversion": "NOT_RUN"}
-            for n, arity in zip(V1_TARGETS, (2, 2, 3))]
+    return fixture(V1_TARGETS, ("REFERENCE_IR_REPROVED",) * 3, (2, 2, 3))
 
 
 def fixture_v2():
-    rows = []
-    for n, status, arity in zip(TARGETS, V2_STATUSES, (2, 2, 3, 2)):
-        rows.append({"name": n, "status": status, "level_parameters": arity,
-                     "ir_json_bytes": 100,
-                     "visible_nodes": 5 if status == "REFERENCE_IR_REPROVED" else None,
-                     "axioms": [] if status == "REFERENCE_IR_REPROVED" else None,
-                     "lojban_conversion": "NOT_RUN"})
-    return rows
+    return fixture(TARGETS, V2_STATUSES, (2, 2, 3, 2))
 
 
 class PolyIRTests(unittest.TestCase):
@@ -56,11 +53,11 @@ class PolyIRTests(unittest.TestCase):
             lambda r: r.reverse(),
             lambda r: r[3].update(status="REFERENCE_IR_REPROVED"),
             lambda r: r[2].update(status="REFERENCE_IR_ROUNDTRIP"),
-            lambda r: r[3].update(axioms=[]),
-            lambda r: r[3].update(visible_nodes=4),
-            lambda r: r[0].update(visible_nodes=None),
+            lambda r: r[3].update(axioms=["sorryAx"]),
+            lambda r: r[3].update(visible_nodes=None),
             lambda r: r[0].update(visible_nodes=True),
             lambda r: r[0].update(visible_nodes=4097),
+            lambda r: r[3].update(visible_nodes=0),
             lambda r: r[0].update(level_parameters=1),
             lambda r: r[3].update(ir_json_bytes=0),
             lambda r: r[3].update(lojban_conversion="STATEMENT_ROUNDTRIP"),
@@ -92,8 +89,8 @@ class PolyIRTests(unittest.TestCase):
         validate_rows_v2(rows)
         self.assertEqual([r["ir_json_bytes"] for r in rows], [983, 788, 1465, 797])
         self.assertEqual([r["status"] for r in rows], list(V2_STATUSES))
-        self.assertIsNone(rows[3]["visible_nodes"])
-        self.assertIsNone(rows[3]["axioms"])
+        self.assertEqual(rows[3]["visible_nodes"], 7)
+        self.assertEqual(rows[3]["axioms"], [])
         self.assertEqual(set(record["source_sha256"]),
                          {"PolyIR.lean", "RecheckPolyIR.lean", "ClosureAudit.lean", "run_poly_ir.py"})
         for name, digest in record["source_sha256"].items():

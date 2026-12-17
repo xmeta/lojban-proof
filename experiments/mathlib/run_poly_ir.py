@@ -25,44 +25,40 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+ROW_FIELDS = ("name", "status", "level_parameters", "ir_json_bytes",
+              "visible_nodes", "axioms", "lojban_conversion")
+
+
+def _check_row(row, target, status):
+    """Common strict field checks for one recorded target row."""
+    object_fields(row, ROW_FIELDS, "IR row")
+    require(row["name"] == target, "target order")
+    require(row["status"] == status, "status")
+    require(row["lojban_conversion"] == "NOT_RUN", "conversion status")
+    require(type(row["axioms"]) is list and not row["axioms"], "axioms")
+    for field, maximum in (("level_parameters", 16), ("ir_json_bytes", 2**20),
+                           ("visible_nodes", 4096)):
+        require(type(row[field]) is int and 1 <= row[field] <= maximum, field)
+
+
 def validate_rows(rows):
     """Strict validator for the saved v1 experiment (three reproved targets)."""
     require(type(rows) is list and len(rows) == len(V1_TARGETS), "target count")
     for row, target in zip(rows, V1_TARGETS):
-        object_fields(row, ("name", "status", "level_parameters", "ir_json_bytes",
-                            "visible_nodes", "axioms", "lojban_conversion"), "IR row")
-        require(row["name"] == target, "target order")
-        require(row["status"] == "REFERENCE_IR_REPROVED", "status")
-        require(row["lojban_conversion"] == "NOT_RUN", "conversion status")
-        require(type(row["axioms"]) is list and not row["axioms"], "axioms")
-        for field, maximum in (("level_parameters", 16), ("ir_json_bytes", 2**20),
-                               ("visible_nodes", 4096)):
-            require(type(row[field]) is int and 1 <= row[field] <= maximum, field)
+        _check_row(row, target, "REFERENCE_IR_REPROVED")
     require([r["level_parameters"] for r in rows] == list(V2_ARITIES[:3]), "universe arity")
 
 
 def validate_rows_v2(rows):
     """Strict validator for the four-target experiment.
 
-    Rows with constructed proofs require an audited visible graph and an
-    empty axiom list. A roundtrip-only row reports null for both fields.
+    Both statuses require a Lean-checked declaration with an audited visible
+    graph and an empty axiom list. The status separates a constructed proof
+    of the target from a kernel-checked type conversion without such a proof.
     """
     require(type(rows) is list and len(rows) == len(TARGETS), "target count")
     for row, target, status in zip(rows, TARGETS, V2_STATUSES):
-        object_fields(row, ("name", "status", "level_parameters", "ir_json_bytes",
-                            "visible_nodes", "axioms", "lojban_conversion"), "IR row")
-        require(row["name"] == target, "target order")
-        require(row["status"] == status, "status")
-        require(row["lojban_conversion"] == "NOT_RUN", "conversion status")
-        for field, maximum in (("level_parameters", 16), ("ir_json_bytes", 2**20)):
-            require(type(row[field]) is int and 1 <= row[field] <= maximum, field)
-        if status == "REFERENCE_IR_REPROVED":
-            require(type(row["visible_nodes"]) is int and 1 <= row["visible_nodes"] <= 4096,
-                    "visible_nodes")
-            require(type(row["axioms"]) is list and not row["axioms"], "axioms")
-        else:
-            require(row["visible_nodes"] is None and row["axioms"] is None,
-                    "roundtrip-only audit fields")
+        _check_row(row, target, status)
     require([r["level_parameters"] for r in rows] == list(V2_ARITIES), "universe arity")
 
 
