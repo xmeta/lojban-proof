@@ -1,0 +1,29 @@
+{
+  "schema": "lojban-proof.mathlib-evidence-source-revisions.v1",
+  "entries": [
+    {
+      "evidence": "results-poly-ir-20261217-v2.json",
+      "revision": "73a810708a243c255a75185b0b2bbd80256cbce2",
+      "tree": "f1c41cf4a7aeed91766a337a850e9da2d48156c9",
+      "source_directory": "experiments/mathlib",
+      "sources": {
+        "PolyIR.lean": {
+          "sha256": "95a742699362e259db2325b42d033124c30b958d3504adba0567f7ec127e4d4f",
+          "git_blob": "f1a0c90f4031c05faa86e9b12c94403e4121a19b"
+        },
+        "RecheckPolyIR.lean": {
+          "sha256": "5e8da22c4c4c0fb1d3f7a0a6ed196948a440e0e0f171c9153f6a61174bad6511",
+          "git_blob": "c5b8198ce88c699f3538e3a79e8a4d72c565d83b"
+        },
+        "ClosureAudit.lean": {
+          "sha256": "0ac089a7e2817b0bc93f17c2c385a08d5de22594a4149cf2cf1fb585ad4d5372",
+          "git_blob": "2dd11892cafaed8a44b9adc384a3da576141c763"
+        },
+        "run_poly_ir.py": {
+          "sha256": "63dfb1135530817dc14e1643f6cef638e103ca06301eb98cec930be946b3dfcb",
+          "git_blob": "1380e55d46c83133acbfe40216141dd2ad3a375a"
+        }
+      }
+    }
+  ]
+}

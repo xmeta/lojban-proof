@@ -337,3 +337,25 @@ declaration had an empty axiom report and a 7-node visible graph with no
 forbidden target reference. It is not counted as a reproof, theorem
 conversion, Rust check or Lojban success. Lojban conversions remain
 NOT_RUN 0/17; fixed denominator and target 12 are unchanged.
+
+### Source revision binding for saved evidence
+
+The v2 record's `source_sha256` entries are bound to an immutable revision
+by [evidence-source-revisions.json](evidence-source-revisions.json): the
+main merge commit `73a810708a243c255a75185b0b2bbd80256cbce2`, its tree
+`f1c41cf4a7aeed91766a337a850e9da2d48156c9`, and each source file's SHA-256
+and Git blob ID. The v1 and v2 evidence files themselves are unchanged.
+Future source edits do not invalidate the historical record; each new
+result needs its own evidence record and ledger entry. Verify the binding
+without executing Lean:
+
+```sh
+python3 -B experiments/mathlib/verify_evidence_revisions.py
+```
+
+The verifier reads each source blob from Git at the recorded commit and
+checks its SHA-256 and Git blob ID against both the ledger and the saved
+record. It fails if the commit or tree is missing, including in a shallow
+clone. The Proof checks workflow now checks out full history for this
+check. It checks Git object consistency only, not authentication of saved
+evidence or independent Mathlib execution.
