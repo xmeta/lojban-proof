@@ -182,8 +182,66 @@ enum Slot {
 struct Lower {
     arena: Arena,
     scope: Vec<Slot>,
+    individuals: Vec<(Symbol, Domain)>,
 }
 type R<T> = std::result::Result<T, Verdict>;
+// At most 48 active hypotheses in the existing FLP-1 proof-depth budget.
+// The BFS discovers at most 2*MAX_DEPTH+1 vertices and scans at most
+// (2*MAX_DEPTH+1)*MAX_DEPTH hypotheses. Use insertion order, not hashes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct EqualityStep {
+    hyp: usize,
+    to: Symbol,
+    reverse: bool,
+}
+
+fn equality_path(
+    start: Symbol,
+    end: Symbol,
+    hs: &[F],
+    in_domain: impl Fn(Symbol) -> bool,
+) -> R<Vec<EqualityStep>> {
+    if hs.len() > MAX_DEPTH {
+        return Err(Verdict::Limit);
+    }
+    if !in_domain(start) || !in_domain(end) {
+        return Err(Verdict::Rejected);
+    }
+    let mut visited = vec![(start, None::<(usize, EqualityStep)>)];
+    let mut head = 0;
+    while head < visited.len() {
+        let from = visited[head].0;
+        if from == end {
+            let mut path = vec![];
+            let mut cursor = head;
+            while let Some((parent, step)) = visited[cursor].1 {
+                path.push(step);
+                cursor = parent;
+            }
+            path.reverse();
+            return Ok(path);
+        }
+        for (hyp, h) in hs.iter().enumerate() {
+            let Formula::Equality(a, b) = h.as_ref() else {
+                continue;
+            };
+            let (to, reverse) = if *a == from {
+                (*b, false)
+            } else if *b == from {
+                (*a, true)
+            } else {
+                continue;
+            };
+            if !in_domain(to) || visited.iter().any(|(s, _)| *s == to) {
+                continue;
+            }
+            visited.push((to, Some((head, EqualityStep { hyp, to, reverse }))));
+        }
+        head += 1;
+    }
+    Err(Verdict::NotFound)
+}
+
 impl Lower {
     fn add(&mut self, e: Expr) -> R<Id> {
         self.arena.push(e).map_err(ir_error)
@@ -249,6 +307,65 @@ impl Lower {
             Formula::Quant(Quantifier::Exists, _, _) => Err(Verdict::Unsupported),
         }
     }
+    // Shortest path in the undirected graph of explicit, atomic equality
+    // hypotheses. The bound is on scanned hypotheses, not just useful edges.
+    // No history, quantified hypotheses, arbitrary predicates or proof search
+    // results are added as edges.
+    fn equality(&mut self, start: Symbol, end: Symbol, hs: &[F]) -> R<Id> {
+        let domain = |sym| {
+            self.individuals
+                .iter()
+                .rev()
+                .find(|(s, _)| *s == sym)
+                .map(|(_, d)| *d)
+        };
+        let d = domain(start).ok_or(Verdict::Rejected)?;
+        if domain(end) != Some(d) {
+            return Err(Verdict::Rejected);
+        }
+        if start == end {
+            let x = self.var(Slot::Sym(start))?;
+            return self.add(Expr::Refl(x));
+        }
+        let path = equality_path(start, end, hs, |s| domain(s) == Some(d))?;
+        let mut witness = None;
+        for step in path {
+            let edge = self.var(Slot::Hyp(step.hyp))?;
+            let edge = if step.reverse {
+                // h : to = from. Transport refl(to) in z ↦ z = to.
+                let ty = self.var(Slot::Domain(d))?;
+                self.scope.push(Slot::Anonymous);
+                let body = (|| {
+                    let z = self.add(Expr::Var(0))?;
+                    let to = self.var(Slot::Sym(step.to))?;
+                    self.add(Expr::Eq(z, to))
+                })();
+                self.scope.pop();
+                let motive = self.add(Expr::Lam(ty, body?))?;
+                let to = self.var(Slot::Sym(step.to))?;
+                let base = self.add(Expr::Refl(to))?;
+                self.add(Expr::Transport(motive, base, edge))?
+            } else {
+                edge
+            };
+            witness = Some(if let Some(base) = witness {
+                // base : start = from, edge : from = to.
+                let ty = self.var(Slot::Domain(d))?;
+                self.scope.push(Slot::Anonymous);
+                let body = (|| {
+                    let start = self.var(Slot::Sym(start))?;
+                    let z = self.add(Expr::Var(0))?;
+                    self.add(Expr::Eq(start, z))
+                })();
+                self.scope.pop();
+                let motive = self.add(Expr::Lam(ty, body?))?;
+                self.add(Expr::Transport(motive, base, edge))?
+            } else {
+                edge
+            });
+        }
+        witness.ok_or(Verdict::NotFound)
+    }
     fn prove(&mut self, f: &F, hs: &mut Vec<F>, depth: usize) -> R<Id> {
         if depth >= MAX_DEPTH {
             return Err(Verdict::Limit);
@@ -270,17 +387,24 @@ impl Lower {
             }
             Formula::Quant(Quantifier::All, b, f) => {
                 let t = self.ty(&b.ty)?;
-                self.scope.push(Slot::Sym(Symbol::Bound(b.id)));
-                let body = self.prove(f, hs, depth + 1)?;
+                let sym = Symbol::Bound(b.id);
+                self.scope.push(Slot::Sym(sym));
+                let individual = if let Ty::Individual(d) = b.ty {
+                    self.individuals.push((sym, d));
+                    true
+                } else {
+                    false
+                };
+                let body = self.prove(f, hs, depth + 1);
+                if individual {
+                    self.individuals.pop();
+                }
                 self.scope.pop();
-                self.add(Expr::Lam(t, body))
+                self.add(Expr::Lam(t, body?))
             }
             Formula::Quant(Quantifier::Exists, _, _) => Err(Verdict::Unsupported),
-            Formula::Equality(a, b) if a == b => {
-                let a = self.var(Slot::Sym(*a))?;
-                self.add(Expr::Refl(a))
-            }
-            Formula::Equality(..) | Formula::Atom(_) => Err(Verdict::NotFound),
+            Formula::Equality(a, b) => self.equality(*a, *b, hs),
+            Formula::Atom(_) => Err(Verdict::NotFound),
         }
     }
     fn wrap(&mut self, params: &[(Slot, Option<Ty>)], f: &F, proof: bool) -> R<Id> {
@@ -293,8 +417,19 @@ impl Lower {
                 None => self.add(Expr::Sort(1))?,
             };
             self.scope.push(*slot);
-            let b = self.wrap(rest, f, proof)?;
+            let individual = if let (true, Slot::Sym(s), Some(Ty::Individual(d))) = (proof, slot, t)
+            {
+                self.individuals.push((*s, *d));
+                true
+            } else {
+                false
+            };
+            let b = self.wrap(rest, f, proof);
+            if individual {
+                self.individuals.pop();
+            }
             self.scope.pop();
+            let b = b?;
             self.add(if proof {
                 Expr::Lam(a, b)
             } else {
@@ -338,6 +473,7 @@ fn prove_lowered_goal(
     let mut l = Lower {
         arena,
         scope: vec![],
+        individuals: vec![],
     };
     let value = l.wrap(&parameters(doc), f, true)?;
     l.arena.check_closed(ty, value).map_err(ir_error)?;
@@ -356,21 +492,21 @@ pub fn rust_check(doc: &Document, index: usize) -> Verdict {
 /// re-elaborating the original source/environment, not trusting a filename.
 pub fn certificate(doc: &Document, index: usize) -> R<Vec<u8>> {
     let (goal, ty) = lower_goal(doc, index)?;
-    reject_equality_artifact(&goal)?;
+    let extended = has_equality(&goal);
     let (arena, decl) = prove_lowered_goal(doc, index, goal, ty)?;
-    lojban_proof::certificate::encode(arena.nodes(), &[decl]).map_err(|e| {
-        if e == lojban_proof::certificate::Error::Limit {
-            Verdict::Limit
-        } else {
-            Verdict::Rejected
-        }
-    })
+    let encode = if extended {
+        lojban_proof::certificate::encode_v2
+    } else {
+        lojban_proof::certificate::encode
+    };
+    encode(arena.nodes(), &[decl]).map_err(cert_error)
 }
 
 const MAGIC: &[u8; 8] = b"LPFLP101";
+const MAGIC_V2: &[u8; 8] = b"LPFLP102";
 pub const MAX_ENV_BYTES: usize = 32768;
 pub const MAX_BOUND_BYTES: usize =
-    24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::certificate::MAX_BYTES;
+    24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + lojban_proof::certificate::MAX_BYTES_V2;
 
 fn cert_error(e: lojban_proof::certificate::Error) -> Verdict {
     if e == lojban_proof::certificate::Error::Limit {
@@ -388,17 +524,21 @@ fn lower_goal(doc: &Document, index: usize) -> R<(Arena, Id)> {
     let mut l = Lower {
         arena: Arena::default(),
         scope: vec![],
+        individuals: vec![],
     };
     let goal = l.wrap(&parameters(doc), f, false)?;
     Ok((l.arena, goal))
 }
 
-fn reject_equality_artifact(arena: &Arena) -> R<()> {
-    if arena
+fn has_equality(arena: &Arena) -> bool {
+    arena
         .nodes()
         .iter()
         .any(|e| matches!(e, Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..)))
-    {
+}
+
+fn reject_equality_artifact(arena: &Arena) -> R<()> {
+    if has_equality(arena) {
         Err(Verdict::UnsupportedEquality)
     } else {
         Ok(())
@@ -455,13 +595,28 @@ pub(crate) fn verify_bound(
     {
         return Err(Verdict::Limit);
     }
-    if bytes.len() < 24 || !bytes.starts_with(MAGIC) {
+    if bytes.len() < 24 {
         return Err(Verdict::Rejected);
+    }
+    let extended = if bytes.starts_with(MAGIC_V2) {
+        true
+    } else if bytes.starts_with(MAGIC) {
+        false
+    } else {
+        return Err(Verdict::Rejected);
+    };
+    let max_core = if extended {
+        certificate::MAX_BYTES_V2
+    } else {
+        certificate::MAX_BYTES
+    };
+    if bytes.len() > 24 + MAX_ENV_BYTES + crate::ast::MAX_BYTES + max_core {
+        return Err(Verdict::Limit);
     }
     let field =
         |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
     let (e, s, c, i) = (field(8), field(12), field(16), field(20));
-    if e > MAX_ENV_BYTES || s > crate::ast::MAX_BYTES || c > certificate::MAX_BYTES {
+    if e > MAX_ENV_BYTES || s > crate::ast::MAX_BYTES || c > max_core {
         return Err(Verdict::Limit);
     }
     if bytes.len() != 24 + e + s + c
@@ -472,8 +627,15 @@ pub(crate) fn verify_bound(
         return Err(Verdict::Rejected);
     }
     let (arena, goal) = lower_goal(doc, index)?;
-    reject_equality_artifact(&arena)?;
-    let verified = certificate::verify(&bytes[24 + e + s..]).map_err(cert_error)?;
+    if has_equality(&arena) != extended {
+        return Err(Verdict::Rejected);
+    }
+    let verify = if extended {
+        certificate::verify_v2
+    } else {
+        certificate::verify
+    };
+    let verified = verify(&bytes[24 + e + s..]).map_err(cert_error)?;
     if !verified
         .matches_closed_goal(arena.nodes(), goal)
         .map_err(cert_error)?
@@ -493,7 +655,12 @@ pub(crate) fn bound_certificate(
         return Err(Verdict::Limit);
     }
     let core = certificate(doc, index)?;
-    let mut bytes = MAGIC.to_vec();
+    let mut bytes = if core.starts_with(b"LPCORE02") {
+        MAGIC_V2
+    } else {
+        MAGIC
+    }
+    .to_vec();
     for n in [env.len(), source.len(), core.len(), index] {
         bytes.extend(u32::try_from(n).map_err(|_| Verdict::Limit)?.to_le_bytes());
     }
@@ -605,6 +772,7 @@ fn model_goal(doc: &Document, index: usize, hyps: Hypotheses) -> R<(Arena, Id)> 
     let mut l = Lower {
         arena: Arena::default(),
         scope: vec![],
+        individuals: vec![],
     };
     let goal = l.wrap(&parameters(doc), &formula, false)?;
     Ok((l.arena, goal))
@@ -702,4 +870,68 @@ pub(crate) fn check_countermodel(
         return Err(Verdict::Rejected);
     }
     describe(doc, &model)
+}
+
+#[cfg(test)]
+mod equality_search_tests {
+    use super::*;
+
+    #[test]
+    fn path_shortest_deterministic_and_bounded() {
+        let s = Symbol::Param;
+        let edge = |a, b| F::new(Formula::Equality(s(a), s(b)));
+        let hs = vec![edge(1, 0), edge(1, 2), edge(0, 3), edge(3, 2), edge(2, 1)];
+        let path = equality_path(s(0), s(2), &hs, |_| true).unwrap();
+        assert_eq!(
+            path,
+            vec![
+                EqualityStep {
+                    hyp: 0,
+                    to: s(1),
+                    reverse: true
+                },
+                EqualityStep {
+                    hyp: 1,
+                    to: s(2),
+                    reverse: false
+                },
+            ]
+        );
+        assert_eq!(
+            equality_path(s(0), s(2), &hs, |x| x != s(1)).unwrap(),
+            vec![
+                EqualityStep {
+                    hyp: 2,
+                    to: s(3),
+                    reverse: false
+                },
+                EqualityStep {
+                    hyp: 3,
+                    to: s(2),
+                    reverse: false
+                },
+            ]
+        );
+        assert_eq!(
+            equality_path(s(0), s(2), &hs, |x| x != s(2)),
+            Err(Verdict::Rejected)
+        );
+        assert_eq!(
+            equality_path(s(0), s(4), &hs, |_| true),
+            Err(Verdict::NotFound)
+        );
+        let max = (0..MAX_DEPTH).map(|i| edge(i, i + 1)).collect::<Vec<_>>();
+        assert_eq!(
+            equality_path(s(0), s(MAX_DEPTH), &max, |_| true)
+                .unwrap()
+                .len(),
+            MAX_DEPTH
+        );
+        let mut too_many = max;
+        too_many.push(edge(0, 1));
+        assert_eq!(
+            equality_path(s(0), s(1), &too_many, |_| true),
+            Err(Verdict::Limit)
+        );
+    }
 }
