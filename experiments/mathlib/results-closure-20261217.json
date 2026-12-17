@@ -1,0 +1,258 @@
+{
+  "schema": "lojban-proof.mathlib-visible-closure.v1",
+  "lean_version": "Lean (version 4.35.0, x86_64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "packages": [
+    {
+      "name": "plausible",
+      "revision": "dfa4f38190d07c37e315953e08b90fe2d95b3c24",
+      "url": "https://github.com/leanprover-community/plausible"
+    },
+    {
+      "name": "LeanSearchClient",
+      "revision": "d6b4c7be5be75ec4917c873ac50c756dc1436372",
+      "url": "https://github.com/leanprover-community/LeanSearchClient"
+    },
+    {
+      "name": "importGraph",
+      "revision": "a41f0e9a4dea23188ea9cc1c41ac9f8bbafe0b93",
+      "url": "https://github.com/leanprover-community/import-graph"
+    },
+    {
+      "name": "proofwidgets",
+      "revision": "df72b022e558978a1c50264cfc4d7fec86fa8e04",
+      "url": "https://github.com/leanprover-community/ProofWidgets4"
+    },
+    {
+      "name": "aesop",
+      "revision": "4a174c490d8707121c4a9290800489f105d85e07",
+      "url": "https://github.com/leanprover-community/aesop"
+    },
+    {
+      "name": "Qq",
+      "revision": "dce0ad79c486cb1fb504af04f953c3466b0c6db8",
+      "url": "https://github.com/leanprover-community/quote4"
+    },
+    {
+      "name": "batteries",
+      "revision": "66e469188fe07963e5cf666c7d4433f45b8131c5",
+      "url": "https://github.com/leanprover-community/batteries"
+    },
+    {
+      "name": "Cli",
+      "revision": "c24fe6078c630e89b489bffe59b3e20ac30d12c8",
+      "url": "https://github.com/leanprover/lean4-cli"
+    }
+  ],
+  "manifest_sha256": "16c0f567f37b3b8fda21084bd7f664381b1726551fec843cd2c53c0709cd9b32",
+  "audit_sha256": "0ac089a7e2817b0bc93f17c2c385a08d5de22594a4149cf2cf1fb585ad4d5372",
+  "extract_sha256": "726fabf51563d3c4a2595c30dddf47288b260c0663981760fff49eb20d45a6f3",
+  "raw_sha256": "5290d6ae5b4ab095ec7f330428c92abacf54e696a559473acb5a6289ffe0c84d",
+  "cache_inventory_sha256": "89989ae64749fc06aa6dd3499e86865463c254aeb525b0396bcbfb97fadbefdf",
+  "cache_files": 4575,
+  "cache_bytes": 748181161,
+  "runner_sha256": "146a682a292ac76b7a62fe0d063bd9465ef201c657070052214662f5d322e836",
+  "rows": [
+    {
+      "name": "AddConstMap",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 12,
+      "edges": 26,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 17,
+      "edges": 42,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.semiconj",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 20,
+      "edges": 66,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_const",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 45,
+      "edges": 173,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_const_add",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 30,
+      "edges": 117,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_add_nsmul",
+      "lean_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 445,
+      "edges": 3394,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_sub_const",
+      "lean_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 569,
+      "edges": 4868,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_add_zsmul",
+      "lean_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 503,
+      "edges": 4186,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Function.eval_apply",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 5,
+      "edges": 8,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Function.const_def",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 5,
+      "edges": 7,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Function.const_injective",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 14,
+      "edges": 35,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Function.onFun_apply",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 5,
+      "edges": 8,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Nat.succ_injective",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 15,
+      "edges": 47,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Nat.pow_left_injective",
+      "lean_axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 554,
+      "edges": 4817,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "Nat.set_induction",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 178,
+      "edges": 1482,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "inv_mul_cancel",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 401,
+      "edges": 2905,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "mul_inv_cancel",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 416,
+      "edges": 3078,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "inv_mul_cancel_left",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 412,
+      "edges": 2998,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    },
+    {
+      "name": "mul_div_cancel_right",
+      "lean_axioms": [],
+      "status": "VISIBLE_GRAPH",
+      "nodes": 421,
+      "edges": 3174,
+      "axioms_agree": true,
+      "missing": null,
+      "conversion": "NOT_RUN"
+    }
+  ]
+}

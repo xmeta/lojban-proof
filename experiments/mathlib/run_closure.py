@@ -153,39 +153,51 @@ def smoke(out):
 # Mathlib/package search roots, not an assertion of the exact file read set.
 MAX_CACHE_FILES = 50000
 MAX_CACHE_BYTES = 16 * 1024**3
+MAX_CACHE_ENTRIES = 200000
 
 
-def cache_inventory(lean_path, max_files=MAX_CACHE_FILES, max_bytes=MAX_CACHE_BYTES):
+def cache_inventory(lean_path, max_files=MAX_CACHE_FILES, max_bytes=MAX_CACHE_BYTES,
+                    max_entries=MAX_CACHE_ENTRIES):
     roots = []
-    count = total = 0
+    count = total = traversed = 0
     for index, directory in enumerate(lean_path.split(os.pathsep)):
         root = Path(directory)
-        require(root.is_absolute() and not root.is_symlink(), "cache root")
+        require(root.is_absolute() and ".." not in root.parts, "cache root")
+        # Test each existing component, including ancestors. This is a
+        # static-layout check, not race-free filesystem confinement.
+        for component in (*reversed(root.parents), root):
+            require(not component.is_symlink(), "symlink cache ancestor")
+            require(not component.exists() or component.is_dir(), "non-directory cache root")
         entries = []
-        def fail(error):
-            raise error
-        for current, dirs, files in os.walk(root, onerror=fail, followlinks=False) if root.exists() else ():
-            dirs.sort()
-            files.sort()
-            for child in dirs:
-                require(not (Path(current) / child).is_symlink(), "symlink cache directory")
-            for child in files:
-                path = Path(current) / child
-                if not (child.endswith((".olean", ".olean.private", ".olean.server", ".ilean", ".ir"))):
-                    continue
-                require(not path.is_symlink() and path.is_file(), "nonregular cache artifact")
-                count += 1
-                require(count <= max_files, "cache file limit")
-                digest = hashlib.sha256()
-                size = 0
-                with path.open("rb") as src:
-                    while chunk := src.read(1024 * 1024):
-                        size += len(chunk)
-                        total += len(chunk)
-                        require(total <= max_bytes, "cache byte limit")
-                        digest.update(chunk)
-                entries.append({"path": path.relative_to(root).as_posix(),
-                                "bytes": size, "sha256": digest.hexdigest()})
+        pending = [root] if root.is_dir() else []
+        while pending:
+            current = pending.pop()
+            # Count every directory entry, including irrelevant extensions.
+            # scandir is streamed: do not materialize an unbounded directory.
+            with os.scandir(current) as children:
+                for child in children:
+                    traversed += 1
+                    require(traversed <= max_entries, "cache traversal limit")
+                    require(not child.is_symlink(), "symlink cache entry")
+                    path = Path(child.path)
+                    if child.is_dir(follow_symlinks=False):
+                        pending.append(path)
+                        continue
+                    if not child.name.endswith((".olean", ".olean.private", ".olean.server", ".ilean", ".ir")):
+                        continue
+                    require(child.is_file(follow_symlinks=False), "nonregular cache artifact")
+                    count += 1
+                    require(count <= max_files, "cache file limit")
+                    digest = hashlib.sha256()
+                    size = 0
+                    with path.open("rb") as src:
+                        while chunk := src.read(1024 * 1024):
+                            size += len(chunk)
+                            total += len(chunk)
+                            require(total <= max_bytes, "cache byte limit")
+                            digest.update(chunk)
+                    entries.append({"path": path.relative_to(root).as_posix(),
+                                    "bytes": size, "sha256": digest.hexdigest()})
         roots.append({"index": index, "present": root.is_dir(),
                       "files": sorted(entries, key=lambda e: e["path"])})
     require(count > 0, "empty cache inventory")

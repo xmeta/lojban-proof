@@ -141,11 +141,69 @@ establish that the Lean environment exposed all proof dependencies.
 The full runner additionally writes a bounded, deterministic inventory of
 compiled files (.olean, .olean.private, .olean.server, .ilean, .ir) under
 the configured Mathlib/package library roots, identifying each by relative
-path, byte length and SHA-256. It refuses symlink artifacts/directories
+path, byte length and SHA-256. It refuses symlink root components (including ancestors) and traversed entries,
 and checks the inventory again after execution before producing a summary.
 The summary binds the inventory and runner hashes. Limits are 50,000
-files and 16 GiB of artifact bytes per inventory; absent library roots
+files, 16 GiB of artifact bytes, and 200,000 directory entries (including
+ignored extensions) per inventory; absent library roots
 are recorded. This is a local snapshot inventory, not a verified import
 trace, a source-reproducibility certificate or authentication of cached
 artifacts. The Lean system library, arbitrary concurrent changes between
 snapshots and other file types are outside this inventory.
+
+
+To revalidate saved run evidence (from the same extractor/runner source
+revision), without executing Lean again:
+
+```sh
+python3 -B experiments/mathlib/verify_closure_run.py target/closure-v1
+```
+
+The verifier checks recorded input/source/log/inventory digests, stage
+exit codes, package revisions against the fixed baseline, inventory
+schema and totals, all 19 raw graph records, summary consistency, and
+agreement of the new Lean axiom lists with the earlier baseline. It does
+not rehash the installed cache files or authenticate the saved results;
+it is a consistency check, not independent proof verification.
+
+
+### Observed Mathlib visible graph run (2026-12-17 JST)
+
+The pinned Mathlib v4.35.0 source and all eight package revisions were
+restored, using 896 existing official cache archives (553 already unpacked,
+343 unpacked in the successful preparation run, no new downloads).
+The successful cache preparation took 145.88 s after prior bounded
+attempts timed out. The complete graph runner exited 0 in 226.60 s
+(including pre/post inventory, compile and extraction); no per-root
+timing or RSS measurement was made. WSL2, Ryzen 7 3700X, pinned Lean
+4.35.0 eb6cafb7290e8bd5f2937522d8d804f58f02bafc.
+
+- [Results summary](results-closure-20261217.json): 19/19 visible graphs,
+  19/19 visible axiom agreement with Lean, 19/19 Lean axiom agreement
+  with the original baseline. No graph LIMIT/MISSING results.
+- 4,575 compiled artifacts, 748,181,161 bytes inventoried; before/after
+  inventories identical. The raw graph log and inventory are retained
+  locally under `target/mathlib-recovery/closure-v1`; their SHA-256
+  digests are in the committed summary. The local saved-run verifier
+  succeeded. Raw third-party declaration graphs/cache are not redistributed.
+- Visible graph size range 5–569 nodes and 7–4,868 categorized edges.
+  Required AddConstMap examples:
+
+| Declaration | Visible nodes | Edges | Lean axioms |
+|---|---:|---:|---|
+| AddConstMap | 12 | 26 | none |
+| AddConstMapClass | 17 | 42 | none |
+| AddConstMapClass.semiconj | 20 | 66 | none |
+| AddConstMapClass.map_const | 45 | 173 | none |
+| AddConstMapClass.map_const_add | 30 | 117 | none |
+| AddConstMapClass.map_add_nsmul | 445 | 3394 | propext, Quot.sound |
+| AddConstMapClass.map_sub_const | 569 | 4868 | propext, Quot.sound |
+| AddConstMapClass.map_add_zsmul | 503 | 4186 | propext, Quot.sound |
+
+
+This is actual execution against the pinned cached environment, not
+source-rebuilt/authenticated artifacts or complete semantic dependency
+closure. Agreement with Lean's axiom report is not proof of absence of
+hidden dependencies or forbidden semantic equivalents. All 17 theorem
+translations, meaning-preserving roundtrips and converted proof checks
+remain NOT_RUN. The 12-theorem acceptance target is unchanged.

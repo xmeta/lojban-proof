@@ -136,3 +136,26 @@ class ClosureTests(unittest.TestCase):
             (root / "link.olean").symlink_to(root / "B.olean")
             with self.assertRaises(ValueError):
                 cache_inventory(paths)
+
+
+    def test_cache_inventory_rejects_ancestor_links_and_bounds_all_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lib = root / "real" / "lib"
+            lib.mkdir(parents=True)
+            (lib / "a.olean").write_bytes(b"a")
+            (lib / "ignored").write_bytes(b"")
+            (lib / "sub").mkdir()
+            (lib / "sub" / "another.txt").write_bytes(b"")
+            expected = cache_inventory(str(lib))
+            self.assertEqual(cache_inventory(str(lib), max_entries=4), expected)
+            with self.assertRaises(ValueError):
+                cache_inventory(str(lib), max_entries=3)
+            alias = root / "alias"
+            alias.symlink_to(root / "real", target_is_directory=True)
+            for path in (alias / "lib", alias / "missing", root / "real" / ".." / "real" / "lib"):
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    cache_inventory(str(path))
+            (lib / "link").symlink_to(lib / "sub", target_is_directory=True)
+            with self.assertRaises(ValueError):
+                cache_inventory(str(lib))
