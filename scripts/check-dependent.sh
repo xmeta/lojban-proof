@@ -109,3 +109,21 @@ for line in 3 4 5 6; do
     grep -Ei "^tests/dependent/universe-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/universe-negative"
 done
 echo SYMBOLIC_UNIVERSE_LEAN_COMPARISON_PASSED
+
+
+# Explicit declaration-local level instantiation, compared without
+# specializing the Lean examples to a finite set of universe values.
+cargo test --locked --offline --test polymorphic
+"${lean[@]}" tests/dependent/polymorphic-positive.lean > "$tmp/poly-positive" 2>&1 || { cat "$tmp/poly-positive"; exit 1; }
+for name in scopedEval scopedEvalApply scopedId scopedZero scopedSucc scopedMax scopedIMax scopedSwap scopedNestedZero scopedBoth; do
+    printf "'%s' does not depend on any axioms\n" "$name"
+done > "$tmp/poly-expected"
+diff -u "$tmp/poly-expected" "$tmp/poly-positive"
+status=0
+"${lean[@]}" tests/dependent/polymorphic-negative.lean > "$tmp/poly-negative" 2>&1 || status=$?
+test "$status" = 1
+test "$(grep -c 'error:' "$tmp/poly-negative")" = 4
+for line in 6 7 8 9; do
+    grep -Ei "^tests/dependent/polymorphic-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/poly-negative"
+done
+echo DECLARATION_POLYMORPHISM_LEAN_COMPARISON_PASSED

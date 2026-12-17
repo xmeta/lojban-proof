@@ -50,7 +50,7 @@ integration, and explicit coverage/differential corpora. Homogeneous Eq,
 Refl and endpoint-dependent transport are available in the in-memory
 dependent arena (see dependent-core.md). LPCORE02/LPFLP102 support equality proof certificates; full proof-dependent J,
 equality-bearing library modules, structures, type classes,
-per-declaration universe instantiation and inductive eliminators required for
+shared surface integration and inductive eliminators required for
 #51 Mathlib remain incomplete. No Mathlib theorem is
 claimed converted or verified.
 
@@ -86,3 +86,9 @@ A separate experimental `universe::check` supports shared symbolic
 universe parameters in memory; it does not extend the shared surface
 IR or certificate formats. See dependent-core.md for the bounds and
 semantic level comparison.
+
+
+The separate `polymorphic::check` specialization API checks explicitly
+instantiated prior definitions in declaration-local universe scopes.
+It does not yet provide a shared surface IR, persistent certificates,
+or direct Mathlib conversion. See dependent-core.md.
