@@ -207,3 +207,92 @@ closure. Agreement with Lean's axiom report is not proof of absence of
 hidden dependencies or forbidden semantic equivalents. All 17 theorem
 translations, meaning-preserving roundtrips and converted proof checks
 remain NOT_RUN. The 12-theorem acceptance target is unchanged.
+
+## Experimental polymorphic equality IR (reference side only)
+
+The first typed interchange experiment covers the full elaborated types
+of the three fixed reflexive Function theorems (eval_apply, const_def,
+onFun_apply). It deliberately does not extend the native Rust kernel,
+FLP grammar or claim a Lojban translation. The fourth Function candidate
+(const_injective) requires additional constructs and remains outside this
+experiment. The fixed 17-theorem denominator is unchanged.
+
+`PolyIR.lean` has a closed set of term constructors: Sort, de Bruijn
+variable, allowlisted global with explicit universe arguments, Pi, Lam
+and application. The universe algebra preserves zero, successor, max,
+imax and indexed parameters. Binder annotations are preserved; cosmetic
+binder names are intentionally erased. The only allowed constants are
+Eq, Function.eval, Function.const and Function.onFun, resolved against
+the pinned environment. This is not arbitrary Lean source embedding.
+Unknown constants, unsupported expression constructors, open variables,
+universe metavariables and invalid indices/arity fail closed. Conversion
+is bounded to depth below 96, 4096 term/level visits and 16 universe
+parameters. JSON serialization is used only for a freshly generated
+bounded IR; the derived Lean JSON decoder is not a hardened parser for
+untrusted input. The converter is not a type checker.
+
+The experiment constructs a JSON record from the original type, decodes
+it, reconstructs the Lean Expr, checks structural IR roundtrip and Lean
+definitional equality, then constructs a new Eq.refl witness against
+the reconstructed type. It submits that witness to Lean's kernel against
+both reconstructed and original exact types, with their original universe
+parameters. It requires empty axiom reports and checks the visible
+dependency graph for the three original target names. A visible
+forbidden-name miss does not exclude hidden dependencies or arbitrary
+semantic equivalents. No source theorem proof body is copied.
+A successful result is REFERENCE_IR_REPROVED, not STATEMENT_ROUNDTRIP,
+LEAN_VERIFIED or DUAL_VERIFIED in the issue's Lojban conversion ledger.
+
+Run the core-only smoke (also in ordinary FLP CI):
+
+```sh
+python3 -B experiments/mathlib/run_poly_ir.py --smoke target/poly-ir-smoke-new
+```
+
+Run the three real Mathlib declarations with the prepared pinned cache:
+
+```sh
+python3 -B experiments/mathlib/run_poly_ir.py target/mathlib4 target/poly-ir-v1
+```
+
+The runner checks the pinned source/package environment and exact Lean
+revision, uses exclusive output directories and 240s per Lean stage,
+checks cache inventories before/after, validates the three fixed result
+rows, and records hashes. Raw logs and cache assets remain local.
+
+
+### Observed reference IR experiment (2026-12-17 JST)
+
+The fixed cached Mathlib environment was used on WSL2 with Lean 4.35.0.
+The complete runner exited 0 in 92.96 seconds, including both cache
+inventories and compilation. The 4,575 compiled artifact inventory
+(748,181,161 bytes) was unchanged and matched the earlier closure run.
+All three stages returned exit 0. The core-only smoke also passed
+using the same PolyIR source, including max/imax/succ and binder
+annotation checks, invalid indices, unknown constants, duplicate
+universe parameters, mutated universe and depth-limit rejection.
+
+| Declaration | Universe parameters | JSON IR bytes | Visible nodes | Axioms |
+|---|---:|---:|---:|---|
+| Function.eval_apply | 2 | 983 | 4 | none |
+| Function.const_def | 2 | 788 | 4 | none |
+| Function.onFun_apply | 3 | 1,465 | 4 | none |
+
+All three were REFERENCE_IR_REPROVED: the full original elaborated
+types, including universe polymorphism, roundtripped through the
+allowlisted IR and both the reconstructed and original types passed
+Lean kernel checking of the newly constructed reflexivity witness.
+Visible node counts include the fresh theorem. JSON byte counts are
+IR statement lengths, not proof or Lojban lengths. No upstream
+expression payloads are included in the published results.
+
+Evidence: [summary](results-poly-ir-20261217.json) and
+[raw result rows](results-poly-ir-20261217.log). The result rows are
+project-generated metadata, not third-party proofs; the recorded
+hashes and counts were locally rechecked before publication. The
+full cache inventory and process logs remain local. This is not
+independent execution or a source rebuild of the imported artifacts.
+The earlier baseline's three reference-side reproofs are not three
+additional distinct theorems; this experiment adds a structural
+roundtrip, not an increase in the Lojban success denominator.
+Lojban conversions still NOT_RUN 0/17; Rust verification not run.

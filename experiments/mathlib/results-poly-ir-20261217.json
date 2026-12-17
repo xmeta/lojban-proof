@@ -1,0 +1,88 @@
+{
+  "schema": "lojban-proof.reference-poly-ir.v1",
+  "lean_version": "Lean (version 4.35.0, x86_64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "packages": [
+    {
+      "name": "plausible",
+      "revision": "dfa4f38190d07c37e315953e08b90fe2d95b3c24",
+      "url": "https://github.com/leanprover-community/plausible"
+    },
+    {
+      "name": "LeanSearchClient",
+      "revision": "d6b4c7be5be75ec4917c873ac50c756dc1436372",
+      "url": "https://github.com/leanprover-community/LeanSearchClient"
+    },
+    {
+      "name": "importGraph",
+      "revision": "a41f0e9a4dea23188ea9cc1c41ac9f8bbafe0b93",
+      "url": "https://github.com/leanprover-community/import-graph"
+    },
+    {
+      "name": "proofwidgets",
+      "revision": "df72b022e558978a1c50264cfc4d7fec86fa8e04",
+      "url": "https://github.com/leanprover-community/ProofWidgets4"
+    },
+    {
+      "name": "aesop",
+      "revision": "4a174c490d8707121c4a9290800489f105d85e07",
+      "url": "https://github.com/leanprover-community/aesop"
+    },
+    {
+      "name": "Qq",
+      "revision": "dce0ad79c486cb1fb504af04f953c3466b0c6db8",
+      "url": "https://github.com/leanprover-community/quote4"
+    },
+    {
+      "name": "batteries",
+      "revision": "66e469188fe07963e5cf666c7d4433f45b8131c5",
+      "url": "https://github.com/leanprover-community/batteries"
+    },
+    {
+      "name": "Cli",
+      "revision": "c24fe6078c630e89b489bffe59b3e20ac30d12c8",
+      "url": "https://github.com/leanprover/lean4-cli"
+    }
+  ],
+  "manifest_sha256": "16c0f567f37b3b8fda21084bd7f664381b1726551fec843cd2c53c0709cd9b32",
+  "source_sha256": {
+    "PolyIR.lean": "f472a12969492f8931efbce19488f9c3740b8f30ef5f65b047b9c98f83112ec4",
+    "RecheckPolyIR.lean": "67ec2fec98fbf07131ae2c4d47d6a06990bae5e5f0910dc96417bfedc00d3221",
+    "ClosureAudit.lean": "0ac089a7e2817b0bc93f17c2c385a08d5de22594a4149cf2cf1fb585ad4d5372",
+    "run_poly_ir.py": "0ae940ac3882948b5a78f49c5a0cfbe6dfaa0c2d0924439045644bf2fd575162"
+  },
+  "raw_sha256": "d147e9911fc652f2bc66a2d5bb1ea1d5956523e3faa44a09733769106445c638",
+  "cache_inventory_sha256": "89989ae64749fc06aa6dd3499e86865463c254aeb525b0396bcbfb97fadbefdf",
+  "cache_files": 4575,
+  "cache_bytes": 748181161,
+  "rows": [
+    {
+      "axioms": [],
+      "ir_json_bytes": 983,
+      "level_parameters": 2,
+      "lojban_conversion": "NOT_RUN",
+      "name": "Function.eval_apply",
+      "status": "REFERENCE_IR_REPROVED",
+      "visible_nodes": 4
+    },
+    {
+      "axioms": [],
+      "ir_json_bytes": 788,
+      "level_parameters": 2,
+      "lojban_conversion": "NOT_RUN",
+      "name": "Function.const_def",
+      "status": "REFERENCE_IR_REPROVED",
+      "visible_nodes": 4
+    },
+    {
+      "axioms": [],
+      "ir_json_bytes": 1465,
+      "level_parameters": 3,
+      "lojban_conversion": "NOT_RUN",
+      "name": "Function.onFun_apply",
+      "status": "REFERENCE_IR_REPROVED",
+      "visible_nodes": 4
+    }
+  ],
+  "fixed_theorem_denominator": 17,
+  "lojban_conversion": "NOT_RUN"
+}

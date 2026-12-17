@@ -49,3 +49,5 @@ jobs:
         run: bash experiments/flp1/run.sh proof-peg
       - name: Execute visible-dependency graph smoke with pinned Lean
         run: python3 -B experiments/mathlib/run_closure.py --smoke "$RUNNER_TEMP/mathlib-closure-smoke"
+      - name: Execute polymorphic equality IR smoke with pinned Lean
+        run: python3 -B experiments/mathlib/run_poly_ir.py --smoke "$RUNNER_TEMP/mathlib-poly-ir-smoke"
