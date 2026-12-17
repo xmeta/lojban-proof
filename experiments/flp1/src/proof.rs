@@ -152,7 +152,7 @@ pub fn lean_candidate(doc: &Document, index: usize) -> Result<String> {
                 break;
             }
             Formula::Atom(_) => {
-                out.push_str("  first | assumption | solve_by_elim | exact True.intro\n");
+                out.push_str("  first | assumption | solve_by_elim | (subst_vars; assumption) | exact True.intro\n");
                 break;
             }
         }
@@ -311,23 +311,35 @@ impl Lower {
     // hypotheses. The bound is on scanned hypotheses, not just useful edges.
     // No history, quantified hypotheses, arbitrary predicates or proof search
     // results are added as edges.
-    fn equality(&mut self, start: Symbol, end: Symbol, hs: &[F]) -> R<Id> {
-        let domain = |sym| {
-            self.individuals
-                .iter()
-                .rev()
-                .find(|(s, _)| *s == sym)
-                .map(|(_, d)| *d)
-        };
-        let d = domain(start).ok_or(Verdict::Rejected)?;
-        if domain(end) != Some(d) {
+    fn individual_domain(&self, sym: Symbol) -> Option<Domain> {
+        self.individuals
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == sym)
+            .map(|(_, d)| *d)
+    }
+
+    fn typed_path(&self, start: Symbol, end: Symbol, hs: &[F]) -> R<(Domain, Vec<EqualityStep>)> {
+        let d = self.individual_domain(start).ok_or(Verdict::Rejected)?;
+        if self.individual_domain(end) != Some(d) {
             return Err(Verdict::Rejected);
         }
-        if start == end {
+        Ok((
+            d,
+            equality_path(start, end, hs, |s| self.individual_domain(s) == Some(d))?,
+        ))
+    }
+
+    fn equality(&mut self, start: Symbol, end: Symbol, hs: &[F]) -> R<Id> {
+        let (d, path) = self.typed_path(start, end, hs)?;
+        self.path_witness(start, d, path)
+    }
+
+    fn path_witness(&mut self, start: Symbol, d: Domain, path: Vec<EqualityStep>) -> R<Id> {
+        if path.is_empty() {
             let x = self.var(Slot::Sym(start))?;
             return self.add(Expr::Refl(x));
         }
-        let path = equality_path(start, end, hs, |s| domain(s) == Some(d))?;
         let mut witness = None;
         for step in path {
             let edge = self.var(Slot::Hyp(step.hyp))?;
@@ -365,6 +377,65 @@ impl Lower {
             });
         }
         witness.ok_or(Verdict::NotFound)
+    }
+    // Match only active atomic hypotheses with the identical resolved
+    // predicate and arity. Preflight every argument's typed graph path
+    // before allocating a witness: a failed match cannot fill the arena.
+    fn atom_by_equality(&mut self, goal: &Atom, hs: &[F]) -> R<Id> {
+        if hs.len() > MAX_DEPTH {
+            return Err(Verdict::Limit);
+        }
+        if goal.arguments.len() > 2 {
+            return Err(Verdict::Rejected);
+        }
+        for (i, h) in hs.iter().enumerate().rev() {
+            let Formula::Atom(source) = h.as_ref() else {
+                continue;
+            };
+            if source.predicate != goal.predicate || source.arguments.len() != goal.arguments.len()
+            {
+                continue;
+            }
+            let mut paths = Vec::new();
+            for (&a, &b) in source.arguments.iter().zip(&goal.arguments) {
+                match self.typed_path(a, b, hs) {
+                    Ok(path) => paths.push(path),
+                    Err(Verdict::NotFound) => break,
+                    Err(e) => return Err(e),
+                }
+            }
+            if paths.len() != goal.arguments.len() {
+                continue;
+            }
+            let mut witness = self.var(Slot::Hyp(i))?;
+            let mut args = source.arguments.clone();
+            for (position, (d, path)) in paths.into_iter().enumerate() {
+                if path.is_empty() {
+                    continue;
+                }
+                let eq = self.path_witness(args[position], d, path)?;
+                let domain = self.var(Slot::Domain(d))?;
+                self.scope.push(Slot::Anonymous);
+                let body = (|| {
+                    let mut p = self.var(Slot::Sym(goal.predicate))?;
+                    for (j, &arg) in args.iter().enumerate() {
+                        let x = if j == position {
+                            self.add(Expr::Var(0))?
+                        } else {
+                            self.var(Slot::Sym(arg))?
+                        };
+                        p = self.add(Expr::App(p, x))?;
+                    }
+                    Ok(p)
+                })();
+                self.scope.pop();
+                let motive = self.add(Expr::Lam(domain, body?))?;
+                witness = self.add(Expr::Transport(motive, witness, eq))?;
+                args[position] = goal.arguments[position];
+            }
+            return Ok(witness);
+        }
+        Err(Verdict::NotFound)
     }
     fn prove(&mut self, f: &F, hs: &mut Vec<F>, depth: usize) -> R<Id> {
         if depth >= MAX_DEPTH {
@@ -404,7 +475,7 @@ impl Lower {
             }
             Formula::Quant(Quantifier::Exists, _, _) => Err(Verdict::Unsupported),
             Formula::Equality(a, b) => self.equality(*a, *b, hs),
-            Formula::Atom(_) => Err(Verdict::NotFound),
+            Formula::Atom(a) => self.atom_by_equality(a, hs),
         }
     }
     fn wrap(&mut self, params: &[(Slot, Option<Ty>)], f: &F, proof: bool) -> R<Id> {

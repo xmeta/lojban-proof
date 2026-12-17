@@ -10,8 +10,8 @@ fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let mode = args
         .next()
-        .ok_or("expected demo, verify, verify-v2, lean, slice INDEX or slice-v2 INDEX")?;
-    let extended = mode == "verify-v2" || mode == "slice-v2";
+        .ok_or("expected demo, verify, verify-v2, lean, lean-v2, slice INDEX or slice-v2 INDEX")?;
+    let extended = mode == "verify-v2" || mode == "slice-v2" || mode == "lean-v2";
     let slice = if mode == "slice" || mode == "slice-v2" {
         let n = args.next().ok_or("expected declaration index")?;
         let n = n.to_str().ok_or("invalid declaration index")?;
@@ -51,8 +51,15 @@ fn run() -> Result<(), String> {
             .write_all(&bytes)
             .map_err(|e| e.to_string());
     }
-    if mode != "verify" && mode != "verify-v2" && mode != "lean" && slice.is_none() {
-        return Err("expected demo, verify, verify-v2, lean, slice INDEX or slice-v2 INDEX".into());
+    if mode != "verify"
+        && mode != "verify-v2"
+        && mode != "lean"
+        && mode != "lean-v2"
+        && slice.is_none()
+    {
+        return Err(
+            "expected demo, verify, verify-v2, lean, lean-v2, slice INDEX or slice-v2 INDEX".into(),
+        );
     }
     let max = if extended { MAX_BYTES_V2 } else { MAX_BYTES };
     let mut input = Vec::new();
@@ -73,7 +80,7 @@ fn run() -> Result<(), String> {
         std::io::stdout()
             .write_all(&bytes)
             .map_err(|e| e.to_string())?;
-    } else if mode == "lean" {
+    } else if mode == "lean" || mode == "lean-v2" {
         let source = v.lean_candidate().map_err(|e| format!("{e:?}"))?;
         std::io::stdout()
             .write_all(source.as_bytes())

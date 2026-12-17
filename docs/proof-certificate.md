@@ -277,9 +277,17 @@ bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs check-bound-certifica
 ```
 
 Standalone `proof_certificate verify-v2` and `slice-v2 INDEX` accept
-only LPCORE02 on stdin; the old modes retain LPCORE01. The legacy
-Lean candidate renderer does not render equality nodes, even in v2.
-FLP-1 independently generates and checks its Lean candidates, which
-are not a Lean check of the serialized native witness. Linked library
+only LPCORE02 on stdin; the old modes retain LPCORE01. The explicit `lean-v2` mode verifies LPCORE02 before rendering each
+stored expression structurally as Lean source: Eq, Eq.refl and Eq.rec
+with an endpoint-dependent motive. Generated binder names cannot
+capture the original de Bruijn variables. V2 uses transparent
+definitions, including proof-valued definitions, to preserve native
+delta reduction, and explicitly enables kernel checking. Existing
+v1 rendering is unchanged. The renderer does not execute Lean.
+The FLP-1 integration suite separately checks the rendered exact
+stored native witness using pinned Lean, an independent expected
+type and an empty axiom report; it does not replace that witness by
+a tactic proof. It is a bounded differential test, not a general
+mechanized equivalence of the two kernels. Linked library
 formats, finite-model artifacts and FLP-0 are unchanged and do not
 gain equality support. Full J and symbolic universes are not encoded.

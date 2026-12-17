@@ -164,8 +164,8 @@ hypothesis order, reverses edges by a checked transport of reflexivity,
 and composes the path with transport. The generated witness must pass
 the native kernel against the independently lowered goal. Quantified
 or compound hypotheses are not graph edges; earlier statements are not
-implicit assumptions. No predicate congruence, arbitrary rewriting,
-or equality saturation is implemented.
+implicit assumptions. Atomic predicate substitution is also supported (below). No arbitrary
+rewriting, function-valued surface terms, or equality saturation is implemented.
 
 The graph admits at most MAX_DEPTH (48) hypotheses and at most 97
 vertices, including the start. At most 97*48 hypothesis scans are
@@ -193,3 +193,31 @@ This is the first individual-equality surface fragment, not a
 translation of the polymorphic Mathlib Function statements or a
 claim about unrestricted Lojban semantics. Function-valued surface terms,
 dependent types and symbolic universe parameters remain future work.
+
+
+### Atomic predicate substitution and certificate replay
+
+For a unary or binary atomic goal, after exact hypothesis matching,
+the candidate generator considers explicit atomic hypotheses of the
+identical resolved predicate and arity in reverse hypothesis order.
+Every argument must be identical or connected by a same-domain
+equality path. All argument paths are checked for a candidate before
+allocating any witness nodes; disconnected candidates are skipped.
+Each changed argument position is transported in turn, holding the
+other positions fixed, even when the original arguments repeat.
+The result is checked against the independently lowered goal.
+Quantified/compound hypotheses, earlier statements, other predicates
+and disconnected arguments are not silently accepted. With the
+existing cap of 48 hypotheses and at most two arguments, path
+preflight makes at most 96 graph searches (each at most 4656
+hypothesis scans with bounded membership checks). Arena and kernel
+limits remain in force. This is bounded atomic substitution, not
+arbitrary rewriting or general function congruence.
+
+The integration suite checks unary and binary substitution in Rust
+and Lean. It also exports LPFLP102, verifies the bound certificate
+in another process, extracts the exact checked LPCORE02 witness,
+renders it using `proof_certificate lean-v2`, and checks it with
+the pinned Lean kernel against an independently written expected
+type and empty axiom audit. This replay is distinct from the
+surface-generated tactic proof.
