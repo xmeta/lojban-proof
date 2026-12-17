@@ -46,9 +46,11 @@ The [LPCORE01 certificate](proof-certificate.md) adds canonical structural
 serialization and a shared Lean renderer for checked declarations.
 Remaining #42 work includes source-occurrence maps, profile-level mappings,
 canonical serialization, common Lean elaboration/rendering, interactive
-integration, and explicit coverage/differential corpora. Equality,
-structures, type classes, universe polymorphism and inductive eliminators
-required for #51 Mathlib are not implemented here. No Mathlib theorem is
+integration, and explicit coverage/differential corpora. Homogeneous Eq formation and Refl introduction are now available in
+the in-memory dependent arena (see dependent-core.md); equality
+elimination, equality-bearing certificates/modules, structures, type
+classes, universe polymorphism and inductive eliminators required for
+#51 Mathlib remain incomplete. No Mathlib theorem is
 claimed converted or verified.
 
 ## FLP-0 goal occurrence trace (v1)

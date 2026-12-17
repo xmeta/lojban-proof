@@ -32,9 +32,12 @@ impl Arena {
             return Err(Error::Limit);
         }
         match node {
-            Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) if a >= id || b >= id => {
+            Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) | Expr::Eq(a, b)
+                if a >= id || b >= id =>
+            {
                 return Err(Error::Malformed);
             }
+            Expr::Refl(a) if a >= id => return Err(Error::Malformed),
             _ => {}
         }
         self.nodes.push(node);

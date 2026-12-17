@@ -14,7 +14,7 @@ authority; a complete successful parse is necessary but not sufficient.
 | `go'i`, `go'e`, `go'i xi n` | Previous main bridi at offsets 1, 2, n>0; fully resolved earlier proposition only. Embedded bridi uses the same main history. No implicit proof reuse. |
 | `go'a`, `go'u`, `go'o`, `nei`, `no'a` | Rejected: this profile supplies no deterministic finite meaning. |
 | `lo du'u P kei cu nibli lo du'u Q kei` | Explicit implication as in FLP-0. |
-| `x cu du y` | Homogeneous identity of two explicitly typed individual references in the same domain. Lean Eq; native proof/countermodel backend unsupported. |
+| `x cu du y` | Homogeneous identity of two explicitly typed individual references in the same domain. Lean Eq and native Eq/Refl; native proof search is limited to reflexivity and existing hypotheses, artifacts/countermodels unsupported. |
 | Other syntax | Fail closed (including tense, negation, `ra'o`, quotations, implicit quantification, ambiguous scope, additional places and nondecimal subscripts). |
 
 The explicit type environment is TSV (name, index or `-`, ordered
@@ -85,8 +85,9 @@ The runner builds with locked offline dependencies, checks the PEG commit
 and checksum, runs tests, and invokes installed Lean 4.35.0. Lean must
 exit 0 with exactly the empty axiom dependency report. The Rust
 dependent kernel checks generated Pi/lambda terms in the shared
-forall/implication subset; existential and equality statements are explicitly
-Rust-unsupported, not certified by Rust. Search is intentionally bounded
+forall/implication/reflexivity subset; existentials remain explicitly
+Rust-unsupported. Native equality search is incomplete; equality-bearing
+proof certificates and countermodels remain unsupported. Search is intentionally bounded
 and incomplete; a failure to find a proof is not a disproof. The raw
 Lean emission is a candidate, not verification. The combined verifier reads
 one bounded regular environment file and elaborates once; both backends use
@@ -122,9 +123,9 @@ bash experiments/flp1/run.sh target/peg explain-ir target/goal-env 0 "lo du'u ko
 The selected statement is lowered by the same function used to compare
 bound certificates. Rust checks that the closed goal has type Prop.
 No proof is synthesized and no Lean process runs. A well-formed goal may
-be unprovable. Existentials return IR_UNSUPPORTED_EXISTS and equality
-returns IR_UNSUPPORTED_EQUALITY with exit 3 (the first unsupported
-construct encountered is reported).
+be unprovable. Existentials return IR_UNSUPPORTED_EXISTS with exit 3.
+Equality-bearing goals use FLP-1/v2 with an additional Eq node tag
+(two backward child IDs); existing equality-free traces remain FLP-1/v1.
 
 [TSV v1](../experiments/flp1/goal-v1.tsv) starts with FLP-1/v1, statement
 index, half-open source byte range and root ID. Reference rows give the
@@ -135,7 +136,7 @@ The trace includes environment binders. Retain the exact input environment
 and source for interpretation. Spans identify statements and references,
 not every subexpression. IDs are local to this lowering.
 
-### Homogeneous equality (Lean reference backend)
+### Homogeneous equality (Lean and limited native backend)
 
 `ro da zo'u da cu du da`, with explicit metadata `da	-	A`, elaborates
 to `∀ (b0 : A), b0 = b0`. The profile accepts bare `du` only with
@@ -152,12 +153,19 @@ preserves both ordered operand identities and binder scopes.
 Lean proof generation tries reflexivity, existing assumptions and
 bounded symmetry/transitivity search; Lean checks the actual candidate
 and audits axioms. Failure to synthesize a proof is not a refutation.
-The native backend has no Eq constructor or checked eliminator yet:
-the formula lowers to UnsupportedEquality, never a fabricated
-uninterpreted predicate, native certificate, or countermodel. The
-combined verifier reports RUST_UNSUPPORTED separately from LEAN_VERIFIED.
-The existing shared IR and certificate formats are unchanged.
+The native dependent kernel checks Eq formation and Refl introduction,
+with no general equality eliminator or additional reduction rules.
+The bounded native candidate generator proves reflexive goals and
+matches explicitly introduced equality hypotheses; different endpoints
+without a matching hypothesis return NotFound (not a refutation).
+Symmetry and transitivity are still Lean-only candidate strategies.
+The combined verifier reports RUST_VERIFIED or RUST_NOT_FOUND separately
+from LEAN_VERIFIED. The independent native goal trace also checks the
+proposition without proving it. Equality-bearing legacy certificates
+and countermodels return UnsupportedEquality before serialization or
+verification, including when earlier statements are explicit model
+hypotheses; no new binary tag is assigned in an old format.
 This is the first individual-equality surface fragment, not a
 translation of the polymorphic Mathlib Function statements or a
-claim about unrestricted Lojban semantics. Function-valued terms,
+claim about unrestricted Lojban semantics. Function-valued surface terms,
 dependent types and symbolic universe parameters remain future work.

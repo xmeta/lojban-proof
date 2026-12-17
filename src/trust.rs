@@ -123,7 +123,10 @@ pub fn audit(nodes: &[Expr], declarations: &[Declaration]) -> Result<Report, Err
             seen[id] = ordinal;
             match nodes[id] {
                 Expr::Global(g) => direct.push(g),
-                Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) => stack.extend([a, b]),
+                Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) | Expr::Eq(a, b) => {
+                    stack.extend([a, b])
+                }
+                Expr::Refl(a) => stack.push(a),
                 Expr::Sort(_) | Expr::Var(_) => {}
             }
         }
@@ -220,9 +223,15 @@ pub fn remove(
         }
     }
     for id in (0..nodes.len()).rev() {
-        if let (true, Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b)) = (live[id], nodes[id]) {
-            live[a] = true;
-            live[b] = true;
+        if live[id] {
+            match nodes[id] {
+                Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) | Expr::Eq(a, b) => {
+                    live[a] = true;
+                    live[b] = true;
+                }
+                Expr::Refl(a) => live[a] = true,
+                _ => {}
+            }
         }
     }
     let mut map = vec![usize::MAX; nodes.len()];
@@ -238,6 +247,8 @@ pub fn remove(
             Expr::Pi(a, b) => Expr::Pi(map[a], map[b]),
             Expr::Lam(a, b) => Expr::Lam(map[a], map[b]),
             Expr::App(a, b) => Expr::App(map[a], map[b]),
+            Expr::Eq(a, b) => Expr::Eq(map[a], map[b]),
+            Expr::Refl(a) => Expr::Refl(map[a]),
             leaf => leaf,
         });
     }
