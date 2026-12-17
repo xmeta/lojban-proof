@@ -28,36 +28,85 @@ def run_stage(command, cwd, env, out, name, seconds):
     require(code == 0, f"{name} failed ({code}); see {out}")
 
 
+def object_fields(value, fields, label):
+    require(type(value) is dict and set(value) == set(fields), f"{label} fields")
+
+
+def name(value):
+    return type(value) is str and bool(value) and "\x00" not in value
+
+
+def name_list(value, label):
+    require(type(value) is list and all(name(v) for v in value), f"{label} names")
+    require(len(value) == len(set(value)), f"{label} duplicate names")
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def reject_constant(value):
+    raise ValueError(f"non-JSON numeric constant: {value}")
+
+
+def decode_row(text):
+    return json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
 def validate_graph(row):
-    """Check serialized counts, membership and reachability; not a kernel."""
+    """Strict diagnostic record validation, not a kernel or authentication."""
+    object_fields(row, ("name", "lean_axioms", "result"), "row")
+    require(name(row["name"]), "root name")
+    name_list(row["lean_axioms"], "Lean axioms")
     result = row["result"]
-    status = result["status"]
+    require(type(result) is dict, "result object")
+    status = result.get("status")
     require(status in ("VISIBLE_GRAPH", "LIMIT", "MISSING"), "unknown graph status")
-    require(isinstance(row["lean_axioms"], list), "missing reference axioms")
-    if status != "VISIBLE_GRAPH":
-        require("graph" not in result and "axioms_agree" not in result, "partial graph accepted")
-        if status == "MISSING":
-            require(isinstance(result["missing"], str) and result["missing"], "missing name")
+    if status == "LIMIT":
+        object_fields(result, ("status",), "limit result")
         return
+    if status == "MISSING":
+        object_fields(result, ("status", "missing"), "missing result")
+        require(name(result["missing"]), "missing name")
+        return
+    object_fields(result, ("status", "graph", "axioms_agree"), "visible result")
+    require(type(result["axioms_agree"]) is bool, "axiom agreement type")
     graph = result["graph"]
+    object_fields(graph, ("nodes", "edges", "rows", "visible_axioms"), "graph")
+    name_list(graph["visible_axioms"], "visible axioms")
     rows = graph["rows"]
-    require(1 <= len(rows) <= 4096 and graph["nodes"] == len(rows), "node count")
-    names = {r["name"] for r in rows}
-    require(len(names) == len(rows) and rows[0]["name"] == row["name"], "root/name identity")
+    require(type(rows) is list and 1 <= len(rows) <= 4096, "row count")
+    require(type(graph["nodes"]) is int and graph["nodes"] == len(rows), "node count")
+    require(type(graph["edges"]) is int and 0 <= graph["edges"] <= 65536, "edge bound")
     adjacency = {}
+    axioms = set()
     count = 0
     for r in rows:
+        object_fields(r, ("name", "type_refs", "value_refs", "constructor_refs",
+                          "has_value", "is_axiom"), "declaration")
+        require(name(r["name"]) and r["name"] not in adjacency, "declaration name")
         refs = []
         for key in ("type_refs", "value_refs", "constructor_refs"):
             part = r[key]
-            require(isinstance(part, list) and len(set(part)) == len(part), "duplicate edges")
+            name_list(part, key)
             refs.extend(part)
-        require(set(refs) <= names, "dangling edge")
         require(type(r["has_value"]) is bool and type(r["is_axiom"]) is bool, "row flags")
         require(r["has_value"] or not r["value_refs"], "value flag")
+        require(not (r["has_value"] and r["constructor_refs"]), "constructor/value flags")
+        if r["is_axiom"]:
+            require(not r["has_value"] and not r["constructor_refs"], "axiom flags")
+            axioms.add(r["name"])
         adjacency[r["name"]] = refs
         count += len(refs)
-    require(count == graph["edges"] and count <= 65536, "edge count")
+        require(count <= graph["edges"], "edge count")
+    require(count == graph["edges"], "edge count")
+    names = set(adjacency)
+    require(rows[0]["name"] == row["name"], "root identity")
+    require(all(set(refs) <= names for refs in adjacency.values()), "dangling edge")
     seen = {row["name"]}
     pending = [row["name"]]
     while pending:
@@ -66,7 +115,6 @@ def validate_graph(row):
                 seen.add(ref)
                 pending.append(ref)
     require(seen == names, "unreachable rows")
-    axioms = {r["name"] for r in rows if r["is_axiom"]}
     require(axioms == set(graph["visible_axioms"]), "visible axiom mismatch")
     require(result["axioms_agree"] is (axioms == set(row["lean_axioms"])), "axiom agreement flag")
 
@@ -77,7 +125,7 @@ def require_pinned_version(version):
 
 
 def read_rows(raw):
-    return [json.loads(line.removeprefix("LP_CLOSURE "))
+    return [decode_row(line.removeprefix("LP_CLOSURE "))
             for line in raw.read_text(encoding="utf-8").splitlines()
             if line.startswith("LP_CLOSURE ")]
 
@@ -101,6 +149,50 @@ def smoke(out):
     print("LP_CLOSURE_SMOKE_OK; serialized graph validated")
 
 
+# Record a bounded inventory of compiled artifacts in the configured
+# Mathlib/package search roots, not an assertion of the exact file read set.
+MAX_CACHE_FILES = 50000
+MAX_CACHE_BYTES = 16 * 1024**3
+
+
+def cache_inventory(lean_path, max_files=MAX_CACHE_FILES, max_bytes=MAX_CACHE_BYTES):
+    roots = []
+    count = total = 0
+    for index, directory in enumerate(lean_path.split(os.pathsep)):
+        root = Path(directory)
+        require(root.is_absolute() and not root.is_symlink(), "cache root")
+        entries = []
+        def fail(error):
+            raise error
+        for current, dirs, files in os.walk(root, onerror=fail, followlinks=False) if root.exists() else ():
+            dirs.sort()
+            files.sort()
+            for child in dirs:
+                require(not (Path(current) / child).is_symlink(), "symlink cache directory")
+            for child in files:
+                path = Path(current) / child
+                if not (child.endswith((".olean", ".olean.private", ".olean.server", ".ilean", ".ir"))):
+                    continue
+                require(not path.is_symlink() and path.is_file(), "nonregular cache artifact")
+                count += 1
+                require(count <= max_files, "cache file limit")
+                digest = hashlib.sha256()
+                size = 0
+                with path.open("rb") as src:
+                    while chunk := src.read(1024 * 1024):
+                        size += len(chunk)
+                        total += len(chunk)
+                        require(total <= max_bytes, "cache byte limit")
+                        digest.update(chunk)
+                entries.append({"path": path.relative_to(root).as_posix(),
+                                "bytes": size, "sha256": digest.hexdigest()})
+        roots.append({"index": index, "present": root.is_dir(),
+                      "files": sorted(entries, key=lambda e: e["path"])})
+    require(count > 0, "empty cache inventory")
+    return {"schema": "lojban-proof.cache-inventory.v1", "files": count,
+            "bytes": total, "roots": roots}
+
+
 def run(root, out):
     _, packages, lean, version, lean_path = check_environment(root)
     require_pinned_version(version)
@@ -108,9 +200,13 @@ def run(root, out):
     env = {**os.environ, "LEAN_PATH": os.pathsep.join((str(out), lean_path))}
     audit = HERE / "ClosureAudit.lean"
     extract = HERE / "ExtractClosure.lean"
+    inventory = cache_inventory(lean_path)
+    inventory_path = out / "cache-inventory.json"
+    inventory_path.write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
     run_stage([lean, "--root=" + str(HERE), "-o", str(out / "ClosureAudit.olean"), str(audit)],
               root, env, out, "compile", 180)
     run_stage([lean, str(extract)], root, env, out, "extract", 180)
+    require(cache_inventory(lean_path) == inventory, "cache inventory changed during extraction")
     raw = out / "extract.log"
     rows = read_rows(raw)
     require(tuple(r["name"] for r in rows) == NAMES, "fixed corpus rows")
@@ -125,6 +221,10 @@ def run(root, out):
         "audit_sha256": digest(audit),
         "extract_sha256": digest(extract),
         "raw_sha256": digest(raw),
+        "cache_inventory_sha256": digest(inventory_path),
+        "cache_files": inventory["files"],
+        "cache_bytes": inventory["bytes"],
+        "runner_sha256": digest(Path(__file__)),
         "rows": [{
             "name": r["name"], "lean_axioms": r["lean_axioms"],
             "status": r["result"]["status"],
