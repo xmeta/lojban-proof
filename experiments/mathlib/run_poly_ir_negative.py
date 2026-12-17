@@ -35,7 +35,12 @@ MUTATION_SEQUENCE = (
 )
 EXPECTED_TARGETS = 4
 EXPECTED_MUTATIONS = 21
-ROW_FIELDS = ("target", "mutation", "status", "lojban_conversion")
+ROW_FIELDS = ("target", "mutation", "status", "category", "reason", "lojban_conversion")
+TYPE_ERRORS = {"funExpected", "typeExpected", "letTypeMismatch",
+               "exprTypeMismatch", "appTypeMismatch"}
+CATEGORIES = {"ILL_TYPED": TYPE_ERRORS,
+              "WELL_TYPED_NONCONVERTIBLE": {"declTypeMismatch"},
+              "WELL_TYPED_NON_PROP": {"thmTypeIsNotProp"}}
 
 
 def expected_pairs():
@@ -44,37 +49,51 @@ def expected_pairs():
             for mutation in mutations]
 
 
+def expected_sequence():
+    return [(target, mutation)
+            for target, mutations in MUTATION_SEQUENCE
+            for mutation in ("identity_control", *mutations)]
+
+
 def validate_rows(rows):
     require(type(rows) is list, "negative rows")
-    require(len(rows) == EXPECTED_MUTATIONS, "negative mutation count")
-    pairs = expected_pairs()
-    require(len(pairs) == EXPECTED_MUTATIONS, "fixed mutation sequence")
-    for row, (target, mutation) in zip(rows, pairs):
+    require(len(rows) == EXPECTED_TARGETS + EXPECTED_MUTATIONS, "row count")
+    for row, (target, mutation) in zip(rows, expected_sequence()):
         object_fields(row, ROW_FIELDS, "negative row")
         require(row["target"] == target, "negative target order")
         require(row["mutation"] == mutation, "negative mutation order")
-        require(row["status"] == "LEAN_KERNEL_REJECTED", "rejection status")
         require(row["lojban_conversion"] == "NOT_RUN", "conversion status")
+        if mutation == "identity_control":
+            require(row["status"] == "LEAN_KERNEL_ACCEPTED" and
+                    row["category"] == "POSITIVE_CONTROL" and
+                    row["reason"] == "none", "positive control status")
+        else:
+            require(row["status"] == "LEAN_KERNEL_REJECTED", "rejection status")
+            category = row["category"]
+            reason = row["reason"]
+            require(type(category) is str and category in CATEGORIES and
+                    type(reason) is str and reason in CATEGORIES[category],
+                    "typed rejection category/reason")
     return {
-        "targets": len({row["target"] for row in rows}),
-        "mutations": len(rows),
-        "rejected": sum(row["status"] == "LEAN_KERNEL_REJECTED"
-                        for row in rows),
+        "targets": EXPECTED_TARGETS,
+        "controls": EXPECTED_TARGETS,
+        "mutations": EXPECTED_MUTATIONS,
+        "rejected": EXPECTED_MUTATIONS,
+        "categories": {category: sum(row["category"] == category for row in rows)
+                       for category in CATEGORIES},
     }
 
 
 def parse_log(path):
-    rows = []
-    markers = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("LP_POLY_IR_NEGATIVE "):
-            rows.append(decode_row(line.removeprefix("LP_POLY_IR_NEGATIVE ")))
-        elif line.startswith("LP_POLY_IR_NEGATIVE_OK"):
-            markers.append(line)
-        else:
-            raise ValueError("unexpected negative log line")
-    require(markers == [f"LP_POLY_IR_NEGATIVE_OK {EXPECTED_MUTATIONS}"],
+    lines = path.read_text(encoding="utf-8").splitlines()
+    require(bool(lines) and lines[-1] ==
+            f"LP_POLY_IR_NEGATIVE_OK {EXPECTED_MUTATIONS}",
             "negative completion marker")
+    rows = []
+    for line in lines[:-1]:
+        require(line.startswith("LP_POLY_IR_NEGATIVE "), "unexpected negative log line")
+        rows.append(decode_row(line.removeprefix("LP_POLY_IR_NEGATIVE ")))
+    validate_rows(rows)
     return rows
 
 
@@ -99,7 +118,7 @@ def run(root, out):
     rows = parse_log(raw)
     counts = validate_rows(rows)
     summary = {
-        "schema": "lojban-proof.reference-poly-ir-negative.v1",
+        "schema": "lojban-proof.reference-poly-ir-negative.v2",
         "lean_version": version,
         "packages": packages,
         "manifest_sha256": sha(MANIFEST),
@@ -110,6 +129,8 @@ def run(root, out):
         "cache_bytes": inventory["bytes"],
         "rows": rows,
         "targets": counts["targets"],
+        "controls": counts["controls"],
+        "categories": counts["categories"],
         "mutations": counts["mutations"],
         "rejected": counts["rejected"],
         "fixed_theorem_denominator": 17,

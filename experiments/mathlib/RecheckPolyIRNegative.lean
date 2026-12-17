@@ -230,6 +230,25 @@ def mutantsFor (n : Name) (base : PTerm) : TermElabM (List (String × PTerm)) :=
             specialization, universeChange]
   | _ => throwError "unexpected target {n}"
 
+-- Only typed kernel diagnostics count. Resource exhaustion, unknown
+-- declarations, malformed open expressions, and generic/internal errors
+-- fail the experiment instead of satisfying a negative test.
+def rejectionReason : Lean.Kernel.Exception → Option String
+  | .declTypeMismatch .. => some "declTypeMismatch"
+  | .funExpected .. => some "funExpected"
+  | .typeExpected .. => some "typeExpected"
+  | .letTypeMismatch .. => some "letTypeMismatch"
+  | .exprTypeMismatch .. => some "exprTypeMismatch"
+  | .appTypeMismatch .. => some "appTypeMismatch"
+  | .thmTypeIsNotProp .. => some "thmTypeIsNotProp"
+  | _ => none
+
+def requireRejection (n : Name) (label : String)
+    (e : Lean.Kernel.Exception) : TermElabM String :=
+  match rejectionReason e with
+  | some reason => pure reason
+  | none => throwError "unexpected kernel exception for {n}/{label}; not a negative-test success"
+
 def checkTarget (n : Name) : TermElabM (List Json) := do
   let env ← getEnv
   let some info := env.find? n | throwError "missing target {n}"
@@ -249,8 +268,15 @@ def checkTarget (n : Name) : TermElabM (List Json) := do
   | .error _ => throwError "positive conversion witness rejected for {n}"
   | .ok _ => pure ()
 
+  let control := Json.mkObj [
+    ("target", toJson n.toString),
+    ("mutation", toJson "identity_control"),
+    ("status", toJson "LEAN_KERNEL_ACCEPTED"),
+    ("category", toJson "POSITIVE_CONTROL"),
+    ("reason", toJson "none"),
+    ("lojban_conversion", toJson "NOT_RUN")]
   let mutants ← mutantsFor n base
-  let mut rows : List Json := []
+  let mut rows : List Json := [control]
   for (label, mutant) in mutants do
     if mutant == base then
       throwError "mutation {label} did not change target {n}"
@@ -259,16 +285,40 @@ def checkTarget (n : Name) : TermElabM (List Json) := do
       | .error e => throwError "mutated IR failed to decode for {n}/{label}: {e}"
     let badType ← mkArrow restored bad
     let declName := Name.mkSimple s!"LojbanProofPolyNegativeBad_{n}_{label}"
-    match Lean.Kernel.Environment.addDecl kernelEnv opts (.thmDecl {
+    -- Check the mutated arrow's well-formedness separately, using a
+    -- scratch axiom declaration. Its returned environment is discarded;
+    -- the proof test always uses the original kernelEnv, not the scratch
+    -- environment. No axiom is added to the live environment.
+    let typeResult := Lean.Kernel.Environment.addDecl kernelEnv opts (.axiomDecl {
+      name := Name.mkSimple s!"LojbanProofPolyNegativeType_{n}_{label}",
+      levelParams := info.levelParams, type := badType, isUnsafe := false })
+    let (category, typeReason) ← match typeResult with
+      | .ok _ => pure ("WELL_TYPED", "none")
+      | .error e => do
+        let reason ← requireRejection n (label ++ "/type") e
+        unless ["funExpected", "typeExpected", "letTypeMismatch", "exprTypeMismatch",
+            "appTypeMismatch"].contains reason do
+          throwError "unexpected type-check category for {n}/{label}: {reason}"
+        pure ("ILL_TYPED", reason)
+    let reason ← match Lean.Kernel.Environment.addDecl kernelEnv opts (.thmDecl {
         name := declName, levelParams := info.levelParams,
         type := badType, value := witness }) with
-    | .ok _ =>
-        throwError "Lean kernel accepted mutated type {n}/{label}"
-    | .error _ => pure ()
+      | .ok _ => throwError "Lean kernel accepted mutated type {n}/{label}"
+      | .error e => requireRejection n label e
+    let finalCategory ←
+      if category == "ILL_TYPED" then do
+        unless reason == typeReason do
+          throwError "inconsistent type rejection for {n}/{label}: {typeReason} vs {reason}"
+        pure "ILL_TYPED"
+      else if reason == "declTypeMismatch" then pure "WELL_TYPED_NONCONVERTIBLE"
+      else if reason == "thmTypeIsNotProp" then pure "WELL_TYPED_NON_PROP"
+      else throwError "unexpected identity rejection for {n}/{label}: {reason}"
     rows := rows ++ [Json.mkObj [
       ("target", toJson n.toString),
       ("mutation", toJson label),
       ("status", toJson "LEAN_KERNEL_REJECTED"),
+      ("category", toJson finalCategory),
+      ("reason", toJson reason),
       ("lojban_conversion", toJson "NOT_RUN")]]
   pure rows
 
@@ -284,4 +334,4 @@ run_cmd do
     rows := rows ++ targetRows
   for row in rows do
     IO.println ("LP_POLY_IR_NEGATIVE " ++ row.compress)
-  IO.println ("LP_POLY_IR_NEGATIVE_OK " ++ toString rows.length)
+  IO.println ("LP_POLY_IR_NEGATIVE_OK " ++ toString (rows.length - 4))

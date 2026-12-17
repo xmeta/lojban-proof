@@ -359,3 +359,34 @@ record. It fails if the commit or tree is missing, including in a shallow
 clone. The Proof checks workflow now checks out full history for this
 check. It checks Git object consistency only, not authentication of saved
 evidence or independent Mathlib execution.
+
+### Reference PolyIR negative-kernel experiment
+
+Use a prepared, clean, pinned Mathlib checkout with the compiled cache
+already available. No dependency acquisition is performed by this runner.
+From the repository root:
+
+```sh
+ELAN_TOOLCHAIN=leanprover/lean4:v4.35.0 python3 -B \
+  experiments/mathlib/run_poly_ir_negative.py \
+  /path/to/mathlib4 target/poly-ir-negative-new
+```
+
+The output directory must not exist. The runner checks the pinned source,
+package and Lean identities, inventories the compiled cache before and
+after, and bounds compilation/execution to 240 seconds per stage. It
+requires exactly four successful identity-conversion controls followed by
+the respective fixed mutation rows (21 in total). For each mutation a
+scratch kernel environment checks the mutated arrow type first; the
+returned environment is discarded, never used for the proof test. The
+original kernel environment checks the identity witness against the
+mutated type. Only explicitly recognized typed kernel diagnostics count
+as rejection. Resource, interruption and unexpected internal failures
+abort the run. Rows distinguish ill-typed statements, well-typed but
+nonconvertible statements, and well-typed non-propositions. The final
+marker, ordered unique rows and typed rejection categories are validated
+before writing the summary. Source, raw log and inventory hashes are
+recorded; this is not source-build authentication or a conversion result.
+Routine CI runs Python validation tests, not this prepared-Mathlib suite.
+The local raw log and summary are project-generated diagnostic metadata;
+compiled Mathlib artifacts and full cache inventory stay local.

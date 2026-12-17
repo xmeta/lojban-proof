@@ -5,15 +5,19 @@ import tempfile
 import unittest
 
 from run_poly_ir_negative import (EXPECTED_MUTATIONS, EXPECTED_TARGETS,
-                                  MUTATION_SEQUENCE, expected_pairs, parse_log,
+                                  MUTATION_SEQUENCE, expected_sequence, parse_log,
                                   validate_rows)
 
 
 def fixture():
     return [{"target": target, "mutation": mutation,
-             "status": "LEAN_KERNEL_REJECTED",
+             "status": "LEAN_KERNEL_ACCEPTED" if mutation == "identity_control"
+                       else "LEAN_KERNEL_REJECTED",
+             "category": "POSITIVE_CONTROL" if mutation == "identity_control"
+                         else "WELL_TYPED_NONCONVERTIBLE",
+             "reason": "none" if mutation == "identity_control" else "declTypeMismatch",
              "lojban_conversion": "NOT_RUN"}
-            for target, mutation in expected_pairs()]
+            for target, mutation in expected_sequence()]
 
 
 class PolyIRNegativeTests(unittest.TestCase):
@@ -23,8 +27,10 @@ class PolyIRNegativeTests(unittest.TestCase):
         self.assertEqual([len(m) for _, m in MUTATION_SEQUENCE],
                          [5, 5, 5, 6])
         counts = validate_rows(fixture())
-        self.assertEqual(counts, {"targets": 4, "mutations": 21,
-                                  "rejected": 21})
+        self.assertEqual(counts, {"targets": 4, "controls": 4, "mutations": 21,
+                                  "rejected": 21, "categories": {
+                                      "ILL_TYPED": 0, "WELL_TYPED_NONCONVERTIBLE": 21,
+                                      "WELL_TYPED_NON_PROP": 0}})
 
     def test_reject_changed_negative_claims(self):
         for mutate in (
@@ -33,7 +39,12 @@ class PolyIRNegativeTests(unittest.TestCase):
             lambda r: r.reverse(),
             lambda r: r[0].update(target="Function.other"),
             lambda r: r[0].update(mutation="other"),
-            lambda r: r[0].update(status="LEAN_KERNEL_ACCEPTED"),
+            lambda r: r[0].update(status="LEAN_KERNEL_REJECTED"),
+            lambda r: r[1].update(status="LEAN_KERNEL_ACCEPTED"),
+            lambda r: r[1].update(reason="deterministicTimeout"),
+            lambda r: r[1].update(reason="excessiveMemory"),
+            lambda r: r[1].update(reason="other"),
+            lambda r: r[1].update(category="ILL_TYPED"),
             lambda r: r[0].update(lojban_conversion="VERIFIED"),
             lambda r: r[0].update(extra="unexpected"),
             lambda r: r[0].pop("status"),
@@ -66,7 +77,8 @@ class PolyIRNegativeTests(unittest.TestCase):
                 with self.subTest(lines=bad), self.assertRaises(ValueError):
                     parse_log(path)
             path.write_text("LP_POLY_IR_NEGATIVE_OK 21\n", encoding="utf-8")
-            self.assertEqual(parse_log(path), [])
+            with self.assertRaises(ValueError):
+                parse_log(path)
 
 
 if __name__ == "__main__":
