@@ -30,14 +30,17 @@ successor. There is no cumulativity.
   inferred type of its closed value converts to that declaration in D.
 
 Conversion compares weak head normal forms recursively under binders and
-in applications and the corresponding Eq/Refl operands. Neither Eq
-nor Refl introduces a binder. It uses beta reduction and unfolds prior definitions.
+in applications and the corresponding Eq/Refl/Transport operands. None of
+these constructors introduces a binder. It uses beta reduction, unfolds
+prior definitions, and reduces transport over reflexivity.
 It omits eta and proof irrelevance, so some Lean terms can be rejected.
 No general equivalence with Lean is claimed. Equality is homogeneous and
-its common type is inferred, not caller-asserted. No equality elimination,
-proof irrelevance, congruence proof constructor or function extensionality
-is added. Equality formation and reflexivity use the existing charged
-inference, sort and conversion calls; limits are still inconclusive.
+its common type is inferred, not caller-asserted. A restricted
+endpoint-dependent equality eliminator is available (below).
+Full proof-dependent J, proof irrelevance, a general congruence proof
+constructor and function extensionality are not added. Equality formation,
+reflexivity and transport use the existing charged inference, sort and
+conversion calls; limits are still inconclusive.
 These rules are a conservative fragment of Lean Eq, subject to review.
 
 Native equality is currently an in-memory extension only. The old
@@ -135,3 +138,37 @@ budgets apply to the whole submitted environment. A declaration can
 succeed in isolation and hit a limit in a larger prefix.
 
 See [named trust reports](../experiments/trust/README.md) for the experimental stable-ID CLI and dependency hashes.
+
+### Endpoint-dependent equality transport
+
+The in-memory constructor `Transport(m, b, p)` implements the restricted
+elimination rule:
+
+- `p : Eq(a,c)` after weak-head normalization of its inferred type;
+- `m : Π x:A. Sort i`, where the domain agrees with the independently
+  inferred types of both endpoints, and the codomain weak-head normalizes
+  to a concrete Sort under the binder;
+- `b : m a` (checked by definitional conversion);
+- result type `m c`.
+
+Both family applications must themselves have a sort. Endpoints come from
+the checked equality proof, not independent user annotations. The motive
+depends on the endpoint only, not the equality proof. This is the transport
+fragment of J, not full proof-dependent elimination. Weak-head reduction
+returns the base only if the equality proof weak-head normalizes to Refl;
+neutral/opaque proofs do not reduce even if the endpoints coincide.
+Congruence compares all three operands and lift/substitution traverse each
+at the same cutoff. All calls use the existing fuel, depth and storage
+budgets. The typing and reduction argument is the usual restricted Eq.rec
+rule: if p reduces to Refl, its endpoints are definitionally equal, hence
+m applied to either endpoint is convertible. This is an informal argument
+and hand-paired comparison, not a mechanized soundness proof.
+
+Trust traversal/removal includes all three children, irrespective of
+reduction. Legacy certificate, module, external-query and finite model
+formats still reject reachable transport (modules/queries reject any
+transport node). No new binary tag or full J rule is introduced.
+The FLP-1 surface search is not changed: native witnesses for symmetry and
+transitivity can now be constructed in memory, but automatic synthesis is
+a separate task. Tests in `tests/equality_transport.rs` construct those
+witnesses directly and test negative cases, beta/delta and opaque proofs.

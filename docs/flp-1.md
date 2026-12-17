@@ -153,8 +153,9 @@ preserves both ordered operand identities and binder scopes.
 Lean proof generation tries reflexivity, existing assumptions and
 bounded symmetry/transitivity search; Lean checks the actual candidate
 and audits axioms. Failure to synthesize a proof is not a refutation.
-The native dependent kernel checks Eq formation and Refl introduction,
-with no general equality eliminator or additional reduction rules.
+The native dependent kernel checks Eq formation, Refl introduction
+and restricted endpoint-dependent transport; the FLP-1 generator does not
+yet construct transport witnesses.
 The bounded native candidate generator proves reflexive goals and
 matches explicitly introduced equality hypotheses; different endpoints
 without a matching hypothesis return NotFound (not a refutation).

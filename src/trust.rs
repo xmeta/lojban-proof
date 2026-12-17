@@ -127,6 +127,7 @@ pub fn audit(nodes: &[Expr], declarations: &[Declaration]) -> Result<Report, Err
                     stack.extend([a, b])
                 }
                 Expr::Refl(a) => stack.push(a),
+                Expr::Transport(m, b, p) => stack.extend([m, b, p]),
                 Expr::Sort(_) | Expr::Var(_) => {}
             }
         }
@@ -230,6 +231,11 @@ pub fn remove(
                     live[b] = true;
                 }
                 Expr::Refl(a) => live[a] = true,
+                Expr::Transport(m, b, p) => {
+                    live[m] = true;
+                    live[b] = true;
+                    live[p] = true;
+                }
                 _ => {}
             }
         }
@@ -249,6 +255,7 @@ pub fn remove(
             Expr::App(a, b) => Expr::App(map[a], map[b]),
             Expr::Eq(a, b) => Expr::Eq(map[a], map[b]),
             Expr::Refl(a) => Expr::Refl(map[a]),
+            Expr::Transport(m, b, p) => Expr::Transport(map[m], map[b], map[p]),
             leaf => leaf,
         });
     }

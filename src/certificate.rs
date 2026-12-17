@@ -389,7 +389,7 @@ fn render(
             render(nodes, b, scope + 1, depth + 1, fuel, out)?;
             out.push(')');
         }
-        Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Malformed),
+        Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..) => return Err(Error::Malformed),
         Expr::App(a, b) => {
             out.push('(');
             render(nodes, a, scope, depth + 1, fuel, out)?;
@@ -416,7 +416,7 @@ fn record(e: Expr) -> R<(u8, u32, u32)> {
         Expr::Pi(a, b) => (3, word(a)?, word(b)?),
         Expr::Lam(a, b) => (4, word(a)?, word(b)?),
         Expr::App(a, b) => (5, word(a)?, word(b)?),
-        Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Malformed),
+        Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..) => return Err(Error::Malformed),
     })
 }
 
@@ -544,7 +544,7 @@ fn audit(nodes: &[Expr], definitions: &[Definition]) -> R<Vec<Dependency>> {
                     direct.insert(g);
                 }
                 Expr::Pi(a, b) | Expr::Lam(a, b) | Expr::App(a, b) => stack.extend([a, b]),
-                Expr::Eq(..) | Expr::Refl(_) => return Err(Error::Malformed),
+                Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..) => return Err(Error::Malformed),
                 _ => {}
             }
         }

@@ -77,3 +77,19 @@ for line in 2 3 4; do
     grep -Ei "^tests/dependent/equality-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/eq-negative"
 done
 echo NATIVE_EQUALITY_LEAN_COMPARISON_PASSED
+
+
+cargo test --locked --offline --test equality_transport
+"${lean[@]}" tests/dependent/transport-positive.lean > "$tmp/transport-positive" 2>&1 || { cat "$tmp/transport-positive"; exit 1; }
+for name in transportFamily transportSym transportTrans transportBeta transportSubst; do
+    printf "'%s' does not depend on any axioms\n" "$name"
+done > "$tmp/transport-expected"
+diff -u "$tmp/transport-expected" "$tmp/transport-positive"
+status=0
+"${lean[@]}" tests/dependent/transport-negative.lean > "$tmp/transport-negative" 2>&1 || status=$?
+test "$status" = 1
+test "$(grep -c 'error:' "$tmp/transport-negative")" = 3
+for line in 2 3 4; do
+    grep -Ei "^tests/dependent/transport-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/transport-negative"
+done
+echo NATIVE_TRANSPORT_LEAN_COMPARISON_PASSED

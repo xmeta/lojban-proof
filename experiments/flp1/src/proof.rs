@@ -397,7 +397,7 @@ fn reject_equality_artifact(arena: &Arena) -> R<()> {
     if arena
         .nodes()
         .iter()
-        .any(|e| matches!(e, Expr::Eq(..) | Expr::Refl(_)))
+        .any(|e| matches!(e, Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..)))
     {
         Err(Verdict::UnsupportedEquality)
     } else {
@@ -432,7 +432,9 @@ pub fn goal_trace(doc: &Document, index: usize) -> R<String> {
             Expr::Pi(a, b) => ("Pi", format!("{a},{b}")),
             Expr::App(a, b) => ("App", format!("{a},{b}")),
             Expr::Eq(a, b) => ("Eq", format!("{a},{b}")),
-            Expr::Lam(..) | Expr::Global(_) | Expr::Refl(_) => return Err(Verdict::Rejected),
+            Expr::Lam(..) | Expr::Global(_) | Expr::Refl(_) | Expr::Transport(..) => {
+                return Err(Verdict::Rejected)
+            }
         };
         writeln!(out, "node\t{id}\t{tag}\t{args}").unwrap();
     }
