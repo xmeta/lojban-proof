@@ -397,6 +397,19 @@ impl Context<'_> {
             let b = self.abstraction(back[0], depth)?;
             return Ok(Arc::new(Formula::Arrow(a, b)));
         }
+        // Bare du denotes homogeneous identity in this typed profile,
+        // never a caller-supplied predicate. Require both named places.
+        if head.shape(&["GOhA"]) && head.children[0].is_leaf("GOhA", self.source, "du") {
+            if !cu || alias.is_some() || front.len() != 1 || back.len() != 1 {
+                return Err(node.err(Kind::Unsupported, "expected x cu du y"));
+            }
+            let a = self.individual(front[0])?;
+            let b = self.individual(back[0])?;
+            if self.ty(a, node)? != self.ty(b, node)? {
+                return Err(node.err(Kind::Type, "equality domain mismatch"));
+            }
+            return Ok(Arc::new(Formula::Equality(a, b)));
+        }
         if front.len() > 1 || back.len() > 1 {
             return Err(node.err(Kind::Type, "only explicit x1 and x2 places supported"));
         }

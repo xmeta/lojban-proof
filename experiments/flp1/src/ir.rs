@@ -235,6 +235,7 @@ pub type F = Arc<Formula>;
 #[derive(Clone, Debug)]
 pub enum Formula {
     Atom(Atom),
+    Equality(Symbol, Symbol),
     Arrow(F, F),
     Quant(Quantifier, Binding, F),
 }
@@ -307,6 +308,9 @@ pub fn alpha_equal(a: &F, b: &F) -> Result<bool> {
                         .iter()
                         .zip(&y.arguments)
                         .all(|(&x, &y)| same(x, y, binders))
+            }
+            (Formula::Equality(a, b), Formula::Equality(c, d)) => {
+                same(*a, *c, binders) && same(*b, *d, binders)
             }
             (Formula::Arrow(a, b), Formula::Arrow(c, d)) => {
                 go(a, c, binders, depth + 1, fuel)? && go(b, d, binders, depth + 1, fuel)?

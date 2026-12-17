@@ -25,6 +25,9 @@ pub fn render(f: &F) -> Result<String> {
                 }
                 out.push(')');
             }
+            Formula::Equality(a, b) => {
+                write!(out, "({} = {})", a.lean(), b.lean()).unwrap();
+            }
             Formula::Arrow(a, b) => {
                 out.push('(');
                 go(a, out, depth + 1, fuel)?;
@@ -144,6 +147,10 @@ pub fn lean_candidate(doc: &Document, index: usize) -> Result<String> {
                 writeln!(out, "  refine ⟨{w}, ?_⟩").unwrap();
                 goal = f.clone();
             }
+            Formula::Equality(..) => {
+                out.push_str("  first | rfl | assumption | solve_by_elim [Eq.symm, Eq.trans]\n");
+                break;
+            }
             Formula::Atom(_) => {
                 out.push_str("  first | assumption | solve_by_elim | exact True.intro\n");
                 break;
@@ -160,6 +167,7 @@ pub enum Verdict {
     Verified,
     NotFound,
     Unsupported,
+    UnsupportedEquality,
     Limit,
     Rejected,
 }
@@ -219,6 +227,7 @@ impl Lower {
                 }
                 Ok(p)
             }
+            Formula::Equality(..) => Err(Verdict::UnsupportedEquality),
             Formula::Arrow(a, b) => {
                 let a = self.formula(a, depth + 1)?;
                 self.scope.push(Slot::Anonymous);
@@ -263,6 +272,7 @@ impl Lower {
                 self.add(Expr::Lam(t, body))
             }
             Formula::Quant(Quantifier::Exists, _, _) => Err(Verdict::Unsupported),
+            Formula::Equality(..) => Err(Verdict::UnsupportedEquality),
             Formula::Atom(_) => Err(Verdict::NotFound),
         }
     }
