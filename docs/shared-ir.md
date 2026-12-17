@@ -50,7 +50,7 @@ integration, and explicit coverage/differential corpora. Homogeneous Eq,
 Refl and endpoint-dependent transport are available in the in-memory
 dependent arena (see dependent-core.md). LPCORE02/LPFLP102 support equality proof certificates; full proof-dependent J,
 equality-bearing library modules, structures, type classes,
-universe polymorphism and inductive eliminators required for
+per-declaration universe instantiation and inductive eliminators required for
 #51 Mathlib remain incomplete. No Mathlib theorem is
 claimed converted or verified.
 
@@ -81,3 +81,8 @@ The command checks that the closed proposition is well formed. It runs
 neither proof search nor Lean. No trace is emitted on rejection or limit.
 IDs do not identify nodes in a normalized certificate. FLP-1, interactive
 proofs and diagnostics for rejected input still need separate mappings.
+
+A separate experimental `universe::check` supports shared symbolic
+universe parameters in memory; it does not extend the shared surface
+IR or certificate formats. See dependent-core.md for the bounds and
+semantic level comparison.
