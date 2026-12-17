@@ -92,7 +92,8 @@ pub fn check_declarations(nodes: &[Expr], declarations: &[Declaration]) -> Resul
         nodes,
         declarations.iter().copied(),
         declarations.len(),
-        |sort| sorts.push(sort),
+        None,
+        |_, sort| sorts.push(sort),
     )?;
     Ok(sorts)
 }
@@ -100,17 +101,20 @@ pub fn check_declarations(nodes: &[Expr], declarations: &[Declaration]) -> Resul
 fn check_with(
     nodes: &[Expr],
     definitions: &[Definition],
-    on_checked: impl FnMut(u32),
+    mut on_checked: impl FnMut(u32),
 ) -> Result<()> {
     let declarations = definitions.iter().map(|&d| Declaration::Definition(d));
-    check_all(nodes, declarations, definitions.len(), on_checked)
+    check_all(nodes, declarations, definitions.len(), None, |_, sort| {
+        on_checked(sort)
+    })
 }
 
 fn check_all(
     nodes: &[Expr],
     declarations: impl Iterator<Item = Declaration>,
     count: usize,
-    mut on_checked: impl FnMut(u32),
+    universes: Option<crate::universe::Context>,
+    mut on_checked: impl FnMut(&Kernel, u32),
 ) -> Result<()> {
     if nodes.len() > INPUT || count > INPUT {
         return Err(Limit);
@@ -130,6 +134,7 @@ fn check_all(
         globals: Vec::new(),
         locals: Vec::new(),
         fuel: WORK,
+        universes,
     };
     for decl in declarations {
         // Never let submitted IDs address generated intermediate expressions.
@@ -142,9 +147,34 @@ fn check_all(
             k.equal(actual, decl.ty(), 0)?;
         }
         k.globals.push(decl);
-        on_checked(sort);
+        on_checked(&k, sort);
     }
     Ok(())
+}
+
+// Called only through universe::check, which validates every level and
+// maps every Sort to an invocation-private level ID.
+pub(crate) fn check_symbolic(
+    nodes: &[Expr],
+    definitions: &[Definition],
+    ctx: crate::universe::Context,
+) -> Result<Vec<crate::universe::SortClass>> {
+    let mut sorts = Vec::new();
+    check_all(
+        nodes,
+        definitions.iter().copied().map(Declaration::Definition),
+        definitions.len(),
+        Some(ctx),
+        |k, sort| {
+            sorts.push(
+                k.universes
+                    .as_ref()
+                    .expect("symbolic context")
+                    .classify(sort),
+            );
+        },
+    )?;
+    Ok(sorts)
 }
 
 /// Internal search hint only. The caller supplies a previously checked
@@ -175,6 +205,7 @@ pub(crate) fn probe_application(
         globals: declarations.to_vec(),
         locals: Vec::new(),
         fuel: WORK,
+        universes: None,
     };
     let actual = match k.infer(value, 0) {
         Ok(ty) => ty,
@@ -202,6 +233,7 @@ struct Kernel {
     globals: Vec<Declaration>,
     locals: Vec<Id>,
     fuel: usize,
+    universes: Option<crate::universe::Context>,
 }
 
 #[derive(Clone, Copy)]
@@ -318,6 +350,9 @@ impl Kernel {
         let r = self.whnf(b, depth + 1)?;
         match (self.nodes[l], self.nodes[r]) {
             (x, y) if x == y => Ok(()),
+            (Sort(a), Sort(b)) if self.universes.as_ref().is_some_and(|ctx| ctx.equal(a, b)) => {
+                Ok(())
+            }
             (Pi(a, b), Pi(c, d))
             | (Lam(a, b), Lam(c, d))
             | (App(a, b), App(c, d))
@@ -347,7 +382,14 @@ impl Kernel {
     fn infer(&mut self, id: Id, depth: usize) -> Result<Id> {
         self.step(depth)?;
         match self.nodes[id] {
-            Sort(i) => self.add(Sort(i.checked_add(1).ok_or(Limit)?)),
+            Sort(i) => {
+                let next = if let Some(ctx) = &mut self.universes {
+                    ctx.succ(i)?
+                } else {
+                    i.checked_add(1).ok_or(Limit)?
+                };
+                self.add(Sort(next))
+            }
             Global(i) => Ok(self.globals.get(i).ok_or(Unbound)?.ty()),
             Var(i) => {
                 let ty = *self.locals.iter().rev().nth(i).ok_or(Unbound)?;
@@ -359,7 +401,14 @@ impl Kernel {
                 let j = self.sort(b, depth + 1);
                 self.locals.pop();
                 let j = j?;
-                self.add(Sort(if j == 0 { 0 } else { i.max(j) }))
+                let level = if let Some(ctx) = &mut self.universes {
+                    ctx.imax(i, j)?
+                } else if j == 0 {
+                    0
+                } else {
+                    i.max(j)
+                };
+                self.add(Sort(level))
             }
             Lam(a, b) => {
                 self.sort(a, depth + 1)?;
@@ -435,6 +484,7 @@ mod tests {
             globals: vec![],
             locals: vec![],
             fuel: WORK,
+            universes: None,
         }
     }
 
