@@ -15,6 +15,7 @@ pub mod library;
 pub mod shared_ir;
 pub mod structural;
 pub mod trust;
+pub mod universe;
 
 pub const MAX_NODES: usize = 4096;
 pub const MAX_DEPTH: usize = 128;
