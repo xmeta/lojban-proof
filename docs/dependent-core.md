@@ -43,7 +43,7 @@ reflexivity and transport use the existing charged inference, sort and
 conversion calls; limits are still inconclusive.
 These rules are a conservative fragment of Lean Eq, subject to review.
 
-Native equality is currently an in-memory extension only. The old
+Native equality can be serialized with the explicit LPCORE02 format. The old
 LPCORE01 certificate and LPMOD001 module formats retain their exact
 tags; reachable equality in a certificate and any equality in a
 module or external library query is refused, not encoded as another
@@ -165,10 +165,9 @@ m applied to either endpoint is convertible. This is an informal argument
 and hand-paired comparison, not a mechanized soundness proof.
 
 Trust traversal/removal includes all three children, irrespective of
-reduction. Legacy certificate, module, external-query and finite model
-formats still reject reachable transport (modules/queries reject any
+reduction. LPCORE02 supports transport. Legacy certificate, module, external-query
+and finite model formats still reject reachable transport (modules/queries reject any
 transport node). No new binary tag or full J rule is introduced.
-The FLP-1 surface search is not changed: native witnesses for symmetry and
-transitivity can now be constructed in memory, but automatic synthesis is
-a separate task. Tests in `tests/equality_transport.rs` construct those
+FLP-1 synthesizes native witnesses for symmetry and transitivity using
+the bounded hypothesis graph described in flp-1.md. Tests in `tests/equality_transport.rs` construct those
 witnesses directly and test negative cases, beta/delta and opaque proofs.
