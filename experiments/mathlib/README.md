@@ -210,26 +210,27 @@ remain NOT_RUN. The 12-theorem acceptance target is unchanged.
 
 ## Experimental polymorphic equality IR (reference side only)
 
-The first typed interchange experiment covers the full elaborated types
-of the three fixed reflexive Function theorems (eval_apply, const_def,
-onFun_apply). It deliberately does not extend the native Rust kernel,
-FLP grammar or claim a Lojban translation. The fourth Function candidate
-(const_injective) requires additional constructs and remains outside this
-experiment. The fixed 17-theorem denominator is unchanged.
+The typed interchange experiment covers the full elaborated types of all
+four fixed Function theorems (eval_apply, const_def, onFun_apply and
+const_injective). It deliberately does not extend the native Rust kernel,
+FLP grammar or claim a Lojban translation. The fixed 17-theorem
+denominator is unchanged.
 
 `PolyIR.lean` has a closed set of term constructors: Sort, de Bruijn
 variable, allowlisted global with explicit universe arguments, Pi, Lam
 and application. The universe algebra preserves zero, successor, max,
 imax and indexed parameters. Binder annotations are preserved; cosmetic
 binder names are intentionally erased. The only allowed constants are
-Eq, Function.eval, Function.const and Function.onFun, resolved against
-the pinned environment. This is not arbitrary Lean source embedding.
+Eq, Function.eval, Function.const, Function.onFun, Nonempty and
+Function.Injective, resolved against the pinned environment. This is not arbitrary Lean source embedding.
 Unknown constants, unsupported expression constructors, open variables,
 universe metavariables and invalid indices/arity fail closed. Conversion
 is bounded to depth below 96, 4096 term/level visits and 16 universe
 parameters. JSON serialization is used only for a freshly generated
 bounded IR; the derived Lean JSON decoder is not a hardened parser for
-untrusted input. The converter is not a type checker.
+untrusted input. The converter is not a type checker. The const_injective
+statement also uses the allowlisted constants Nonempty and
+Function.Injective and an instance-implicit binder.
 
 The experiment constructs a JSON record from the original type, decodes
 it, reconstructs the Lean Expr, checks structural IR roundtrip and Lean
@@ -240,8 +241,12 @@ parameters. It requires empty axiom reports and checks the visible
 dependency graph for the three original target names. A visible
 forbidden-name miss does not exclude hidden dependencies or arbitrary
 semantic equivalents. No source theorem proof body is copied.
-A successful result is REFERENCE_IR_REPROVED, not STATEMENT_ROUNDTRIP,
-LEAN_VERIFIED or DUAL_VERIFIED in the issue's Lojban conversion ledger.
+A successful reproof is REFERENCE_IR_REPROVED; it also audits the visible
+graph of the fresh theorem against the original exact type. A successful
+roundtrip without a constructed proof (const_injective) is
+REFERENCE_IR_ROUNDTRIP with null visible-graph and axiom fields. Neither
+status is STATEMENT_ROUNDTRIP, LEAN_VERIFIED or DUAL_VERIFIED in the
+issue's Lojban conversion ledger.
 
 Run the core-only smoke (also in ordinary FLP CI):
 
@@ -257,8 +262,10 @@ python3 -B experiments/mathlib/run_poly_ir.py target/mathlib4 target/poly-ir-v1
 
 The runner checks the pinned source/package environment and exact Lean
 revision, uses exclusive output directories and 240s per Lean stage,
-checks cache inventories before/after, validates the three fixed result
-rows, and records hashes. Raw logs and cache assets remain local.
+checks cache inventories before/after, validates the four fixed result
+rows, and records hashes. Raw logs and cache assets remain local. The
+core-only smoke also checks the new allowlisted constants, instance and
+lambda binder annotations, encode depth failure and rejected arities.
 
 
 ### Observed reference IR experiment (2026-12-17 JST)
@@ -296,3 +303,29 @@ The earlier baseline's three reference-side reproofs are not three
 additional distinct theorems; this experiment adds a structural
 roundtrip, not an increase in the Lojban success denominator.
 Lojban conversions still NOT_RUN 0/17; Rust verification not run.
+
+### Observed four-target reference IR experiment (2026-12-17 JST)
+
+The same pinned cached Mathlib environment was used on WSL2 with Lean
+4.35.0. The complete runner exited 0 in 9 seconds wall time, including
+both cache inventories and compilation. The 4,575 compiled artifact
+inventory (748,181,161 bytes) was unchanged and matched the earlier
+closure run digest. The four-target record is
+[results-poly-ir-20261217-v2.json](results-poly-ir-20261217-v2.json)
+with [raw result rows](results-poly-ir-20261217-v2.log). The earlier
+three-target v1 record is kept unchanged for comparison and its test
+still validates it.
+
+| Declaration | Universe parameters | JSON IR bytes | Status | Visible nodes | Axioms |
+|---|---:|---:|---|---:|---|
+| Function.eval_apply | 2 | 983 | REFERENCE_IR_REPROVED | 4 | none |
+| Function.const_def | 2 | 788 | REFERENCE_IR_REPROVED | 4 | none |
+| Function.onFun_apply | 3 | 1,465 | REFERENCE_IR_REPROVED | 4 | none |
+| Function.const_injective | 2 | 797 | REFERENCE_IR_ROUNDTRIP | not audited | not audited |
+
+For const_injective, the full elaborated type roundtripped structurally
+and definitionally matched the original type in Lean. No proof was
+constructed for this non-reflexive statement, so its row reports null
+for the visible-graph and axiom fields. It is not counted as a reproof,
+theorem conversion, Rust check or Lojban success. Lojban conversions
+remain NOT_RUN 0/17; fixed denominator and target 12 are unchanged.

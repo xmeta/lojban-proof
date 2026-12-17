@@ -31,11 +31,22 @@ def checkIR (n : Name) : TermElabM Unit := do
   let .ok narrowed := decode env info.levelParams (.pi bi (.sort .zero) body)
     | throwError "narrowed decode failed"
   if ← isDefEq info.type narrowed then throwError "narrowed type accepted"
-  for bad in [Term.bound 0, .sort (.param 16), .global .eq [],
+  for bad in [Term.bound 0, .sort (.param 16), .global .eq [], .global .nonempty [],
+      .global .injective [.param 0], .global .injective [.param 0, .param 0, .param 1],
       .pi .explicit (.sort .zero) (.bound 1)] do
     match decode env info.levelParams bad with
     | .error _ => pure ()
     | .ok _ => throwError "bad IR accepted"
+  -- New allowlisted constants decode with their exact universe arity.
+  let params2 := [`u, `v]
+  let .ok nonempty := decode env params2 (.global .nonempty [.param 0])
+    | throwError "nonempty decode failed"
+  unless nonempty == Expr.const `Nonempty [.param `u] do
+    throwError "nonempty decode changed"
+  let .ok injective := decode env params2 (.global .injective [.param 0, .succ (.param 1)])
+    | throwError "injective decode failed"
+  unless injective == Expr.const `Function.Injective [.param `u, .succ (.param `v)] do
+    throwError "injective decode changed"
   for bad in [Expr.const `True [], .sort (.param `unknown), .bvar 0] do
     match encode info.levelParams bad with
     | .error _ => pure ()
@@ -54,11 +65,28 @@ def checkIR (n : Name) : TermElabM Unit := do
   let .ok biTerm := encode [] biTest | throwError "binder encode failed"
   unless biTerm == Term.pi .strictImplicit (.sort .zero) (.bound 0) do
     throwError "binder annotation changed"
+  let instTest := Expr.forallE `a (.sort .zero) (.bvar 0) .instImplicit
+  let .ok instTerm := encode [] instTest | throwError "instance binder encode failed"
+  unless instTerm == Term.pi .instanceImplicit (.sort .zero) (.bound 0) do
+    throwError "instance binder annotation changed"
+  let lamTest := Expr.lam `a (.sort .zero) (.bvar 0) .implicit
+  let .ok lamTerm := encode [] lamTest | throwError "lambda encode failed"
+  unless lamTerm == Term.lam .implicit (.sort .zero) (.bound 0) do
+    throwError "lambda binder annotation changed"
   let mut deep := Term.sort .zero
   for _ in [:100] do deep := .app deep (.sort .zero)
   match decode env [] deep with
   | .error _ => pure ()
   | .ok _ => throwError "depth limit not enforced"
+  let mut deepExpr := Expr.sort .zero
+  for _ in [:100] do deepExpr := .app deepExpr (.sort .zero)
+  match encode [] deepExpr with
+  | .error _ => pure ()
+  | .ok _ => throwError "encode depth limit not enforced"
+  let unsupported := Expr.lit (.natVal 0)
+  match encode [] unsupported with
+  | .error _ => pure ()
+  | .ok _ => throwError "unsupported constructor accepted"
 
 run_cmd do
   liftTermElabM (checkIR `polySmoke)
