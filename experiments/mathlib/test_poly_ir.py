@@ -6,6 +6,8 @@ import unittest
 from corpus import HERE, MANIFEST
 from run_closure import decode_row, require_pinned_version
 from run_poly_ir import TARGETS, V1_TARGETS, V2_STATUSES, validate_rows, validate_rows_v2
+from verify_evidence_revisions import (LEDGER, REPO_ROOT, SOURCE_FILES,
+                                       validate_ledger, verify, verify_entry)
 
 
 def fixture(targets, statuses, arities):
@@ -91,11 +93,57 @@ class PolyIRTests(unittest.TestCase):
         self.assertEqual([r["status"] for r in rows], list(V2_STATUSES))
         self.assertEqual(rows[3]["visible_nodes"], 7)
         self.assertEqual(rows[3]["axioms"], [])
-        self.assertEqual(set(record["source_sha256"]),
-                         {"PolyIR.lean", "RecheckPolyIR.lean", "ClosureAudit.lean", "run_poly_ir.py"})
-        for name, digest in record["source_sha256"].items():
-            data = (HERE / name).read_bytes().replace(b"\r\n", b"\n")
-            self.assertEqual(digest, hashlib.sha256(data).hexdigest(), name)
+        self.assertEqual(set(record["source_sha256"]), set(SOURCE_FILES))
+        ledger = decode_row(LEDGER.read_text(encoding="utf-8"))
+        validate_ledger(ledger)
+        entry = next(e for e in ledger["entries"]
+                     if e["evidence"] == "results-poly-ir-20261217-v2.json")
+        self.assertEqual(entry["revision"], "73a810708a243c255a75185b0b2bbd80256cbce2")
+        self.assertEqual(entry["tree"], "f1c41cf4a7aeed91766a337a850e9da2d48156c9")
+        self.assertEqual(entry["source_directory"], "experiments/mathlib")
+        self.assertEqual(record["source_sha256"],
+                         {n: entry["sources"][n]["sha256"] for n in SOURCE_FILES})
+        self.assertEqual(verify()["verified"], [{
+            "evidence": "results-poly-ir-20261217-v2.json",
+            "revision": entry["revision"], "sources": len(SOURCE_FILES)}])
+
+    def test_ledger_validation_rejects_bad_records(self):
+        for mutate in (
+            lambda r: r.pop("schema"),
+            lambda r: r.update(schema="other"),
+            lambda r: r.update(entries={}),
+            lambda r: r["entries"].append(copy.deepcopy(r["entries"][0])),
+            lambda r: r["entries"][0].pop("tree"),
+            lambda r: r["entries"][0].update(revision="0" * 39),
+            lambda r: r["entries"][0].update(revision="A" * 40),
+            lambda r: r["entries"][0].update(tree=True),
+            lambda r: r["entries"][0].update(evidence="../results.json"),
+            lambda r: r["entries"][0].update(evidence="missing.json"),
+            lambda r: r["entries"][0].update(source_directory="../mathlib"),
+            lambda r: r["entries"][0].update(source_directory="/tmp"),
+            lambda r: r["entries"][0]["sources"].pop("PolyIR.lean"),
+            lambda r: r["entries"][0]["sources"].update(Extra={"sha256": "0" * 64, "git_blob": "0" * 40}),
+            lambda r: r["entries"][0]["sources"]["PolyIR.lean"].update(sha256="0" * 63),
+            lambda r: r["entries"][0]["sources"]["PolyIR.lean"].update(git_blob="g" * 40),
+            lambda r: r["entries"][0]["sources"]["PolyIR.lean"].update(extra="x"),
+        ):
+            invalid = decode_row(LEDGER.read_text(encoding="utf-8"))
+            mutate(invalid)
+            with self.subTest(mutation=mutate), self.assertRaises(ValueError):
+                validate_ledger(invalid)
+
+    def test_ledger_rejects_revision_mismatch(self):
+        ledger = decode_row(LEDGER.read_text(encoding="utf-8"))
+        for mutate in (
+            lambda e: e.update(tree="0" * 40),
+            lambda e: e.update(revision="0" * 40),
+            lambda e: e["sources"]["PolyIR.lean"].update(sha256="0" * 64),
+            lambda e: e["sources"]["PolyIR.lean"].update(git_blob="0" * 40),
+        ):
+            entry = copy.deepcopy(ledger["entries"][0])
+            mutate(entry)
+            with self.subTest(mutation=mutate), self.assertRaises(ValueError):
+                verify_entry(entry, REPO_ROOT)
 
     def test_recorded_reference_run(self):
         record = decode_row((HERE / "results-poly-ir-20261217.json").read_text(encoding="utf-8"))
