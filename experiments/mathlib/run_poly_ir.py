@@ -13,26 +13,53 @@ from corpus import HERE, MANIFEST, require
 from run_extract import check_environment
 from run_closure import run_stage, require_pinned_version, cache_inventory, decode_row, object_fields
 
-TARGETS = ("Function.eval_apply", "Function.const_def", "Function.onFun_apply")
+TARGETS = ("Function.eval_apply", "Function.const_def", "Function.onFun_apply",
+           "Function.const_injective")
+V1_TARGETS = TARGETS[:3]
+V2_STATUSES = ("REFERENCE_IR_REPROVED", "REFERENCE_IR_REPROVED",
+               "REFERENCE_IR_REPROVED", "REFERENCE_IR_ROUNDTRIP")
+V2_ARITIES = (2, 2, 3, 2)
 
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+ROW_FIELDS = ("name", "status", "level_parameters", "ir_json_bytes",
+              "visible_nodes", "axioms", "lojban_conversion")
+
+
+def _check_row(row, target, status):
+    """Common strict field checks for one recorded target row."""
+    object_fields(row, ROW_FIELDS, "IR row")
+    require(row["name"] == target, "target order")
+    require(row["status"] == status, "status")
+    require(row["lojban_conversion"] == "NOT_RUN", "conversion status")
+    require(type(row["axioms"]) is list and not row["axioms"], "axioms")
+    for field, maximum in (("level_parameters", 16), ("ir_json_bytes", 2**20),
+                           ("visible_nodes", 4096)):
+        require(type(row[field]) is int and 1 <= row[field] <= maximum, field)
+
+
 def validate_rows(rows):
+    """Strict validator for the saved v1 experiment (three reproved targets)."""
+    require(type(rows) is list and len(rows) == len(V1_TARGETS), "target count")
+    for row, target in zip(rows, V1_TARGETS):
+        _check_row(row, target, "REFERENCE_IR_REPROVED")
+    require([r["level_parameters"] for r in rows] == list(V2_ARITIES[:3]), "universe arity")
+
+
+def validate_rows_v2(rows):
+    """Strict validator for the four-target experiment.
+
+    Both statuses require a Lean-checked declaration with an audited visible
+    graph and an empty axiom list. The status separates a constructed proof
+    of the target from a kernel-checked type conversion without such a proof.
+    """
     require(type(rows) is list and len(rows) == len(TARGETS), "target count")
-    for row, target in zip(rows, TARGETS):
-        object_fields(row, ("name", "status", "level_parameters", "ir_json_bytes",
-                            "visible_nodes", "axioms", "lojban_conversion"), "IR row")
-        require(row["name"] == target, "target order")
-        require(row["status"] == "REFERENCE_IR_REPROVED", "status")
-        require(row["lojban_conversion"] == "NOT_RUN", "conversion status")
-        require(type(row["axioms"]) is list and not row["axioms"], "axioms")
-        for field, maximum in (("level_parameters", 16), ("ir_json_bytes", 2**20),
-                               ("visible_nodes", 4096)):
-            require(type(row[field]) is int and 1 <= row[field] <= maximum, field)
-    require([r["level_parameters"] for r in rows] == [2, 2, 3], "universe arity")
+    for row, target, status in zip(rows, TARGETS, V2_STATUSES):
+        _check_row(row, target, status)
+    require([r["level_parameters"] for r in rows] == list(V2_ARITIES), "universe arity")
 
 
 def compile_ir(lean, env, out):
@@ -70,9 +97,9 @@ def run(root, out):
     rows = [decode_row(line.removeprefix("LP_POLY_IR "))
             for line in raw.read_text(encoding="utf-8").splitlines()
             if line.startswith("LP_POLY_IR ")]
-    validate_rows(rows)
+    validate_rows_v2(rows)
     summary = {
-        "schema": "lojban-proof.reference-poly-ir.v1",
+        "schema": "lojban-proof.reference-poly-ir.v2",
         "lean_version": version,
         "packages": packages,
         "manifest_sha256": sha(MANIFEST),
@@ -87,7 +114,8 @@ def run(root, out):
         "lojban_conversion": "NOT_RUN",
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print("reference IR roundtrip and reproof:", len(rows), "of 17 fixed theorems; Lojban NOT_RUN")
+    print("reference IR roundtrip:", len(rows), "of 17 fixed theorems; constructed reproofs:",
+          sum(r["status"] == "REFERENCE_IR_REPROVED" for r in rows), "; Lojban NOT_RUN")
 
 
 if __name__ == "__main__":
