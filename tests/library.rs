@@ -1336,3 +1336,236 @@ fn bounded_application_search_agrees_with_explicit_small_cartesian_reference() {
         }
     }
 }
+
+#[test]
+fn pruned_application_search_agrees_with_baseline_and_reduces_probes() {
+    use library::ApplicationSearchOptions as Options;
+    let mut base = logic();
+    base.items
+        .push(item("h", true, Declaration::Postulate { ty: 1 }));
+    base.items
+        .push(item("Q", true, Declaration::Postulate { ty: 0 }));
+    let modules = [base, polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let symbols = [("logic", "P"), ("logic", "h"), ("logic", "Q")];
+    let nodes = [Global(0), Global(1), Global(2), Pi(0, 0), Pi(2, 2)];
+    let opts = Options {
+        max_arguments: 2,
+        max_attempts: 128,
+    };
+    let mut baseline_total = 0;
+    let mut pruned_total = 0;
+    for mask in 0..8 {
+        let pool: Vec<usize> = (0..3).filter(|i| mask & (1 << i) != 0).collect();
+        for goal in [0, 2, 3, 4] {
+            let baseline = l
+                .search_theorem_application(("poly", "id"), &symbols, &nodes, goal, &pool, opts)
+                .unwrap();
+            let pruned = l
+                .search_theorem_application_pruned(
+                    ("poly", "id"),
+                    &symbols,
+                    &nodes,
+                    goal,
+                    &pool,
+                    opts,
+                )
+                .unwrap();
+            assert_eq!(pruned.arguments(), baseline.arguments());
+            assert!(pruned.attempts() <= baseline.attempts());
+            baseline_total += baseline.attempts();
+            pruned_total += pruned.attempts();
+            if let (Some(a), Some(b)) = (baseline.proof(), pruned.proof()) {
+                assert_eq!(a.nodes(), b.nodes());
+                assert_eq!(a.declarations(), b.declarations());
+                assert_eq!(a.report().entries(), b.report().entries());
+            }
+        }
+    }
+    eprintln!("32 cases: baseline {baseline_total}, pruned {pruned_total}");
+    assert!(pruned_total < baseline_total);
+    let pool = [2, 1, 0, 0];
+    let baseline = l
+        .search_theorem_application(("poly", "id"), &symbols, &nodes, 0, &pool, opts)
+        .unwrap();
+    let pruned = l
+        .search_theorem_application_pruned(("poly", "id"), &symbols, &nodes, 0, &pool, opts)
+        .unwrap();
+    assert_eq!(baseline.attempts(), 12);
+    assert_eq!(pruned.attempts(), 9);
+    assert_eq!(pruned.arguments(), Some(&[0, 1][..]));
+    assert_eq!(
+        l.search_theorem_application_pruned(
+            ("poly", "id"),
+            &symbols,
+            &nodes,
+            0,
+            &pool,
+            Options {
+                max_attempts: 8,
+                ..opts
+            }
+        )
+        .unwrap_err(),
+        Error::Limit
+    );
+    assert!(l
+        .search_theorem_application_pruned(
+            ("poly", "id"),
+            &symbols,
+            &nodes,
+            0,
+            &pool,
+            Options {
+                max_attempts: 9,
+                ..opts
+            }
+        )
+        .unwrap()
+        .proof()
+        .is_some());
+}
+
+#[test]
+fn pruned_search_handles_four_arguments_and_hard_attempt_cap() {
+    use library::ApplicationSearchOptions as Options;
+    let mut base = logic();
+    base.items
+        .push(item("h", true, Declaration::Postulate { ty: 1 }));
+    base.nodes.extend([
+        Pi(1, 2),
+        Pi(1, 5),
+        Pi(1, 6),
+        Var(3),
+        Lam(1, 8),
+        Lam(1, 9),
+        Lam(1, 10),
+        Lam(1, 11),
+    ]);
+    base.items.push(item("four", true, def(7, 12)));
+    let modules = [base];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let symbols = [("logic", "P"), ("logic", "h")];
+    let nodes = [Global(0), Global(1)];
+    let opts = Options {
+        max_arguments: 4,
+        max_attempts: 5,
+    };
+    let result = l
+        .search_theorem_application_pruned(("logic", "four"), &symbols, &nodes, 0, &[1], opts)
+        .unwrap();
+    assert_eq!(result.arguments(), Some(&[1, 1, 1, 1][..]));
+    assert_eq!(result.attempts(), 5);
+    let proof = result.proof().unwrap();
+    assert_eq!(
+        proof.report().entries()[proof.ordinal()].assumptions,
+        [0, 2]
+    );
+    assert!(l
+        .search_theorem_application_pruned(
+            ("logic", "four"),
+            &symbols,
+            &nodes,
+            0,
+            &[1],
+            Options {
+                max_arguments: 3,
+                ..opts
+            }
+        )
+        .unwrap()
+        .proof()
+        .is_none());
+    let mut nodes = vec![Global(0)];
+    nodes.extend([Global(1); 32]);
+    let pool: Vec<_> = (1..=32).collect();
+    assert_eq!(
+        l.search_theorem_application_pruned(
+            ("logic", "four"),
+            &symbols,
+            &nodes,
+            0,
+            &pool,
+            Options {
+                max_attempts: 128,
+                ..opts
+            }
+        )
+        .unwrap_err(),
+        Error::Limit
+    );
+}
+
+#[test]
+fn pruned_search_checks_goal_references_and_kernel_limits() {
+    use library::ApplicationSearchOptions as Options;
+    let modules = [polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let nodes = [Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    let opts = Options {
+        max_arguments: 1,
+        max_attempts: 1,
+    };
+    let search = |symbols: &[(&str, &str)],
+                  nodes: &[lojban_proof::dependent::Expr],
+                  root,
+                  pool: &[usize],
+                  options| {
+        l.search_theorem_application_pruned(("poly", "id"), symbols, nodes, root, pool, options)
+    };
+    assert_eq!(
+        search(&[], &nodes, 4, &[], opts).unwrap().arguments(),
+        Some(&[][..])
+    );
+    assert_eq!(
+        search(&[], &nodes, 4, &[usize::MAX], opts).unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        search(
+            &[],
+            &nodes,
+            4,
+            &[],
+            Options {
+                max_attempts: 0,
+                ..opts
+            }
+        )
+        .unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        search(&[], &nodes, 4, &[0; 33], opts).unwrap_err(),
+        Error::Limit
+    );
+    assert_eq!(
+        search(&[("poly", "hidden")], &nodes, 4, &[], opts).unwrap_err(),
+        Error::Private("poly.hidden".into())
+    );
+    assert!(matches!(
+        search(&[], &[Sort(0)], 0, &[], opts),
+        Err(Error::Kernel(_))
+    ));
+    assert_eq!(
+        search(&[], &[Pi(0, 0)], 0, &[], opts).unwrap_err(),
+        Error::Malformed
+    );
+    // Root probe fits the arena; a subsequent candidate would exceed it.
+    let mut padded = vec![Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3), Pi(4, 4)];
+    padded.resize(library::MAX_TOTAL_NODES - l.nodes().len() - 1, Sort(0));
+    assert_eq!(
+        search(
+            &[],
+            &padded,
+            5,
+            &[4],
+            Options {
+                max_attempts: 2,
+                ..opts
+            }
+        )
+        .unwrap_err(),
+        Error::Limit
+    );
+}

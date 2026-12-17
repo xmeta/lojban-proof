@@ -310,6 +310,106 @@ impl Linked {
         })
     }
 
+    /// Type-directed variant of finite argument-pool search. Reuses the
+    /// checked declaration prefix for lightweight kernel type probes and
+    /// prunes ill-typed or non-function prefixes. Each attempted prefix
+    /// counts once; pruned descendants do not consume attempts. The
+    /// baseline enumeration remains available for comparison.
+    pub fn search_theorem_application_pruned<'a>(
+        &'a self,
+        theorem: (&str, &str),
+        symbols: &[(&str, &str)],
+        nodes: &[Expr],
+        goal: usize,
+        pool: &[usize],
+        options: ApplicationSearchOptions,
+    ) -> Result<ApplicationSearch<'a>, Error> {
+        if pool.len() > MAX_APPLICATION_POOL
+            || options.max_arguments > MAX_APPLICATION_ARGUMENTS
+            || options.max_attempts > MAX_APPLICATION_ATTEMPTS
+        {
+            return Err(Error::Limit);
+        }
+        if options.max_attempts == 0 || pool.iter().any(|&id| id >= nodes.len()) {
+            return Err(Error::Malformed);
+        }
+        let ordinal = self.resolve_public(theorem.0, theorem.1)?;
+        if self.report.entries()[ordinal].kind != trust::Kind::Theorem {
+            return Err(Error::NotTheorem);
+        }
+        let arena = self.checked_goal_arena(symbols, nodes, goal)?;
+        let offset = self.nodes.len();
+        let mut seen = BTreeSet::new();
+        let choices: Vec<_> = pool
+            .iter()
+            .copied()
+            .filter(|id| seen.insert(*id))
+            .map(Some)
+            .collect();
+        let mut frontier = vec![Vec::new()];
+        let mut attempts = 0;
+        for depth in 0..=options.max_arguments {
+            let mut next = Vec::new();
+            let level_choices: &[Option<usize>] = if depth == 0 { &[None] } else { &choices };
+            for parent in &frontier {
+                for &arg in level_choices {
+                    if attempts == options.max_attempts {
+                        return Err(Error::Limit);
+                    }
+                    attempts += 1;
+                    let mut arguments = parent.clone();
+                    arguments.extend(arg);
+                    if arena.len() + 1 + arguments.len() > MAX_TOTAL_NODES {
+                        return Err(Error::Limit);
+                    }
+                    let mut trial = arena.clone();
+                    let mut value = trial.len();
+                    trial.push(Expr::Global(ordinal));
+                    for &id in &arguments {
+                        let next = trial.len();
+                        trial.push(Expr::App(value, offset + id));
+                        value = next;
+                    }
+                    let probe = dependent::probe_application(
+                        &trial,
+                        &self.declarations,
+                        offset + goal,
+                        value,
+                        depth < options.max_arguments && !choices.is_empty(),
+                    )
+                    .map_err(|e| match e {
+                        dependent::Error::Limit => Error::Limit,
+                        other => Error::Kernel(trust::Error::Kernel(other)),
+                    })?;
+                    match probe {
+                        dependent::ApplicationProbe::Match => {
+                            // A probe cannot authorize a proof. Rebuild and
+                            // independently run the full existing audit.
+                            let proof =
+                                self.apply_theorem(theorem, symbols, nodes, goal, &arguments)?;
+                            return Ok(ApplicationSearch {
+                                attempts,
+                                arguments,
+                                proof: Some(proof),
+                            });
+                        }
+                        dependent::ApplicationProbe::Extend => next.push(arguments),
+                        dependent::ApplicationProbe::Dead => {}
+                    }
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            frontier = next;
+        }
+        Ok(ApplicationSearch {
+            attempts,
+            arguments: Vec::new(),
+            proof: None,
+        })
+    }
+
     fn checked_goal_arena(
         &self,
         symbols: &[(&str, &str)],

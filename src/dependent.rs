@@ -137,6 +137,56 @@ fn check_all(
     Ok(())
 }
 
+/// Internal search hint only. The caller supplies a previously checked
+/// declaration prefix and an arena whose original nodes are unchanged.
+/// This is not a replacement for check_declarations or trust::audit.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ApplicationProbe {
+    Match,
+    Extend,
+    Dead,
+}
+
+pub(crate) fn probe_application(
+    nodes: &[Expr],
+    declarations: &[Declaration],
+    goal: Id,
+    value: Id,
+    may_extend: bool,
+) -> Result<ApplicationProbe> {
+    if nodes.len() > INPUT || declarations.len() >= INPUT {
+        return Err(Limit);
+    }
+    if goal >= nodes.len() || value >= nodes.len() {
+        return Err(Malformed);
+    }
+    let mut k = Kernel {
+        nodes: nodes.to_vec(),
+        globals: declarations.to_vec(),
+        locals: Vec::new(),
+        fuel: WORK,
+    };
+    let actual = match k.infer(value, 0) {
+        Ok(ty) => ty,
+        Err(Unbound | ExpectedSort | ExpectedFunction | Mismatch) => {
+            return Ok(ApplicationProbe::Dead);
+        }
+        Err(e) => return Err(e),
+    };
+    match k.equal(actual, goal, 0) {
+        Ok(()) => return Ok(ApplicationProbe::Match),
+        Err(Mismatch) => {}
+        Err(e) => return Err(e),
+    }
+    if may_extend {
+        let head = k.whnf(actual, 0)?;
+        if matches!(k.nodes[head], Pi(..)) {
+            return Ok(ApplicationProbe::Extend);
+        }
+    }
+    Ok(ApplicationProbe::Dead)
+}
+
 struct Kernel {
     nodes: Vec<Expr>,
     globals: Vec<Declaration>,
