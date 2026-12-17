@@ -23,6 +23,8 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --release --locked
+      - name: Smoke-test fixed search benchmark (no timing gate)
+        run: python3 -B bench/measure_search.py --repeats 1 --iterations 1 --output "$RUNNER_TEMP/search-smoke.csv"
       - name: Recompute named trust reports
         run: |
           cargo build --locked --offline --example trust_check

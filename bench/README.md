@@ -75,3 +75,7 @@ A candidate is dominated if another is no worse on all four metrics and
 strictly better on at least one. Rust is the sole non-dominated checker
 in this run and remains the default for this prefix interface. Lean stays
 an independent reference. No release gate is weakened by the comparison.
+
+## Library theorem application search
+
+See [fixed search comparison](search-README.md) for the separate baseline/pruned benchmark, raw data and limitations.
