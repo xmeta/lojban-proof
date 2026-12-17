@@ -146,7 +146,8 @@ caller-supplied TSV environment and one complete document elaboration.
 The check operation independently lowers the selected closed proposition
 to the shared Pi fragment, verifies its Prop type and rechecks the stored
 LPCORE01 witness; no proof search or Lean execution is performed.
-The existing raw `certificate` mode and LPCORE01 format are unchanged.
+Equality-free raw `certificate` output and LPCORE01 format remain unchanged.
+Equality-bearing statements use the v2 formats below.
 
 Layout: eight-byte magic LPFLP101, four little-endian u32 fields (environment
 byte length, source byte length, core byte length, zero-based statement
@@ -225,3 +226,60 @@ It is still not publisher authentication: someone who knows a different
 valid target and snapshot can construct a new matching envelope. A
 receiver who requires artifact identity must compare a separately trusted
 digest. The existing standalone format and export policy are unchanged.
+
+
+## LPCORE02 and LPFLP102: equality-bearing certificates
+
+The new standalone format `LPCORE02` is opt-in through `encode_v2`
+and `verify_v2`. Existing `encode` and `verify` still mean LPCORE01
+only, with the original byte limit and exact encoding. LPCORE02 uses
+the same eight-byte header, two count fields and declaration records,
+but each node is one tag byte followed by **three** little-endian u32
+words. Tags 0–5 retain their meaning, with the third word zero.
+The new tags are:
+
+| Tag | Node | First | Second | Third |
+|---|---|---|---|---|
+| 6 | Eq | left | right | zero |
+| 7 | Refl | operand | zero | zero |
+| 8 | Transport | motive | base | equality proof |
+
+All unused fields must be zero. Every child must point strictly
+backward. The limits remain 4096 nodes and 1–4096 definitions;
+maximum length is 86,032 bytes. The encoder type-checks before and
+after canonicalization; the verifier independently checks the decoded
+environment, requires the exact canonical re-encoding, and recomputes
+all type/value dependencies. Transport traverses its three children
+in motive/base/proof order. Dependency slicing retains the original
+version, including for a v2 slice with no equality. A v2 proof may
+contain only v1 nodes; the explicit standalone APIs still distinguish
+the two versions. No postulate or trust flag is accepted.
+
+The FLP-1 raw certificate exporter selects LPCORE02 for a lowered goal
+containing equality, otherwise LPCORE01. Bound export selects
+LPFLP102/LPCORE02 for equality and LPFLP101/LPCORE01 otherwise.
+LPFLP102 has the same four length/index fields and exact environment
+and source bytes as LPFLP101. Its maximum length is 135,208 bytes.
+The checker independently lowers the caller's intended goal and
+requires envelope version, core version, exact selection and exact
+structural type to agree. It does not invoke the candidate generator
+or Lean. Noncanonical bytes, mixed versions, forged source/selection
+bindings with a different theorem, and invalid proofs are rejected.
+This is binding to the receiver's supplied intent, not authentication.
+
+For example:
+
+```sh
+source="lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu du ko'a kei"
+printf "ko'a\t-\tA\nko'e\t-\tA\n" > env.tsv
+bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs bound-certificate env.tsv 0 "$source" > equality.lpf
+bash experiments/flp1/run.sh /path/to/pinned/lojban_peg_rs check-bound-certificate env.tsv 0 "$source" < equality.lpf
+```
+
+Standalone `proof_certificate verify-v2` and `slice-v2 INDEX` accept
+only LPCORE02 on stdin; the old modes retain LPCORE01. The legacy
+Lean candidate renderer does not render equality nodes, even in v2.
+FLP-1 independently generates and checks its Lean candidates, which
+are not a Lean check of the serialized native witness. Linked library
+formats, finite-model artifacts and FLP-0 are unchanged and do not
+gain equality support. Full J and symbolic universes are not encoded.

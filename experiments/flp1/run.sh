@@ -103,12 +103,20 @@ done
 grep -F 'FLP-1/v2' "$tmp/eq-trace"
 grep -F $'\tEq\t' "$tmp/eq-trace"
 grep -Fx 'RUST_GOAL_CHECKED; PROOF_NOT_RUN; LEAN_NOT_RUN' "$tmp/eq-status"
-# Legacy certificates and model formats cannot carry the new constructors.
+# New equality envelopes are rechecked in a separate process.
+eq_source="lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu du ko'a kei"
+"$tmp/flp1" bound-certificate "$tmp/env" 0 "$eq_source" > "$tmp/eq.lpf"
+"$tmp/flp1" bound-certificate "$tmp/env" 0 "$eq_source" > "$tmp/eq2.lpf"
+cmp "$tmp/eq.lpf" "$tmp/eq2.lpf"
+test "$(head -c 8 "$tmp/eq.lpf")" = LPFLP102
+"$tmp/flp1" check-bound-certificate "$tmp/env" 0 "$eq_source" < "$tmp/eq.lpf" > "$tmp/eq-check"
+grep -Fx 'BOUND_CERTIFICATE_VERIFIED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/eq-check"
 status=0
-"$tmp/flp1" bound-certificate "$tmp/env" 0 "ko'a cu du ko'a" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
-test "$status" = 3
+"$tmp/flp1" bound-certificate "$tmp/env" 0 "ko'a cu du ko'e" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 5
+grep -Fx 'bound certificate: NotFound' "$tmp/rejected.err"
 test ! -s "$tmp/rejected"
-grep -F UnsupportedEquality "$tmp/rejected.err"
+echo FLP1_EQUALITY_CERTIFICATE_PASSED
 
 status=0
 verify "$tmp/env" 0 "ro bu'a ro da zo'u da cu bu'a" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?

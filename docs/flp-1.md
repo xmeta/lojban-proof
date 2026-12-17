@@ -14,7 +14,7 @@ authority; a complete successful parse is necessary but not sufficient.
 | `go'i`, `go'e`, `go'i xi n` | Previous main bridi at offsets 1, 2, n>0; fully resolved earlier proposition only. Embedded bridi uses the same main history. No implicit proof reuse. |
 | `go'a`, `go'u`, `go'o`, `nei`, `no'a` | Rejected: this profile supplies no deterministic finite meaning. |
 | `lo du'u P kei cu nibli lo du'u Q kei` | Explicit implication as in FLP-0. |
-| `x cu du y` | Homogeneous identity of two explicitly typed individual references in the same domain. Lean Eq and native Eq/Refl/Transport; bounded native equality-path synthesis, artifacts/countermodels unsupported. |
+| `x cu du y` | Homogeneous identity of two explicitly typed individual references in the same domain. Lean Eq and native Eq/Refl/Transport; bounded native equality-path synthesis and v2 proof certificates; countermodels unsupported. |
 | Other syntax | Fail closed (including tense, negation, `ra'o`, quotations, implicit quantification, ambiguous scope, additional places and nondecimal subscripts). |
 
 The explicit type environment is TSV (name, index or `-`, ordered
@@ -87,7 +87,7 @@ exit 0 with exactly the empty axiom dependency report. The Rust
 dependent kernel checks generated Pi/lambda terms in the shared
 forall/implication/reflexivity subset; existentials remain explicitly
 Rust-unsupported. Native equality search is incomplete; equality-bearing
-proof certificates and countermodels remain unsupported. Search is intentionally bounded
+proof certificates use LPCORE02/LPFLP102, while countermodels remain unsupported. Search is intentionally bounded
 and incomplete; a failure to find a proof is not a disproof. The raw
 Lean emission is a candidate, not verification. The combined verifier reads
 one bounded regular environment file and elaborates once; both backends use
@@ -185,10 +185,10 @@ cycles, deterministic shortest-path tie breaking, exact graph cap,
 shadowing, unrelated domains, and non-atomic or historical hypotheses.
 The combined verifier reports RUST_VERIFIED or RUST_NOT_FOUND separately
 from LEAN_VERIFIED. The independent native goal trace also checks the
-proposition without proving it. Equality-bearing legacy certificates
-and countermodels return UnsupportedEquality before serialization or
-verification, including when earlier statements are explicit model
-hypotheses; no new binary tag is assigned in an old format.
+proposition without proving it. Equality-bearing proof certificates use LPCORE02/LPFLP102; the legacy
+formats cannot carry equality and the checker rejects mixed versions.
+Countermodels still return UnsupportedEquality, including when earlier
+statements are explicit model hypotheses. See proof-certificate.md.
 This is the first individual-equality surface fragment, not a
 translation of the polymorphic Mathlib Function statements or a
 claim about unrestricted Lojban semantics. Function-valued surface terms,
