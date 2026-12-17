@@ -284,8 +284,8 @@ The verifier checks that directory's `summary.json` against `recheck.log`
 and its `LP_POLY_IR` rows, the `compile-ir`, `compile-audit` and `recheck`
 exit codes, `cache-inventory.json` counts and digests, the fixed manifest and
 package revisions, and the current source hashes for `PolyIR.lean`,
-`RecheckPolyIR.lean`, `ClosureAudit.lean` and `run_poly_ir.py`. It accepts
-the v1/v2 schemas and requires the fixed denominator 17 and
+`RecheckPolyIR.lean`, `ClosureAudit.lean` and `run_poly_ir.py`. It supports
+only current-source v2 runs and requires the fixed denominator 17 and
 `lojban_conversion: NOT_RUN`. This is a consistency check of saved evidence,
 not authentication, independent execution, or proof verification.
 
