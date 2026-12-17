@@ -93,3 +93,19 @@ for line in 2 3 4; do
     grep -Ei "^tests/dependent/transport-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/transport-negative"
 done
 echo NATIVE_TRANSPORT_LEAN_COMPARISON_PASSED
+
+# Symbolic universes: check the same polymorphic examples without fixing u,v.
+cargo test --locked --offline --test universe
+"${lean[@]}" tests/dependent/universe-positive.lean > "$tmp/universe-positive" 2>&1 || { cat "$tmp/universe-positive"; exit 1; }
+for name in symId symRefl symMax symPi symTransport; do
+    printf "'%s' does not depend on any axioms\n" "$name"
+done > "$tmp/universe-expected"
+diff -u "$tmp/universe-expected" "$tmp/universe-positive"
+status=0
+"${lean[@]}" tests/dependent/universe-negative.lean > "$tmp/universe-negative" 2>&1 || status=$?
+test "$status" = 1
+test "$(grep -c 'error:' "$tmp/universe-negative")" = 4
+for line in 3 4 5 6; do
+    grep -Ei "^tests/dependent/universe-negative\.lean:$line:[0-9]+: error: (application )?type mismatch" "$tmp/universe-negative"
+done
+echo SYMBOLIC_UNIVERSE_LEAN_COMPARISON_PASSED
