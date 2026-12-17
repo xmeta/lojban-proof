@@ -38,6 +38,9 @@ impl Arena {
                 return Err(Error::Malformed);
             }
             Expr::Refl(a) if a >= id => return Err(Error::Malformed),
+            Expr::Transport(m, b, p) if m >= id || b >= id || p >= id => {
+                return Err(Error::Malformed)
+            }
             _ => {}
         }
         self.nodes.push(node);

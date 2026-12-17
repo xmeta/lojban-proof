@@ -14,6 +14,8 @@ pub enum Expr {
     Eq(Id, Id),
     /// Reflexivity witness for a well-typed operand.
     Refl(Id),
+    /// Endpoint-dependent equality transport: motive, base, equality proof.
+    Transport(Id, Id, Id),
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -119,6 +121,7 @@ fn check_all(
                 return Err(Malformed)
             }
             Refl(a) if a >= id => return Err(Malformed),
+            Transport(m, b, p) if m >= id || b >= id || p >= id => return Err(Malformed),
             _ => {}
         }
     }
@@ -254,6 +257,16 @@ impl Kernel {
                     _ => App(left, right),
                 })
             }
+            Transport(m, b, p) => {
+                let motive = self.edit(m, op, cutoff, depth + 1)?;
+                let base = self.edit(b, op, cutoff, depth + 1)?;
+                let proof = self.edit(p, op, cutoff, depth + 1)?;
+                if (m, b, p) == (motive, base, proof) {
+                    Ok(id)
+                } else {
+                    self.add(Transport(motive, base, proof))
+                }
+            }
             Refl(a) => {
                 let child = self.edit(a, op, cutoff, depth + 1)?;
                 if child == a {
@@ -283,6 +296,14 @@ impl Kernel {
                         _ => return self.add(App(head, x)),
                     }
                 }
+                Transport(_, base, proof) => {
+                    let head = self.whnf(proof, depth + 1)?;
+                    if matches!(self.nodes[head], Refl(_)) {
+                        id = base;
+                    } else {
+                        return Ok(id);
+                    }
+                }
                 _ => return Ok(id),
             }
         }
@@ -305,6 +326,11 @@ impl Kernel {
                 self.equal(b, d, depth + 1)
             }
             (Refl(a), Refl(b)) => self.equal(a, b, depth + 1),
+            (Transport(m, b, p), Transport(n, c, q)) => {
+                self.equal(m, n, depth + 1)?;
+                self.equal(b, c, depth + 1)?;
+                self.equal(p, q, depth + 1)
+            }
             _ => Err(Mismatch),
         }
     }
@@ -353,6 +379,37 @@ impl Kernel {
                 let ty = self.infer(a, depth + 1)?;
                 self.sort(ty, depth + 1)?;
                 self.add(Eq(a, a))
+            }
+            Transport(motive, base, proof) => {
+                // Recover endpoints from the checked proof's type, never
+                // from caller-supplied endpoint or universe metadata.
+                let pt = self.infer(proof, depth + 1)?;
+                let pt = self.whnf(pt, depth + 1)?;
+                let Eq(a, b) = self.nodes[pt] else {
+                    return Err(Mismatch);
+                };
+                let mt = self.infer(motive, depth + 1)?;
+                let mt = self.whnf(mt, depth + 1)?;
+                let Pi(domain, codomain) = self.nodes[mt] else {
+                    return Err(ExpectedFunction);
+                };
+                let at = self.infer(a, depth + 1)?;
+                self.equal(at, domain, depth + 1)?;
+                let bt = self.infer(b, depth + 1)?;
+                self.equal(bt, domain, depth + 1)?;
+                // The codomain is under one binder; WHNF must be a
+                // universe Sort, not an arbitrary value at either endpoint.
+                let codomain = self.whnf(codomain, depth + 1)?;
+                if !matches!(self.nodes[codomain], Sort(_)) {
+                    return Err(ExpectedSort);
+                }
+                let source = self.add(App(motive, a))?;
+                let target = self.add(App(motive, b))?;
+                self.sort(source, depth + 1)?;
+                self.sort(target, depth + 1)?;
+                let actual = self.infer(base, depth + 1)?;
+                self.equal(actual, source, depth + 1)?;
+                Ok(target)
             }
             App(f, x) => {
                 let ty = self.infer(f, depth + 1)?;

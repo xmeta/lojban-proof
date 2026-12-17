@@ -161,6 +161,12 @@ fn render(nodes: &[lojban_proof::dependent::Expr], id: usize, names: &[&str]) ->
             render(nodes, b, names)
         ),
         Refl(a) => format!("(Eq.refl {})", render(nodes, a, names)),
+        Transport(m, b, p) => format!(
+            "(Eq.rec (motive := fun y _ => {} y) {} {})",
+            render(nodes, m, names),
+            render(nodes, b, names),
+            render(nodes, p, names)
+        ),
     }
 }
 

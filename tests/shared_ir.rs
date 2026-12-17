@@ -34,7 +34,9 @@ fn explicit_parameter_order_and_binder_shift() {
             Expr::Pi(a, b) => format!("pi({},{})", shape(nodes, a), shape(nodes, b)),
             Expr::Lam(a, b) => format!("lam({},{})", shape(nodes, a), shape(nodes, b)),
             Expr::App(a, b) => format!("app({},{})", shape(nodes, a), shape(nodes, b)),
-            Expr::Global(_) | Expr::Eq(..) | Expr::Refl(_) => panic!("unexpected constructor"),
+            Expr::Global(_) | Expr::Eq(..) | Expr::Refl(_) | Expr::Transport(..) => {
+                panic!("unexpected constructor")
+            }
         }
     }
     assert_eq!(shape(nodes, decl.ty), "pi(S0,pi(S0,pi(v1,pi(v1,v3))))");
