@@ -1,7 +1,9 @@
 """Revalidate a saved local PolyIR run against raw records and fixed inputs.
 
 This checks consistency of saved evidence with the current source files and
-fixed inputs; it is not authentication or independent Lean execution.
+fixed inputs; it supports only v2 runs whose source hashes match this
+checkout. Historical v1 evidence is preserved, not reinterpreted using
+current sources. This is not authentication or independent Lean execution.
 """
 import json
 from pathlib import Path
@@ -9,7 +11,7 @@ import sys
 
 from corpus import HERE, MANIFEST, require
 from run_closure import decode_row, object_fields, require_pinned_version
-from run_poly_ir import V1_TARGETS, validate_rows, validate_rows_v2
+from run_poly_ir import validate_rows_v2
 from verify_closure_run import digest, validate_inventory
 
 SOURCE_FILES = ("PolyIR.lean", "RecheckPolyIR.lean", "ClosureAudit.lean",
@@ -21,7 +23,6 @@ SUMMARY_FIELDS = (
     "lojban_conversion",
 )
 SCHEMAS = {
-    "lojban-proof.reference-poly-ir.v1": validate_rows,
     "lojban-proof.reference-poly-ir.v2": validate_rows_v2,
 }
 STAGES = ("compile-ir", "compile-audit", "recheck")
@@ -38,7 +39,8 @@ def verify(out):
     summary = decode_row((out / "summary.json").read_text(encoding="utf-8"))
     object_fields(summary, SUMMARY_FIELDS, "summary")
     schema = summary["schema"]
-    require(type(schema) is str and schema in SCHEMAS, "schema")
+    require(type(schema) is str and schema in SCHEMAS,
+            "unsupported schema: only current-source v2 runs are supported")
     validate = SCHEMAS[schema]
     require_pinned_version(summary["lean_version"])
 
@@ -65,10 +67,10 @@ def verify(out):
 
     for stage in STAGES:
         try:
-            code = (out / f"{stage}.exit").read_text(encoding="utf-8")
+            code = (out / f"{stage}.exit").read_bytes()
         except OSError as error:
             raise ValueError(f"{stage} exit unreadable") from error
-        require(code == "0\n", f"{stage} did not succeed")
+        require(code == b"0\n", f"{stage} did not succeed")
 
     inventory = decode_row(inventory_path.read_text(encoding="utf-8"))
     count, total = validate_inventory(

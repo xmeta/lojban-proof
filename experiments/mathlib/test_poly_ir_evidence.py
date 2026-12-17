@@ -7,7 +7,7 @@ import unittest
 
 from corpus import HERE, MANIFEST
 from run_closure import cache_inventory
-from run_poly_ir import TARGETS, V1_TARGETS, V2_STATUSES, V2_ARITIES
+from run_poly_ir import TARGETS, V2_STATUSES, V2_ARITIES
 from verify_poly_ir_run import SOURCE_FILES, STAGES, digest, verify
 
 
@@ -19,7 +19,6 @@ def rows_for(targets, statuses, arities):
 
 
 V2_ROWS = rows_for(TARGETS, V2_STATUSES, V2_ARITIES)
-V1_ROWS = rows_for(V1_TARGETS, ("REFERENCE_IR_REPROVED",) * 3, (2, 2, 3))
 
 
 class PolyIREvidenceTests(unittest.TestCase):
@@ -103,14 +102,23 @@ class PolyIREvidenceTests(unittest.TestCase):
         self.assertEqual(result["source_files_verified"], 4)
         self.assertEqual(result["lojban_conversion"], "NOT_RUN")
 
-    def test_valid_v1_run(self):
-        self.summary = self.make_summary("lojban-proof.reference-poly-ir.v1",
-                                         V1_ROWS)
+    def test_historical_v1_is_explicitly_unsupported(self):
+        # Actual historical published summary, not synthetic current hashes.
+        historical = json.loads(
+            (HERE / "results-poly-ir-20261217.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(historical["schema"], "lojban-proof.reference-poly-ir.v1")
+        self.assertNotEqual(historical["source_sha256"]["PolyIR.lean"],
+                            digest(HERE / "PolyIR.lean"))
+        self.summary = historical
         self.write_summary()
-        result = verify(self.out)
-        self.assertEqual(result["reference_ir_rows"], 3)
-        self.assertEqual(result["reference_ir_reproved"], 3)
-        self.assertEqual(result["reference_ir_roundtrip"], 0)
+        with self.assertRaisesRegex(ValueError, "only current-source v2"):
+            verify(self.out)
+        # Even a forged v1 summary using current v2 hashes is unsupported.
+        self.summary = self.make_summary("lojban-proof.reference-poly-ir.v1", V2_ROWS)
+        self.write_summary()
+        with self.assertRaisesRegex(ValueError, "only current-source v2"):
+            verify(self.out)
 
     def test_summary_and_claim_mutations(self):
         for mutate in (
@@ -188,6 +196,9 @@ class PolyIREvidenceTests(unittest.TestCase):
                 (self.out / f"{stage}.exit").write_text(content, encoding="utf-8")
                 self.assert_invalid()
 
+        self.reset()
+        (self.out / "recheck.exit").write_bytes(b"0\r\n")
+        self.assert_invalid()
         self.reset()
         (self.out / "compile-audit.exit").unlink()
         self.assert_invalid()
