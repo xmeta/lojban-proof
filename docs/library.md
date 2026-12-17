@@ -266,3 +266,25 @@ performance claim. The first success is shortest in this enumeration,
 not necessarily the proof with the fewest assumptions or smallest
 certificate. There is no general unification, automatic pool synthesis,
 ranking by trust, or proof of nonexistence outside the finite pool.
+
+### Type-directed prefix pruning (optional)
+
+`search_theorem_application_pruned` is an opt-in alternative to the
+baseline search. It checks the same goal, then probes each actual
+application prefix using the kernel's inference and conversion routines
+with the already-checked declaration prefix. An ill-typed prefix cannot
+be repaired by appending more arguments; a non-function result cannot
+take an additional argument. Such branches are not extended. An
+unmatched function result is extended in caller pool order. Breadth-first
+layers preserve shortest-first ordering among surviving candidates.
+Each probe uses bounded scratch state; at most the attempted prefixes
+can enter the next layer, without allocating the full Cartesian product.
+
+A probe is only a search hint. On a match the existing `apply_theorem`
+rebuilds the witness and runs the full kernel check and trust audit.
+Any failure of that final check propagates. Limits from probes or final
+checks also propagate (not a proof of absence). The same pool and arity
+bounds apply, but the attempt cap counts actual probes, not skipped
+descendants or the final full audit. The baseline remains available:
+resource budgets can change whether either mode finishes. This is not
+general unification or a runtime/memory performance guarantee.
