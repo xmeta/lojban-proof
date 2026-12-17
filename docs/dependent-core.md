@@ -171,3 +171,63 @@ transport node). No new legacy tag or full J rule is introduced.
 FLP-1 synthesizes native witnesses for symmetry and transitivity using
 the bounded hypothesis graph described in flp-1.md. Tests in `tests/equality_transport.rs` construct those
 witnesses directly and test negative cases, beta/delta and opaque proofs.
+
+
+## Experimental symbolic universe checking
+
+The separate `universe::check(params, levels, nodes, defs)` API checks
+definitions under every assignment of up to six shared universe
+parameters. It uses the existing dependent kernel with symbolic sort
+operations: Sort u has type Sort (succ u); Pi formation uses
+imax(domain sort, codomain sort); homogeneous Eq has sort zero.
+Term conversion, including beta/delta and Transport reduction, is
+unchanged except for semantic comparison of Sort levels.
+The result classifies the sort of each declaration's type as
+AlwaysProp (always zero), AlwaysType (always positive), or Varies.
+Varies must not be treated as a theorem. No postulate input is
+accepted. Global references share the same parameter assignment;
+per-declaration universe quantification/instantiation and
+universe inference are not implemented.
+
+### Level equality
+
+The level DAG supports zero, parameter, successor, max and imax.
+For every zero/nonzero pattern of the parameters (at most 64),
+replace zero parameters with zero; positive parameters are arbitrary
+integers at least one. In that region a level is a maximum of
+one nonnegative constant and at most one shifted occurrence of each
+positive parameter. Successor increments each offset, max merges
+offsets pointwise, and imax is zero exactly when its second operand
+is zero in that region, otherwise max. Drop a constant when a
+positive term already dominates it at its minimum value. Two normal
+forms agree on the region exactly when the remaining offsets and
+canonical constant agree: independently increasing one parameter
+distinguishes unequal offsets or absence; setting every positive
+parameter to one distinguishes unequal nondominated constants.
+Consequently comparing all region forms is an exact comparison
+for this level algebra over arbitrary nonnegative integers, not a
+finite sample of numeric universe values. This is the mathematical
+argument for the normalizer, not a mechanized proof of the whole
+checker or Lean equivalence.
+
+Input levels are backward DAG references, at most 4096 entries.
+The internal level table is capped at 8192 forms (each at most 64
+pieces with six offsets); arithmetic uses checked u32 offsets.
+The term arena, recursion and fuel retain their existing caps.
+Limit is inconclusive. The separate public symbolic Expr type
+prevents interpreting a level index as a concrete sort in the
+old checker. Internally, validated input sorts map to private
+level IDs and the concrete and symbolic modes never share a kernel
+instance. Existing concrete API, certificate/library wire formats,
+trust audit, and FLP-1 grammar remain unchanged. The symbolic API
+does not export persistent proof artifacts or a Lean renderer.
+
+Tests include 4224 generated level comparisons against an independent
+concrete evaluator on 1156 assignments per DAG, identities of max
+and imax, a distinction that requires a value above 128,
+malformed/unused level input and boundary cases, polymorphic identity,
+reflexivity, same-assignment globals and transport between two
+arbitrary universes. The pinned Lean comparison checks five
+positive definitions (empty axiom reports) and four negative type
+mismatches. These are local regression/differential tests, not a
+claim of general translation or proof of kernel soundness.
