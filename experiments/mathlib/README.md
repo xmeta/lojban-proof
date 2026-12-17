@@ -79,3 +79,53 @@ structure/record projection, typeclasses, Nat/Int and eliminators.
 Original axiom sets are reported (some depend on propext/Quot.sound);
 never silently introduce additional axioms. Neither original theorem
 import nor reference-side reproof counts as an FLP conversion success.
+
+## Visible declaration dependency audit (separate from baseline)
+
+The new diagnostic walker follows the type and available value references
+of each reachable declaration, plus constructor names for inductives.
+Names are deduplicated using Lean Name equality; traversal is deterministic
+and bounded to 4096 declarations / 65536 categorized edges per root.
+It reports the actual reachable names (including the root), references,
+value-presence and visible axiom declarations. A forbidden-name check
+detects direct and indirect reference to a target, including via aliases,
+within this graph. Unknown names and exhausted limits are explicit failure
+states, never successful partial closures.
+
+**Scope:** this is a graph of references visible in the imported
+environment, not a complete semantic proof-dependency closure. Imported
+opaque bodies may be hidden, recursor reduction rules and other metadata
+are not independently expanded; the graph compares its visible axioms
+with Lean's own `collectAxioms` report (which may use imported summaries).
+An agreement flag is not evidence that all hidden dependencies are
+known. A forbidden-name miss cannot certify absence of circular reuse or
+semantic equivalents. No claim of proof independence, converted theorem,
+new kernel rule, or successful Mathlib execution is made by this tool.
+The fixed denominator and the original baseline evidence remain unchanged.
+
+Run the real Lean core-only smoke (no Mathlib download):
+
+```sh
+python3 -B experiments/mathlib/run_closure.py --smoke target/closure-smoke-new
+```
+
+It checks transitive aliases and axioms, a separate proof, inductive
+constructor cycles, deterministic graph, exact and exceeded bounds,
+missing names, and validation of serialized graph counts/reachability.
+The ordinary FLP integration workflow runs this smoke with pinned Lean.
+The Python tests independently check graph consistency and malformed
+serialized records; they are not a second kernel.
+
+Run the 19-declaration extractor with an already prepared pinned checkout:
+
+```sh
+python3 -B experiments/mathlib/run_closure.py target/mathlib4 target/closure-v1
+```
+
+It reuses the baseline environment checks, requires exact Lean revision,
+does not fetch or update assets, bounds compile and extraction stages
+to 180 seconds each, stores raw logs locally, verifies all fixed names
+and validates the serialized graph. The new summary records input source
+hashes, dependency revisions, raw-log hash, per-declaration status, node
+and edge counts, and the axiom agreement flag. Use a new output directory.
+No upstream payload or new Mathlib result is committed by this change.
