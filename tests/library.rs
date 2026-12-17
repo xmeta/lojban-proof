@@ -1143,3 +1143,196 @@ fn checked_application_reserves_generated_nodes_and_declaration() {
         Error::Limit
     );
 }
+
+#[test]
+fn bounded_application_search_finds_shortest_spine_and_keeps_assumptions() {
+    use library::ApplicationSearchOptions as Options;
+    let mut base = logic();
+    base.items
+        .push(item("h", true, Declaration::Postulate { ty: 1 }));
+    base.items
+        .push(item("Q", true, Declaration::Postulate { ty: 0 }));
+    let modules = [base, polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let symbols = [("logic", "P"), ("logic", "h"), ("logic", "Q")];
+    let nodes = [Global(0), Global(1), Global(2), Pi(0, 0)];
+    let search = |goal, pool: &[usize], max_arguments, max_attempts| {
+        l.search_theorem_application(
+            ("poly", "id"),
+            &symbols,
+            &nodes,
+            goal,
+            pool,
+            Options {
+                max_arguments,
+                max_attempts,
+            },
+        )
+    };
+    // The earlier Q and h choices fail; repeated P is deduplicated.
+    let result = search(3, &[2, 1, 0, 0], 2, 4).unwrap();
+    assert_eq!(result.arguments(), Some(&[0][..]));
+    assert_eq!(result.attempts(), 4);
+    let result = search(0, &[2, 1, 0], 2, 13).unwrap();
+    assert_eq!(result.arguments(), Some(&[0, 1][..]));
+    assert_eq!(result.attempts(), 12);
+    let proof = result.proof().unwrap();
+    assert_eq!(
+        proof.report().entries()[proof.ordinal()].assumptions,
+        [
+            l.lookup("logic", "P").unwrap(),
+            l.lookup("logic", "h").unwrap()
+        ]
+    );
+    trust::verify_claim(
+        proof.nodes(),
+        proof.declarations(),
+        proof.report().entries(),
+    )
+    .unwrap();
+    assert_eq!(search(0, &[2, 1, 0], 2, 11).unwrap_err(), Error::Limit);
+    let no_match = search(2, &[0, 1], 2, 7).unwrap();
+    assert_eq!(no_match.attempts(), 7);
+    assert!(no_match.proof().is_none());
+    assert!(no_match.arguments().is_none());
+    assert_eq!(search(2, &[0, 1], 2, 6).unwrap_err(), Error::Limit);
+    let empty = search(0, &[], 4, 1).unwrap();
+    assert_eq!(empty.attempts(), 1);
+    assert!(empty.proof().is_none());
+}
+
+#[test]
+fn bounded_application_search_validates_inputs_and_distinguishes_limits() {
+    use library::ApplicationSearchOptions as Options;
+    let modules = [polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let nodes = [Sort(0), Var(0), Var(1), Pi(1, 2), Pi(0, 3)];
+    let opt = Options {
+        max_arguments: 0,
+        max_attempts: 1,
+    };
+    let search = |symbols: &[(&str, &str)],
+                  nodes: &[lojban_proof::dependent::Expr],
+                  goal,
+                  pool: &[usize],
+                  options| {
+        l.search_theorem_application(("poly", "id"), symbols, nodes, goal, pool, options)
+    };
+    let direct = search(&[], &nodes, 4, &[], opt).unwrap();
+    assert_eq!(direct.arguments(), Some(&[][..]));
+    assert_eq!(direct.attempts(), 1);
+    assert_eq!(
+        search(&[], &nodes, 4, &[usize::MAX], opt).unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        search(
+            &[],
+            &nodes,
+            4,
+            &[],
+            Options {
+                max_attempts: 0,
+                ..opt
+            }
+        )
+        .unwrap_err(),
+        Error::Malformed
+    );
+    assert_eq!(
+        search(
+            &[],
+            &nodes,
+            4,
+            &[],
+            Options {
+                max_attempts: library::MAX_APPLICATION_ATTEMPTS + 1,
+                ..opt
+            }
+        )
+        .unwrap_err(),
+        Error::Limit
+    );
+    assert_eq!(
+        search(
+            &[],
+            &nodes,
+            4,
+            &[],
+            Options {
+                max_arguments: library::MAX_APPLICATION_ARGUMENTS + 1,
+                ..opt
+            }
+        )
+        .unwrap_err(),
+        Error::Limit
+    );
+    assert_eq!(
+        search(&[], &nodes, 4, &[0; library::MAX_APPLICATION_POOL + 1], opt).unwrap_err(),
+        Error::Limit
+    );
+    assert_eq!(
+        search(&[("poly", "hidden")], &nodes, 4, &[], opt).unwrap_err(),
+        Error::Private("poly.hidden".into())
+    );
+    assert!(matches!(
+        search(&[], &[Sort(0)], 0, &[], opt),
+        Err(Error::Kernel(_))
+    ));
+    assert!(matches!(
+        search(&[], &[Var(0)], 0, &[], opt),
+        Err(Error::Kernel(_))
+    ));
+    assert_eq!(
+        search(&[], &[Pi(0, 0)], 0, &[], opt).unwrap_err(),
+        Error::Malformed
+    );
+}
+
+#[test]
+fn bounded_application_search_agrees_with_explicit_small_cartesian_reference() {
+    use library::ApplicationSearchOptions as Options;
+    let mut base = logic();
+    base.items
+        .push(item("h", true, Declaration::Postulate { ty: 1 }));
+    base.items
+        .push(item("Q", true, Declaration::Postulate { ty: 0 }));
+    let modules = [base, polymorphic_identity()];
+    let l = link(&modules, &lock(&modules)).unwrap();
+    let symbols = [("logic", "P"), ("logic", "h"), ("logic", "Q")];
+    let nodes = [Global(0), Global(1), Global(2), Pi(0, 0), Pi(2, 2)];
+    // A deliberately simple reference materializes only these tiny products.
+    for mask in 0..8 {
+        let pool: Vec<usize> = (0..3).filter(|i| mask & (1 << i) != 0).collect();
+        let mut spines = vec![vec![]];
+        for &a in &pool {
+            spines.push(vec![a]);
+        }
+        for &a in &pool {
+            for &b in &pool {
+                spines.push(vec![a, b]);
+            }
+        }
+        for goal in [0, 2, 3, 4] {
+            let expected = spines.iter().position(|spine| {
+                l.apply_theorem(("poly", "id"), &symbols, &nodes, goal, spine)
+                    .is_ok()
+            });
+            let actual = l
+                .search_theorem_application(
+                    ("poly", "id"),
+                    &symbols,
+                    &nodes,
+                    goal,
+                    &pool,
+                    Options {
+                        max_arguments: 2,
+                        max_attempts: spines.len(),
+                    },
+                )
+                .unwrap();
+            assert_eq!(actual.arguments(), expected.map(|i| spines[i].as_slice()));
+            assert_eq!(actual.attempts(), expected.map_or(spines.len(), |i| i + 1));
+        }
+    }
+}
