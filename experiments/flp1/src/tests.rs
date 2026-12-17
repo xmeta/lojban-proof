@@ -432,3 +432,59 @@ fn goal_trace_requires_a_proposition_but_no_proof() {
     let ex = parse("su'o bu'a ro da zo'u da cu bu'a");
     assert_eq!(goal_trace(&ex, 0), Err(Verdict::Unsupported));
 }
+
+#[test]
+fn equality_is_homogeneous_and_explicit() {
+    let d = parse("ro da zo'u da cu du da");
+    assert_eq!(
+        render(&d.statements[0].formula).unwrap(),
+        "(∀ (b0 : A), (b0 = b0))"
+    );
+    assert_eq!(rust_check(&d, 0), Verdict::UnsupportedEquality);
+    assert_eq!(goal_trace(&d, 0), Err(Verdict::UnsupportedEquality));
+    assert_eq!(certificate(&d, 0), Err(Verdict::UnsupportedEquality));
+    assert!(lean_candidate(&d, 0).unwrap().contains("first | rfl"));
+    let other = parse("ro de zo'u de cu du de");
+    assert!(same(&d, 0, &other, 0));
+    let distinct = parse("ro da ro de zo'u da cu du de");
+    let swapped = parse("ro da ro de zo'u de cu du da");
+    assert!(!same(&distinct, 0, &swapped, 0));
+    assert_eq!(rust_check(&distinct, 0), Verdict::UnsupportedEquality);
+    reject("ko'a cu du ko'i", Kind::Type);
+    reject("ro da ro di zo'u da cu du di", Kind::Type);
+    reject("ko'a du ko'e", Kind::Unsupported);
+    reject("ko'a cu du", Kind::Unsupported);
+    reject("ko'a cu du cei broda ko'e", Kind::Unsupported);
+    reject("ko'a cu du xi pa ko'e", Kind::UnsupportedReference);
+    reject("da cu du da", Kind::Unbound);
+    assert!(Environment::from_tsv("du\t-\tA,A\n").is_err());
+}
+
+#[test]
+fn equality_references_and_artifacts_fail_closed() {
+    let source = "ko'a cu du ko'a .i go'i";
+    let raw = "ko'a\t-\tA\n";
+    let env = Environment::from_tsv(raw).unwrap();
+    let d = elaborate(&mut LojbanParser::new(), source, &env).unwrap();
+    assert!(same(&d, 0, &d, 1));
+    assert_eq!(d.statements[1].references.len(), 1);
+    assert_eq!(rust_check(&d, 1), Verdict::UnsupportedEquality);
+    assert_eq!(
+        bound_certificate(&d, 1, source, raw),
+        Err(Verdict::UnsupportedEquality)
+    );
+    assert_eq!(
+        countermodel(&d, 1, source, raw, Hypotheses::None),
+        Err(Verdict::UnsupportedEquality)
+    );
+    reject("ko'a cu du ko'e .i ko'a cu go'i", Kind::Type);
+    let source = "ko'a cu du ko'a .i lo du'u ko'a cu blanu kei cu nibli lo du'u ko'a cu blanu kei";
+    let raw = "ko'a\t-\tA\nblanu\t-\tA\n";
+    let env = Environment::from_tsv(raw).unwrap();
+    let d = elaborate(&mut LojbanParser::new(), source, &env).unwrap();
+    assert_eq!(rust_check(&d, 1), Verdict::Verified);
+    assert_eq!(
+        countermodel(&d, 1, source, raw, Hypotheses::Earlier),
+        Err(Verdict::UnsupportedEquality)
+    );
+}

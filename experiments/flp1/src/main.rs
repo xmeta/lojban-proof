@@ -50,7 +50,9 @@ fn certificate_failure(v: proof::Verdict) -> RunError {
     let message = format!("bound certificate: {v:?}");
     match v {
         proof::Verdict::Limit => RunError::Limit(message),
-        proof::Verdict::Rejected | proof::Verdict::Unsupported => RunError::Input(message),
+        proof::Verdict::Rejected
+        | proof::Verdict::Unsupported
+        | proof::Verdict::UnsupportedEquality => RunError::Input(message),
         _ => RunError::Operational(message),
     }
 }
@@ -59,6 +61,7 @@ fn model_failure(v: proof::Verdict) -> RunError {
     match v {
         proof::Verdict::Limit => RunError::Limit("LIMIT".into()),
         proof::Verdict::Unsupported => RunError::Input("UNSUPPORTED".into()),
+        proof::Verdict::UnsupportedEquality => RunError::Input("UNSUPPORTED_EQUALITY".into()),
         proof::Verdict::Rejected => RunError::Input("COUNTERMODEL_REJECTED".into()),
         _ => RunError::Operational(format!("countermodel: {v:?}")),
     }
@@ -136,6 +139,9 @@ fn run(raw_args: Vec<OsString>) -> std::result::Result<(), RunError> {
             let trace = proof::goal_trace(&doc, index).map_err(|v| match v {
                 proof::Verdict::Limit => RunError::Limit("IR_LIMIT".into()),
                 proof::Verdict::Unsupported => RunError::Input("IR_UNSUPPORTED_EXISTS".into()),
+                proof::Verdict::UnsupportedEquality => {
+                    RunError::Input("IR_UNSUPPORTED_EQUALITY".into())
+                }
                 _ => RunError::Operational(format!("IR_FAILURE {v:?}")),
             })?;
             print!("{trace}");
