@@ -43,7 +43,7 @@ verify() {
   fi
   case "$(cat "$tmp/status")" in
     'ELABORATED; LEAN_NOT_RUN; RUST=Verified') verdict=RUST_VERIFIED;;
-    'ELABORATED; LEAN_NOT_RUN; RUST=Unsupported') verdict=RUST_UNSUPPORTED;;
+    'ELABORATED; LEAN_NOT_RUN; RUST=Unsupported'|'ELABORATED; LEAN_NOT_RUN; RUST=UnsupportedEquality') verdict=RUST_UNSUPPORTED;;
     'ELABORATED; LEAN_NOT_RUN; RUST=NotFound') verdict=RUST_NOT_FOUND;;
     'ELABORATED; LEAN_NOT_RUN; RUST=Limit') verdict=RUST_LIMIT;;
     *) echo RUST_CHECK_FAILED >&2; return 5;;
@@ -82,6 +82,27 @@ positive discourse 1 "ko'a cu blanu .i lo du'u go'i kei cu nibli lo du'u go'i ke
 positive alias 1 "ko'a cu blanu cei broda xi pa .i lo du'u broda xipa kei cu nibli lo du'u broda xi pa kei" "((p3 p0) -> (p3 p0))" RUST_VERIFIED
 positive shadow 0 "ro da zo'u lo du'u ro da zo'u da cu blanu kei cu nibli lo du'u ro da zo'u da cu blanu kei" "(∀ (b0 : A), ((∀ (b1 : A), (p3 b1)) -> (∀ (b2 : A), (p3 b2))))" RUST_VERIFIED
 positive existential_elimination 0 "ro bu'a ro bu'i zo'u lo du'u su'o da zo'u da cu bu'a kei cu nibli lo du'u lo du'u ro da zo'u lo du'u da cu bu'a kei cu nibli lo du'u da cu bu'i kei kei cu nibli lo du'u su'o da zo'u da cu bu'i kei kei" "(∀ (b0 : A -> Prop), (∀ (b1 : A -> Prop), ((Exists (fun (b2 : A) => (b0 b2))) -> ((∀ (b3 : A), ((b0 b3) -> (b1 b3))) -> (Exists (fun (b4 : A) => (b1 b4)))))))" RUST_UNSUPPORTED
+# Homogeneous equality uses the actual Lean Eq, not an arbitrary predicate.
+positive equality_reflexive 0 "ro da zo'u da cu du da" "(∀ (b0 : A), (b0 = b0))" RUST_UNSUPPORTED
+positive equality_symmetry 0 "lo du'u ko'a cu du ko'e kei cu nibli lo du'u ko'e cu du ko'a kei" "((p0 = p1) -> (p1 = p0))" RUST_UNSUPPORTED
+positive equality_transitive 0 "ro da zo'u lo du'u ko'a cu du ko'e kei cu nibli lo du'u lo du'u ko'e cu du da kei cu nibli lo du'u ko'a cu du da kei kei" "(∀ (b0 : A), ((p0 = p1) -> ((p1 = b0) -> (p0 = b0))))" RUST_UNSUPPORTED
+# The selected equality may be referenced, but not used as an assumption.
+positive equality_reference 1 "ko'a cu du ko'a .i go'i" "(p0 = p0)" RUST_UNSUPPORTED
+status=0
+verify "$tmp/env" 0 "ko'a cu du ko'e" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 8
+test ! -s "$tmp/rejected"
+for source in "ko'a cu du ko'i" "ko'a cu du cei broda ko'e" "ko'a cu du" "ko'a du ko'e"; do
+  status=0
+  verify "$tmp/env" 0 "$source" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+  test "$status" = 3
+  test ! -s "$tmp/rejected"
+done
+status=0
+"$tmp/flp1" explain-ir "$tmp/env" 0 "ko'a cu du ko'a" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
+test "$status" = 3
+test ! -s "$tmp/rejected"
+grep -Fx IR_UNSUPPORTED_EQUALITY "$tmp/rejected.err"
 status=0
 verify "$tmp/env" 0 "ro bu'a ro da zo'u da cu bu'a" > "$tmp/rejected" 2> "$tmp/rejected.err" || status=$?
 test "$status" = 8
