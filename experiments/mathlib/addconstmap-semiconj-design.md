@@ -121,3 +121,9 @@ Run from the repository root:
 python3 -B experiments/mathlib/addconstmap_semiconj_ir.py
 python3 -B -m unittest experiments/mathlib/test_addconstmap_semiconj_ir.py
 ```
+
+The validator checks selected fixed-profile metadata, including exact result sorts,
+constructor, dictionary direction and field links, unfolding policy and ordered
+statement argument descriptors. It does not parse or type-check the remaining
+free-form type/value descriptors, prove semantic equivalence, or run Lean.
+DESIGN_ONLY_NOT_CONVERSION and NOT_RUN remain mandatory.

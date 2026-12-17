@@ -3,7 +3,8 @@
 
 This validator checks the JSON design artifact, not Lean code and not a
 Lojban conversion.  A successful check means only that the prototype has
-the required design fields and fail-closed profile metadata.
+the required design fields and selected fixed-profile metadata. Free-form
+type/value descriptors are not parsed or type-checked.
 """
 
 from __future__ import annotations
@@ -77,6 +78,28 @@ REQUIRED_DECLARATIONS = {
     "instHAdd": ("instance", ["u"]),
     "Function.Semiconj": ("definition", ["uG", "uH"]),
 }
+# Fixed-profile conformance, not type checking of descriptor strings.
+REQUIRED_METADATA = {
+    "Add": {"result_sort": "succ(u)"},
+    "HAdd": {"result_sort": "succ(max(max(u,v),w))"},
+    "DFunLike": {"result_sort": "max(max(max(1,uF),uG),uH)"},
+    "FunLike": {"unfolding": "reducible_definition"},
+    "AddConstMapClass": {"result_sort": "0"},
+    "AddConstMap": {
+        "result_sort": "succ(max(uG,uH))", "constructor": "AddConstMap.mk",
+    },
+    "instHAdd": {
+        "source_class": "Add", "target_class": "HAdd",
+        "field_links": ["HAdd.hAdd uses Add.add from the explicit Add dictionary"],
+    },
+    "Function.Semiconj": {"unfolding": "delta_on_explicit_profile_request"},
+}
+EXPECTED_STATEMENT_ARGS = [
+    "DFunLike.coe.{succ(uF),succ(uG),succ(uH)} F G (fun _ : G => H) instFunLike f",
+    "fun x : G => HAdd.hAdd.{uG,uG,uG} G G G (instHAdd.{uG} G instAddG) x a",
+    "fun x : H => HAdd.hAdd.{uH,uH,uH} H H H (instHAdd.{uH} H instAddH) x b",
+]
+
 REQUIRED_OUTPARAMS = {
     "Add": [],
     "HAdd": ["gamma"],
@@ -427,12 +450,8 @@ def _validate_target(target: Any) -> None:
     ]:
         raise ValueError("target_declaration.statement.levels: expected uG, uH")
     args = _expect_str_list(statement["args"], "target_declaration.statement.args")
-    if len(args) != 3:
-        raise ValueError("target_declaration.statement.args: expected three arguments")
-    joined = " ".join(args)
-    for needed in ("DFunLike.coe", "instHAdd", "HAdd.hAdd"):
-        if needed not in joined:
-            raise ValueError(f"target_declaration.statement.args: missing explicit {needed}")
+    if args != EXPECTED_STATEMENT_ARGS:
+        raise ValueError("target_declaration.statement.args: fixed ordered spine mismatch")
 
     unfolding = _expect_str_list(obj["unfold"], "target_declaration.unfold")
     if unfolding != ["Function.Semiconj"]:
@@ -488,7 +507,7 @@ def validate_design(design: Any) -> dict[str, Any]:
         raise ValueError("target: expected AddConstMapClass.semiconj")
     if obj["lojban_conversion"] != "NOT_RUN":
         raise ValueError("lojban_conversion: must remain NOT_RUN")
-    if obj["fixed_theorem_denominator"] != FIXED_DENOMINATOR:
+    if type(obj["fixed_theorem_denominator"]) is not int or obj["fixed_theorem_denominator"] != FIXED_DENOMINATOR:
         raise ValueError("fixed_theorem_denominator: expected 17")
 
     _validate_profile(obj["profile"])
@@ -504,6 +523,12 @@ def validate_design(design: Any) -> dict[str, Any]:
             raise ValueError(f"declarations: missing required declaration {name}")
         if decls[name]["kind"] != kind or decls[name]["level_params"] != level_params:
             raise ValueError(f"declarations: {name} kind or universe parameters mismatch")
+    if set(decls) != set(REQUIRED_DECLARATIONS):
+        raise ValueError("declarations: unexpected declaration in fixed profile")
+    for name, fields in REQUIRED_METADATA.items():
+        for field, expected in fields.items():
+            if decls[name][field] != expected:
+                raise ValueError(f"declarations: {name}.{field} fixed metadata mismatch")
     for name, expected in REQUIRED_OUTPARAMS.items():
         if decls[name]["outparam_parameters"] != expected:
             raise ValueError(f"declarations: {name} outParam metadata mismatch")

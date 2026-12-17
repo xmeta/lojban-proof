@@ -158,6 +158,37 @@ class AddConstMapSemiconjDesignTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ir.validate_design(bad)
 
+    def test_rejects_contradictory_fixed_metadata(self):
+        for name, field, value in (
+            ("AddConstMapClass", "result_sort", "1"),
+            ("AddConstMap", "constructor", "NotAConstructor"),
+            ("AddConstMap", "result_sort", "0"),
+            ("Add", "result_sort", "0"),
+            ("HAdd", "result_sort", "succ(u)"),
+            ("DFunLike", "result_sort", "0"),
+            ("instHAdd", "source_class", "HAdd"),
+            ("instHAdd", "target_class", "Add"),
+            ("instHAdd", "field_links", ["arbitrary dictionary"]),
+            ("Function.Semiconj", "unfolding", "never"),
+            ("FunLike", "unfolding", "never"),
+        ):
+            bad = copy.deepcopy(self.design)
+            find_decl(bad, name)[field] = value
+            with self.subTest(name=name, field=field), self.assertRaises(ValueError):
+                ir.validate_design(bad)
+
+    def test_rejects_reordered_or_modified_statement_spine(self):
+        for i, j in ((0, 1), (0, 2), (1, 2)):
+            bad = copy.deepcopy(self.design)
+            args = bad["target_declaration"]["statement"]["args"]
+            args[i], args[j] = args[j], args[i]
+            with self.subTest(i=i, j=j), self.assertRaises(ValueError):
+                ir.validate_design(bad)
+        bad = copy.deepcopy(self.design)
+        bad["target_declaration"]["statement"]["args"][1] += " b"
+        with self.assertRaises(ValueError):
+            ir.validate_design(bad)
+
     def test_rejects_duplicate_keys_in_artifact(self):
         raw = ir.DESIGN_PATH.read_text(encoding="utf-8")
         duplicate = raw.replace(
