@@ -17,11 +17,11 @@ def run(source, out):
             ["elan", "which", "lean"], env=env, timeout=15).decode().strip()
         version = subprocess.check_output([lean, "--version"], timeout=15).decode().strip()
         env["LEAN_PATH"] = str(out)
-        driver, marker = "ConstSmoke.lean", "LP_CONST_SMOKE_OK"
+        driver, marker = "ConstSmoke.lean", "LP_INJECTIONS_SMOKE_OK"
     else:
         _, _, lean, version, path = check_environment(Path(source).resolve())
         env["LEAN_PATH"] = os.pathsep.join((str(out), path))
-        driver, marker = "ConstMathlib.lean", "LP_CONST_MATHLIB_OK"
+        driver, marker = "ConstMathlib.lean", "LP_INJECTIONS_MATHLIB_OK"
     require_pinned_version(version)
     out.mkdir(parents=True, exist_ok=False)
     compile_ir(lean, env, out)
