@@ -391,3 +391,58 @@ checks both `Function.const_injective` and `Nat.succ_injective`
 (`LP_INJECTIONS_MATHLIB_OK`). Neither mode consumes a Lojban sentence or
 updates the conversion ledger. The markers distinguish executions and
 do not constitute a saved, revision-bound evidence record.
+
+### Experimental PolyIR Lojban profile v0 (#51)
+
+[Saved documents and execution records](surface-v0/) cover five theorems
+in two modules. This is a controlled notation experiment. It has no FLP-1
+or common Typed IR integration, Rust proof replay, independent natural
+language interpretation, or formal acceptance credit. The 17 theorem rows
+in summary.json keep the other twelve visible. The two declarations have
+no profile mapping. AddConstMap remains required.
+
+Each ASCII line is a complete assertion parsed separately by the pinned
+PEG. It has form `li N boi cu P` followed by zero to three `li M boi`
+arguments. Numerals use canonical decimal Lojban digits. N names the next
+expression starting at zero. The final expression states the proposition.
+Predicate meanings here are stipulated mathematical conventions. Each
+nonliteral argument names a previously completed subtree. Children must
+be consumed from the stack in reverse argument order, without sharing,
+gaps or leftovers. The last expression must be a term. Limits are 512
+lines, 65536 bytes, depth below 48 and at most three universe arguments.
+
+| Predicate | Meaning and ordered arguments |
+| --- | --- |
+| klesi, basti | Sort(level), bound variable(literal de Bruijn index, nearest binder zero) |
+| cmene | Global(symbol, ordered universe list) |
+| kampu, fancu | Pi or lambda(binding mode, domain, body) |
+| pilno | Application(function, argument) |
+| jarco, mipri, tagji, mupli | Explicit, implicit, strict implicit, instance implicit |
+| dunli, pruce, stodi, kansa | Eq, Function.eval, Function.const, Function.onFun |
+| banzu, frica, kancu, balvi | Nonempty, Function.Injective, Nat, Nat.succ |
+| liste | Zero to three ordered levels |
+| claxu, namcu, jmina | Level zero, declaration parameter(literal index), successor(level) |
+| traji, jimte | max(left, right), imax(left, right) |
+
+The profile parser receives only the document. It checks categories and
+references. Lean supplies the original universe parameter context, checks
+exact structural equality including binder modes, decodes in scope, checks
+definitional equality and submits both types to the kernel. The witnesses
+use reflexivity, constant evaluation or predecessor congruence. Both visible
+graphs must exclude all five targets and both axiom reports must be empty.
+The visible graph cannot exclude every semantically equivalent lemma.
+Proof strings are diagnostic. Reproduction reconstructs the terms.
+
+Run on Linux with the prepared checkout above, pinned PEG and Rust 1.100.1.
+
+```sh
+python3 -B experiments/mathlib/run_surface.py --fixtures "$PEG" /tmp/surface-peg
+python3 -B experiments/mathlib/run_surface.py "$MATHLIB" "$PEG" /tmp/surface-full
+```
+
+Use new output directories. CI runs the first command and Python regression
+tests. The second exports from Mathlib and rebuilds the documents, PEG
+reports, decoded terms, kernel audits and summary. A changed binder must
+pass PEG and fail with the exact statement mismatch. Check negative.log
+in the run directory. The saved peg.log contains only per-line summaries.
+Hashes document local inputs and outputs without authenticating them.
