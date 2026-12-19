@@ -14,7 +14,9 @@ run_cmd do
   liftTermElabM do
     let env ← getEnv
     -- Pred collapses 0 and 1. The successor proof cannot certify it.
-    let changed ← mkAppM ``Function.Injective #[mkConst ``Nat.pred]
+    let changed := mkApp3 (mkConst ``Function.Injective [Level.one, Level.one])
+      (mkConst ``Nat) (mkConst ``Nat) (mkConst ``Nat.pred)
+    unless ← isProp changed do throwError "ill-formed predecessor fixture"
     match Lean.Kernel.Environment.addDecl env.toKernelEnv (← getOptions) (.thmDecl {
         name := `LPSucc.pred, levelParams := [], type := changed, value := mkConst ``succWitness }) with
     | .error (.declTypeMismatch ..) => pure ()
