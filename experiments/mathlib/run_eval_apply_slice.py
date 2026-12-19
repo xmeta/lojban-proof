@@ -181,8 +181,7 @@ def _git(root, *args):
     return result.stdout.decode().strip()
 
 
-def verify_peg(peg, source, out):
-    """Validate the surface sentence with the pinned PEG and record syntax only."""
+def build_peg(peg, out):
     require(_git(peg, "rev-parse", "HEAD") == PEG_REVISION, "PEG revision")
     require(not _git(peg, "status", "--porcelain"), "dirty PEG checkout")
     checksum_file = HERE.parent / "flp0" / "peg.sha256"
@@ -199,7 +198,13 @@ def verify_peg(peg, source, out):
     run_stage(["rustc", "--edition=2021", "-D", "warnings",
                "--extern", f"lojban_peg_rs={rlib}", str(HERE.parent / "flp1" / "src" / "probe.rs"),
                "-o", str(probe)], peg, env, out, "peg-probe-build", 120)
-    run_stage([str(probe), source], peg, env, out, "peg-parse", 60)
+    return probe
+
+
+def verify_peg(peg, source, out):
+    """Validate the surface sentence with the pinned PEG and record syntax only."""
+    probe = build_peg(peg, out)
+    run_stage([str(probe), source], peg, dict(os.environ), out, "peg-parse", 60)
     first = (out / "peg-parse.log").read_text(encoding="utf-8").splitlines()[0]
     expected = f"SOURCE\t{source}\t{len(source)}/{len(source)}\tlimit=false\ttruncated=false"
     require(first == expected, "PEG did not fully parse canonical surface")

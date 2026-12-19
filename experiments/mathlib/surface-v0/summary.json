@@ -1,0 +1,166 @@
+{
+  "profile": "poly-surface-v0",
+  "manifest_sha256": "16c0f567f37b3b8fda21084bd7f664381b1726551fec843cd2c53c0709cd9b32",
+  "mathlib": "56a005855ea17e0b0958f73ec801ae140b0a1679",
+  "peg": "bf8760c5fbc25a64a760a59f2cd082e447a7d455",
+  "lean": "Lean (version 4.35.0, x86_64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "packages": [
+    {
+      "name": "plausible",
+      "revision": "dfa4f38190d07c37e315953e08b90fe2d95b3c24",
+      "url": "https://github.com/leanprover-community/plausible"
+    },
+    {
+      "name": "LeanSearchClient",
+      "revision": "d6b4c7be5be75ec4917c873ac50c756dc1436372",
+      "url": "https://github.com/leanprover-community/LeanSearchClient"
+    },
+    {
+      "name": "importGraph",
+      "revision": "a41f0e9a4dea23188ea9cc1c41ac9f8bbafe0b93",
+      "url": "https://github.com/leanprover-community/import-graph"
+    },
+    {
+      "name": "proofwidgets",
+      "revision": "df72b022e558978a1c50264cfc4d7fec86fa8e04",
+      "url": "https://github.com/leanprover-community/ProofWidgets4"
+    },
+    {
+      "name": "aesop",
+      "revision": "4a174c490d8707121c4a9290800489f105d85e07",
+      "url": "https://github.com/leanprover-community/aesop"
+    },
+    {
+      "name": "Qq",
+      "revision": "dce0ad79c486cb1fb504af04f953c3466b0c6db8",
+      "url": "https://github.com/leanprover-community/quote4"
+    },
+    {
+      "name": "batteries",
+      "revision": "66e469188fe07963e5cf666c7d4433f45b8131c5",
+      "url": "https://github.com/leanprover-community/batteries"
+    },
+    {
+      "name": "Cli",
+      "revision": "c24fe6078c630e89b489bffe59b3e20ac30d12c8",
+      "url": "https://github.com/leanprover/lean4-cli"
+    }
+  ],
+  "results": [
+    {
+      "name": "AddConstMapClass.semiconj",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_const",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_const_add",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_add_nsmul",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_sub_const",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "AddConstMapClass.map_add_zsmul",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "Function.eval_apply",
+      "rust": "NOT_RUN",
+      "surface": "EXPERIMENTAL_KERNEL_CHECKED"
+    },
+    {
+      "name": "Function.const_def",
+      "rust": "NOT_RUN",
+      "surface": "EXPERIMENTAL_KERNEL_CHECKED"
+    },
+    {
+      "name": "Function.const_injective",
+      "rust": "NOT_RUN",
+      "surface": "EXPERIMENTAL_KERNEL_CHECKED"
+    },
+    {
+      "name": "Function.onFun_apply",
+      "rust": "NOT_RUN",
+      "surface": "EXPERIMENTAL_KERNEL_CHECKED"
+    },
+    {
+      "name": "Nat.succ_injective",
+      "rust": "NOT_RUN",
+      "surface": "EXPERIMENTAL_KERNEL_CHECKED"
+    },
+    {
+      "name": "Nat.pow_left_injective",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "Nat.set_induction",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "inv_mul_cancel",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "mul_inv_cancel",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "inv_mul_cancel_left",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    },
+    {
+      "name": "mul_div_cancel_right",
+      "rust": "NOT_RUN",
+      "surface": "NOT_RUN"
+    }
+  ],
+  "sources": {
+    "PolyIR.lean": "cbb4d90c11eecd3cc664b0d7cb5c572ffe248dd48d87ec147c687132fee4fe9d",
+    "ClosureAudit.lean": "0ac089a7e2817b0bc93f17c2c385a08d5de22594a4149cf2cf1fb585ad4d5372",
+    "ConstWitness.lean": "e6b8637433b182e731ed17199fb43a6a3808ff0f550b40b05eb34ccbe6d42ebc",
+    "Surface.lean": "dec6083b33458dc2f34fcf41dfffc9cc05562bd33cb0ab886652ca9b8b8744f8",
+    "poly_surface.py": "d78ebaad5fefa0143c879d6f6b7c89d25a1c8f519d05642c25601ab0c0658580",
+    "run_surface.py": "5ad4b282a8309eda22b23d4718400e3a1644af06d6b80bb0c442719c973de236",
+    "run_eval_apply_slice.py": "d0ad10d40c414f5ce66383bae9a33dd4688271dd44ebec95471b1cac87aff7bf",
+    "run_poly_ir.py": "63dfb1135530817dc14e1643f6cef638e103ca06301eb98cec930be946b3dfcb",
+    "run_closure.py": "146a682a292ac76b7a62fe0d063bd9465ef201c657070052214662f5d322e836",
+    "run_extract.py": "3953aa80915387973b0df91f85631832e32adc15a84a68d893d67456d3d122a5",
+    "corpus.py": "dbc4eae3bc1245e4f721cf329268ed37a0445c1209a385236dcb13194acd916d",
+    "../flp1/src/probe.rs": "b3448f91c9b526960754490475297f65ef1c505004e99bf6a892cfc5f6db8f15",
+    "../flp0/peg.sha256": "a145379d2bc6f9ad7c0bb8d270be10188ddca0ce57d25ed384b546f2182912dd"
+  },
+  "files": {
+    "Function.const_def.json": "e65c984c69a3301fe7fe09e7d519ac3bf157df77769b6dd59e4b9087c3b83dc2",
+    "Function.const_def.lojban": "44c89808147da8e0e1754170ea395afb724b95753bc198836a4eee9e5aa29823",
+    "Function.const_injective.json": "21b466d10a91b3ccc93e916271ea776b7bfb1e2b41edeec1868d147a65064c36",
+    "Function.const_injective.lojban": "5433d9eab175a55fbee4f3dcbb0ffc8fd1963b87340f1cd62da2a24a14a3d6e7",
+    "Function.eval_apply.json": "2dc679c6d58941aef808001ae5405abc28aea239947edccb95ccdc904e8c619c",
+    "Function.eval_apply.lojban": "9e6a24bb3e27b3b5ea25fcc20d688a5fd6ffcfd735cd9b72c79783c831ed3710",
+    "Function.onFun_apply.json": "69fa73c9e64e469e1852a5b4b717150504912b2e7d66179c715bb2beab2b9957",
+    "Function.onFun_apply.lojban": "2b7f5cb5c9afcf9526c862a6907e55a1fc9ccf994146f8e3bc95c64a43d64c6b",
+    "Nat.succ_injective.json": "f38376cde71b5b24668dc1e45b35c0596d36b613b84795944a55aa73b277923c",
+    "Nat.succ_injective.lojban": "ec1f58dc4b96822680fbead70930f57b731da80cfdb4c231f6d55b2bf6c67f7a",
+    "check.log": "dc55b34abc00ba5e7d8da9c031eaaaff5b0b58193efa10641af99ee1791a8730",
+    "export.log": "812079cc0bd0b6a99fda61cf23d53bfee934ba3609d026a98c9cc796282c8334",
+    "peg.log": "0d1da1c2440c3d8a081c03007a808afadd459fedeae5b70ed7787de23b42a599"
+  }
+}

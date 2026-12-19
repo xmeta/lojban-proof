@@ -1,0 +1,1 @@
+{"app": {"arg": {"global": {"levels": [], "ref": "natSucc"}}, "fn": {"app": {"arg": {"global": {"levels": [], "ref": "nat"}}, "fn": {"app": {"arg": {"global": {"levels": [], "ref": "nat"}}, "fn": {"global": {"levels": [{"succ": {"u": "zero"}}, {"succ": {"u": "zero"}}], "ref": "injective"}}}}}}}}
