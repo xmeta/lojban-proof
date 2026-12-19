@@ -1,5 +1,6 @@
 import Mathlib.Logic.Function.Basic
 import Mathlib.Data.Nat.Basic
+import Mathlib.Algebra.AddConstMap.Basic
 import ConstWitness
 
 open Lean Elab Command Meta LojbanProof LojbanProof.Poly
@@ -9,9 +10,35 @@ set_option maxHeartbeats 2000000
 namespace Surface
 
 def targets : Array Name := #[`Function.eval_apply, `Function.const_def,
-  `Function.onFun_apply, `Function.const_injective, `Nat.succ_injective]
+  `Function.onFun_apply, `Function.const_injective, `Nat.succ_injective,
+  `AddConstMapClass.semiconj]
+
+-- Project the law directly from the supplied dictionary. No instance search.
+def projectLaw (ty : Expr) : TermElabM Expr := do
+  forallTelescope ty fun xs goal => do
+    unless xs.size == 10 && goal.isAppOf ``Function.Semiconj do
+      throwError "unexpected semiconjugacy telescope"
+    let mut levels := []
+    for x in xs[:3] do
+      let .sort (.succ u) ← inferType x | throwError "expected Type parameter"
+      levels := levels ++ [u]
+    let law := mkConst ``AddConstMapClass.map_add_const levels
+    let applyLaw := fun addG addH => mkAppN law
+      #[xs[0]!, xs[1]!, xs[2]!, addG, addH, xs[4]!, xs[5]!, xs[3]!, xs[8]!, xs[9]!]
+    let p := applyLaw xs[6]! xs[7]!
+    unless ← isDefEq (← inferType p) goal do throwError "projection mismatch"
+    let bad ← mkLambdaFVars xs (applyLaw xs[7]! xs[6]!)
+    let env ← getEnv
+    let some info := env.find? ``AddConstMapClass.semiconj | throwError "missing target"
+    match Lean.Kernel.Environment.addDecl env.toKernelEnv (← getOptions) (.thmDecl {
+        name := `Surface.BadDictionary, levelParams := info.levelParams,
+        type := ty, value := bad }) with
+    | .error (.appTypeMismatch ..) => pure ()
+    | _ => throwError "expected kernel rejection of swapped addition dictionaries"
+    mkLambdaFVars xs p
 
 def witness (target : Name) (ty : Expr) : TermElabM Expr := do
+  if target == `AddConstMapClass.semiconj then return ← projectLaw ty
   if target == `Function.const_injective then return ← constProof ty
   if target == `Nat.succ_injective then return mkConst ``succWitness
   forallTelescope ty fun xs goal => do
@@ -23,7 +50,9 @@ def witness (target : Name) (ty : Expr) : TermElabM Expr := do
 def process (n : Name) (dir : Option String) : TermElabM Unit := do
   let env ← getEnv
   let some info := env.find? n | throwError "missing target"
-  let .ok original := encode info.levelParams info.type | throwError "unsupported type"
+  let original ← match encode info.levelParams info.type with
+    | .ok t => pure t
+    | .error msg => throwError "{n}: {msg}"
   let some path := dir | do
     IO.println ("EXPORT " ++ (Json.mkObj [("name", toJson n.toString),
       ("term", toJson original), ("arity", toJson info.levelParams.length)]).compress)

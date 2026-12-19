@@ -50,7 +50,7 @@
     {
       "name": "AddConstMapClass.semiconj",
       "rust": "NOT_RUN",
-      "surface": "NOT_RUN"
+      "surface": "EXPERIMENTAL_KERNEL_CHECKED"
     },
     {
       "name": "AddConstMapClass.map_const",
@@ -134,12 +134,12 @@
     }
   ],
   "sources": {
-    "PolyIR.lean": "cbb4d90c11eecd3cc664b0d7cb5c572ffe248dd48d87ec147c687132fee4fe9d",
+    "PolyIR.lean": "b74df9760101660848e4b1ff81388998c65de9c9831062128d6da50d9e5d7fc5",
     "ClosureAudit.lean": "0ac089a7e2817b0bc93f17c2c385a08d5de22594a4149cf2cf1fb585ad4d5372",
     "ConstWitness.lean": "e6b8637433b182e731ed17199fb43a6a3808ff0f550b40b05eb34ccbe6d42ebc",
-    "Surface.lean": "dec6083b33458dc2f34fcf41dfffc9cc05562bd33cb0ab886652ca9b8b8744f8",
-    "poly_surface.py": "d78ebaad5fefa0143c879d6f6b7c89d25a1c8f519d05642c25601ab0c0658580",
-    "run_surface.py": "5ad4b282a8309eda22b23d4718400e3a1644af06d6b80bb0c442719c973de236",
+    "Surface.lean": "a9e29285fea0d2f40d94f6a664f88016a08db48b7c4045f79c6899c5d3692234",
+    "poly_surface.py": "36e74075e6b91344658a2a8db317ac2220b0019134fcaf43f118ced5df40da4e",
+    "run_surface.py": "4105ab06551793d8024bbb6802be5ab3f30f7c947d5aa02f6c6bed79a7097855",
     "run_eval_apply_slice.py": "d0ad10d40c414f5ce66383bae9a33dd4688271dd44ebec95471b1cac87aff7bf",
     "run_poly_ir.py": "63dfb1135530817dc14e1643f6cef638e103ca06301eb98cec930be946b3dfcb",
     "run_closure.py": "146a682a292ac76b7a62fe0d063bd9465ef201c657070052214662f5d322e836",
@@ -149,6 +149,8 @@
     "../flp0/peg.sha256": "a145379d2bc6f9ad7c0bb8d270be10188ddca0ce57d25ed384b546f2182912dd"
   },
   "files": {
+    "AddConstMapClass.semiconj.json": "7b95b1a5acde747c34cab45aabf38db8b53828c479db816d5230d6fc3dc23391",
+    "AddConstMapClass.semiconj.lojban": "cf640d993db517638d7ac3aabfac9aa28ceb4fdd5585606ef7ebdf9155a55d92",
     "Function.const_def.json": "e65c984c69a3301fe7fe09e7d519ac3bf157df77769b6dd59e4b9087c3b83dc2",
     "Function.const_def.lojban": "44c89808147da8e0e1754170ea395afb724b95753bc198836a4eee9e5aa29823",
     "Function.const_injective.json": "21b466d10a91b3ccc93e916271ea776b7bfb1e2b41edeec1868d147a65064c36",
@@ -159,8 +161,8 @@
     "Function.onFun_apply.lojban": "2b7f5cb5c9afcf9526c862a6907e55a1fc9ccf994146f8e3bc95c64a43d64c6b",
     "Nat.succ_injective.json": "f38376cde71b5b24668dc1e45b35c0596d36b613b84795944a55aa73b277923c",
     "Nat.succ_injective.lojban": "ec1f58dc4b96822680fbead70930f57b731da80cfdb4c231f6d55b2bf6c67f7a",
-    "check.log": "dc55b34abc00ba5e7d8da9c031eaaaff5b0b58193efa10641af99ee1791a8730",
-    "export.log": "812079cc0bd0b6a99fda61cf23d53bfee934ba3609d026a98c9cc796282c8334",
-    "peg.log": "0d1da1c2440c3d8a081c03007a808afadd459fedeae5b70ed7787de23b42a599"
+    "check.log": "ade9452a4b3a9a2cb9376f90f7df928e0bd0b3d0c3ffade7f178d48f9260f66a",
+    "export.log": "2c855241cec47b12a671f553f422824bdb656f133ecf0893a7911f0ff9180759",
+    "peg.log": "3b8596ef68bec5bc40ead0a8019f7ad31d28bdbe2bd461f1cca99eddc77b9a6d"
   }
 }

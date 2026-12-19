@@ -12,7 +12,7 @@ from run_eval_apply_slice import PEG_REVISION, build_peg
 from run_extract import check_environment
 from run_poly_ir import TARGETS, compile_ir, sha
 
-NAMES = (*TARGETS, "Nat.succ_injective")
+NAMES = (*TARGETS, "Nat.succ_injective", "AddConstMapClass.semiconj")
 FIXTURES = HERE / "surface-v0"
 
 
