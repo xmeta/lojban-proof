@@ -1,1 +1,6 @@
 *.sh text eol=lf
+# Preserve byte-level evidence hashes on Windows checkouts.
+experiments/mathlib/*.json text eol=lf
+experiments/mathlib/*.log text eol=lf
+experiments/mathlib/*.py text eol=lf
+experiments/mathlib/*.lean text eol=lf
