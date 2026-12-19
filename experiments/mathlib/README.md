@@ -359,3 +359,29 @@ record. It fails if the commit or tree is missing, including in a shallow
 clone. The Proof checks workflow now checks out full history for this
 check. It checks Git object consistency only, not authentication of saved
 evidence or independent Mathlib execution.
+
+### Independent constant-function injection check (#51)
+
+The v2 record above remains historical. This separate experiment proves
+injectivity by evaluating equal constant functions at a point obtained
+from `Nonempty α`. Elimination stays in Prop and requires no choice.
+The proof uses the two binder sorts from the reconstructed type. Lean
+checks fresh declarations against both the PolyIR roundtrip and the
+original type. Both must have empty axiom reports and no visible dependency
+on any of the four reference targets.
+
+Run from the repository root with the pinned Lean toolchain on Linux.
+Each output path must be new.
+
+```sh
+python3 -B experiments/mathlib/run_const.py --smoke /tmp/const-smoke
+python3 -B experiments/mathlib/run_const.py "$MATHLIB_CHECKOUT" /tmp/const-mathlib
+```
+
+CI runs the local fixture (`LP_CONST_SMOKE_OK`). It also removes the
+nonemptiness premise and requires the kernel to reject the same witness
+with a declaration type mismatch. The second command requires the prepared
+checkout described above and checks `Function.const_injective` itself
+(`LP_CONST_MATHLIB_OK`). Neither mode consumes a Lojban sentence or
+updates the conversion ledger. The markers distinguish executions and
+do not constitute a saved, revision-bound evidence record.
