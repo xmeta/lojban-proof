@@ -360,15 +360,19 @@ clone. The Proof checks workflow now checks out full history for this
 check. It checks Git object consistency only, not authentication of saved
 evidence or independent Mathlib execution.
 
-### Independent constant-function injection check (#51)
+### Independent injectivity checks (#51)
 
 The v2 record above remains historical. This separate experiment proves
 injectivity by evaluating equal constant functions at a point obtained
 from `Nonempty α`. Elimination stays in Prop and requires no choice.
-The proof uses the two binder sorts from the reconstructed type. Lean
+The proof uses the two binder sorts from the reconstructed type.
+For successor injectivity, applying `Nat.pred` to an equality of successors
+reduces both sides to the original arguments. Only `Nat` and `Nat.succ`
+join the statement IR. The predecessor occurs solely in the witness.
+For both targets Lean
 checks fresh declarations against both the PolyIR roundtrip and the
 original type. Both must have empty axiom reports and no visible dependency
-on any of the four reference targets.
+on any of the four v2 targets or `Nat.succ_injective`.
 
 Run from the repository root with the pinned Lean toolchain on Linux.
 Each output path must be new.
@@ -378,10 +382,12 @@ python3 -B experiments/mathlib/run_const.py --smoke /tmp/const-smoke
 python3 -B experiments/mathlib/run_const.py "$MATHLIB_CHECKOUT" /tmp/const-mathlib
 ```
 
-CI runs the local fixture (`LP_CONST_SMOKE_OK`). It also removes the
-nonemptiness premise and requires the kernel to reject the same witness
-with a declaration type mismatch. The second command requires the prepared
-checkout described above and checks `Function.const_injective` itself
-(`LP_CONST_MATHLIB_OK`). Neither mode consumes a Lojban sentence or
+CI runs local fixtures (`LP_INJECTIONS_SMOKE_OK`). The kernel must reject
+both removing the nonemptiness premise and substituting predecessor for
+successor with a declaration type mismatch. IR checks reject a predecessor
+reference and an extra universe argument to successor.
+The second command requires the prepared checkout described above and
+checks both `Function.const_injective` and `Nat.succ_injective`
+(`LP_INJECTIONS_MATHLIB_OK`). Neither mode consumes a Lojban sentence or
 updates the conversion ledger. The markers distinguish executions and
 do not constitute a saved, revision-bound evidence record.

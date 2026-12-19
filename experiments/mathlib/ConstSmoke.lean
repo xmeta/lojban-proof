@@ -7,7 +7,24 @@ theorem localInjection {α : Sort u} {β : Sort v} [Nonempty α] :
     Function.Injective (Function.const α : β → α → β) :=
   fun _ _ h => Nonempty.elim (inferInstance : Nonempty α) (fun x => congrFun h x)
 
+theorem localSuccessor : Function.Injective Nat.succ := @Nat.succ.inj
+
 run_cmd do
+  liftTermElabM (checkSucc ``localSuccessor)
+  liftTermElabM do
+    let env ← getEnv
+    -- Pred collapses 0 and 1. The successor proof cannot certify it.
+    let changed ← mkAppM ``Function.Injective #[mkConst ``Nat.pred]
+    match Lean.Kernel.Environment.addDecl env.toKernelEnv (← getOptions) (.thmDecl {
+        name := `LPSucc.pred, levelParams := [], type := changed, value := mkConst ``succWitness }) with
+    | .error (.declTypeMismatch ..) => pure ()
+    | _ => throwError "expected kernel type mismatch for predecessor"
+    match encode [] changed with
+    | .error "unsupported constant Nat.pred" => pure ()
+    | _ => throwError "expected unsupported predecessor reference"
+    match decode env [] (.global .natSucc [.zero]) with
+    | .error "universe arity mismatch" => pure ()
+    | _ => throwError "expected successor universe arity mismatch"
   liftTermElabM (checkConst ``localInjection)
   liftTermElabM do
     let some info := (← getEnv).find? ``localInjection | throwError "missing fixture"
@@ -23,4 +40,4 @@ run_cmd do
         type := changed, value := proof }) with
     | .error (.declTypeMismatch ..) => pure ()
     | _ => throwError "expected kernel type mismatch without Nonempty"
-  IO.println "LP_CONST_SMOKE_OK"
+  IO.println "LP_INJECTIONS_SMOKE_OK"
