@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain-ir && "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel && "$2" != --session ) ) ]]; then
-    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain-ir|--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session FORMULA]' >&2
+if [[ $# != 1 && ( $# != 3 || ( "$2" != --explain-ir && "$2" != --explain && "$2" != --verify && "$2" != --countermodel && "$2" != --certificate && "$2" != --check-certificate && "$2" != --countermodel-artifact && "$2" != --check-countermodel && "$2" != --session && "$2" != --resume ) ) ]]; then
+    echo 'usage: run-e2e.sh /path/to/authorized/lojban_peg_rs [--explain-ir|--explain|--verify|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session FORMULA|--resume SAVED]' >&2
     exit 2
 fi
 upstream=$(realpath "$1")
@@ -25,7 +25,7 @@ if [[ $# == 3 && "$2" == --countermodel ]]; then
     "$tmp/flp0-prove" --countermodel "$3"
     exit 0
 fi
-if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate || "$2" == --countermodel-artifact || "$2" == --check-countermodel || "$2" == --session ) ]]; then
+if [[ $# == 3 && ( "$2" == --certificate || "$2" == --check-certificate || "$2" == --countermodel-artifact || "$2" == --check-countermodel || "$2" == --session || "$2" == --resume ) ]]; then
     "$tmp/flp0-prove" "$2" "$3"
     exit 0
 fi
@@ -262,4 +262,31 @@ out, err = p.communicate()
 assert out == "" and err == "PROVED; RUST_VERIFIED; LEAN_NOT_RUN\n", (out, err)
 assert p.returncode == 0
 PY
+# Save and resume: the record holds only source and accepted tactics; on
+# resume the source is parsed again and every step replays.
+printf 'intro h0\nsave\n' | "$tmp/flp0-prove" --session "$id_src" > "$tmp/save.out" 2> /dev/null || test "$?" = 3
+sed -n '/^SAVED$/,/^end$/p' "$tmp/save.out" | sed '1d' > "$tmp/open.lps"
+test "$(cat "$tmp/open.lps")" = "$(printf 'LPSESSION\tv1\nsource\t%s\nstep\tintro h0\nend' "$id_src")"
+printf 'exact h0\n' | "$tmp/flp0-prove" --resume "$tmp/open.lps" > "$tmp/resume.out" 2> "$tmp/resume.err"
+grep -Fx 'PROVED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/resume.err"
+grep -Fx '> intro h0' "$tmp/resume.out"
+test "$(grep -c '^PROVED' "$tmp/resume.out")" = 1
+# A saved complete proof is rechecked with no further input.
+{ head -n 3 "$tmp/open.lps"; printf 'step\texact h0\nend\n'; } > "$tmp/done.lps"
+"$tmp/flp0-prove" --resume "$tmp/done.lps" < /dev/null > "$tmp/resume.out" 2> "$tmp/resume.err"
+grep -Fx 'PROVED; RUST_VERIFIED; LEAN_NOT_RUN' "$tmp/resume.err"
+# Edited steps, a different source and malformed records show nothing.
+for edit in 's/step\tintro h0/step\texact h0/' 's/broda kei$/brode kei/' 's/^end$/fin/'; do
+    sed "$edit" "$tmp/done.lps" > "$tmp/bad.lps"
+    status=0
+    "$tmp/flp0-prove" --resume "$tmp/bad.lps" < /dev/null > "$tmp/resume.out" 2> "$tmp/resume.err" || status=$?
+    test "$status" = 1
+    test ! -s "$tmp/resume.out"
+    grep -F SESSION_REJECTED "$tmp/resume.err"
+done
+status=0
+"$tmp/flp0-prove" --resume "$tmp/missing.lps" < /dev/null > "$tmp/resume.out" 2> "$tmp/resume.err" || status=$?
+test "$status" = 5
+test ! -s "$tmp/resume.out"
+grep -Fx SESSION_UNREADABLE "$tmp/resume.err"
 echo FLP0_SESSION_PASSED
