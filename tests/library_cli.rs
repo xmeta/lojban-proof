@@ -370,3 +370,85 @@ fn bound_cli_rejects_invalid_framing_and_missing_inputs() {
         fails(Command::new(exe).args(args).output().unwrap(), 2);
     }
 }
+
+#[test]
+fn trust_cli_reports_named_assumptions_from_relinked_snapshot() {
+    let f = Fixture::new();
+    let exe = env!("CARGO_BIN_EXE_lojban-proof");
+    let trust = |module: &str, item: &str, reversed: bool| {
+        let mut cmd = Command::new(exe);
+        cmd.arg("library-trust").arg(&f.lock).args([module, item]);
+        if reversed {
+            cmd.args([&f.user, &f.base]);
+        } else {
+            cmd.args([&f.base, &f.user]);
+        }
+        cmd.output().unwrap()
+    };
+    let hex = |path: &PathBuf| -> String {
+        let m = library::decode(&fs::read(path).unwrap()).unwrap();
+        let e = library::lock_entry(&m).unwrap();
+        let h: String = e.hash.iter().map(|b| format!("{b:02x}")).collect();
+        format!("lock\t{}\t{}\t{h}\n", e.name, e.version)
+    };
+    let locks = hex(&f.base) + &hex(&f.user);
+    let expect = |lines: &[&str]| {
+        let (target, rest) = lines.split_first().unwrap();
+        let mut s = format!("LPTRUST-REPORT\tv1\n{target}\n{locks}");
+        for line in rest {
+            s.push_str(line);
+            s.push('\n');
+        }
+        s + "end\n"
+    };
+    let ok = |out: Output| {
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    let copy = ok(trust("user", "copy", false));
+    assert_eq!(
+        copy,
+        expect(&[
+            "target\tuser\tcopy\tpublic\ttheorem\tclosed",
+            "dependency\tbase\tid\tpublic\ttheorem",
+        ])
+    );
+    // Deterministic regardless of the order module files are supplied.
+    assert_eq!(ok(trust("user", "copy", true)), copy);
+    assert_eq!(
+        ok(trust("base", "assumed", false)),
+        expect(&[
+            "target\tbase\tassumed\tpublic\ttheorem\tassumes",
+            "dependency\tbase\taxiom\tpublic\taxiom",
+            "assumption\tbase\taxiom\tpublic\taxiom",
+        ])
+    );
+    assert_eq!(
+        ok(trust("base", "axiom", false)),
+        expect(&["target\tbase\taxiom\tpublic\taxiom\tpostulate"])
+    );
+    // Inspection reports private items with their visibility.
+    assert_eq!(
+        ok(trust("base", "hidden", true)),
+        expect(&["target\tbase\thidden\tprivate\ttheorem\tclosed"])
+    );
+
+    fails(trust("user", "missing", false), 3);
+    fails(trust("missing", "copy", false), 3);
+    for args in [
+        vec!["library-trust"],
+        vec!["library-trust", "lock", "module", "item"],
+    ] {
+        fails(Command::new(exe).args(args).output().unwrap(), 2);
+    }
+    // A changed module no longer matches its pinned lock entry.
+    let bytes = fs::read(&f.base).unwrap();
+    let mut changed = library::decode(&bytes).unwrap();
+    changed.version += 1;
+    fs::write(&f.base, library::encode(&changed).unwrap()).unwrap();
+    fails(trust("user", "copy", false), 3);
+    fs::remove_file(&f.base).unwrap();
+    fails(trust("user", "copy", false), 5);
+}
