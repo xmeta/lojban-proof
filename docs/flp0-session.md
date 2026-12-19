@@ -32,6 +32,7 @@ This is an explicit command language, not Lojban, and has no abbreviations.
 | `exact NAME` | Closes the focused goal with a hypothesis of exactly that structural type. |
 | `apply NAME` | NAME : A → G where G is the focused goal. Replaces the goal by A (single premise, as in the offline editor). |
 | `undo` | Drops the last accepted tactic, including the one that finished a proof. |
+| `redo` | Restores the most recently undone tactic. Restoring a finished proof checks it with the Rust kernel again; no earlier result is reused. Any newly accepted tactic discards the undone steps, so `redo` only ever restores an exact earlier prefix. |
 | `show` | Prints the accepted tactics as a replay script. |
 
 A rejected command changes nothing and is followed by the unchanged
@@ -45,7 +46,7 @@ Tab-separated, one record per line:
 
 - `ELABORATED`, then the initial state, then `READY`.
 - `> COMMAND` echoes each command, followed by `ACCEPTED`, `REJECTED<TAB>reason`,
-  `UNDONE`, `REPLAY` or `PROVED<TAB>RUST_VERIFIED; LEAN_NOT_RUN`, the new or
+  `UNDONE`, `REDONE`, `REPLAY` or `PROVED<TAB>RUST_VERIFIED; LEAN_NOT_RUN`, the new or
   unchanged state where there is one, and `READY`. In the echo, `\` is
   written `\\` and control characters (tab included) as `\u{hex}`, so an
   echo is always one record. Rejection reasons that quote input (an unknown
@@ -62,12 +63,12 @@ Budgets: at most 256 input lines (blank lines count), each at most 256
 bytes without its newline; at most 16 hypotheses; at most 1 MiB of output.
 Exceeding the line count or line length prints `LIMIT<TAB>command limit` or
 `LIMIT<TAB>line limit` instead of a response and ends the session. A limit
-is never a success, even if a proof was completed earlier. The undo history
-holds at most one state per accepted line, so it is bounded by the line
-budget.
+is never a success, even if a proof was completed earlier. The undo and redo
+histories together hold at most one state per accepted line, so they are
+bounded by the line budget.
 
 Exit status at end of input: 0 only for a kernel-verified proof that no
-later `undo` reopened (`PROVED; RUST_VERIFIED; LEAN_NOT_RUN` on stderr), 3
+later `undo` reopened (a `redo` of it is checked again) (`PROVED; RUST_VERIFIED; LEAN_NOT_RUN` on stderr), 3
 if the proof is still open (`OPEN; NOT_PROVED`, not a claim of falsity), 1
 for rejected source, 4 for any limit (`LIMIT`).
 

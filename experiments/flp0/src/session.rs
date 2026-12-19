@@ -264,12 +264,16 @@ fn escape(command: &str) -> String {
 }
 
 /// An incremental session over validated FLP-0 source. Each input line is a
-/// tactic, `undo` (drop the last accepted tactic) or `show` (print the
-/// replay). A rejected tactic leaves the last accepted prefix unchanged.
+/// tactic, `undo` (drop the last accepted tactic), `redo` (restore the most
+/// recently undone tactic) or `show` (print the replay). A rejected tactic
+/// leaves the last accepted prefix unchanged.
 /// Every line, blank ones included, counts towards [`MAX_COMMANDS`].
 pub(crate) struct Interactive<'a> {
     session: Session<'a>,
     history: Vec<State>,
+    /// States removed by `undo`, most recent last. Cleared by any newly
+    /// accepted tactic, so `redo` only restores an exact undone prefix.
+    undone: Vec<State>,
     verified: bool,
     lines: usize,
     emitted: usize,
@@ -301,6 +305,7 @@ impl<'a> Interactive<'a> {
                 open: vec![0],
                 steps: vec![],
             }],
+            undone: vec![],
             verified: false,
             lines: 0,
             emitted: 0,
@@ -377,13 +382,29 @@ impl<'a> Interactive<'a> {
         s.push(&format!("> {}\n", escape(command)))?;
         match command {
             "undo" if self.history.len() > 1 => {
-                self.history.pop();
+                let undone = self.history.pop().ok_or(Failure::Internal)?;
+                self.undone.push(undone);
                 self.verified = false;
                 s.push("UNDONE\n")?;
                 let state = self.history.last().ok_or(Failure::Internal)?.clone();
                 s.report(&state)?;
             }
             "undo" => s.push("REJECTED\tnothing to undo\n")?,
+            "redo" => match self.undone.pop() {
+                None => s.push("REJECTED\tnothing to redo\n")?,
+                Some(next) => {
+                    s.push("REDONE\n")?;
+                    if next.open.is_empty() {
+                        // A restored complete proof is checked again; no
+                        // earlier kernel result is reused.
+                        Self::verify(s, &next)?;
+                        self.verified = true;
+                    } else {
+                        s.report(&next)?;
+                    }
+                    self.history.push(next);
+                }
+            },
             "show" => {
                 s.push("REPLAY\n")?;
                 for step in &current.steps {
@@ -400,26 +421,30 @@ impl<'a> Interactive<'a> {
                 }
                 Ok(next) => {
                     if next.open.is_empty() {
-                        let mut terms = Vec::new();
-                        let proof = s.term(&next, 0, &mut terms, 0)?;
-                        // The kernel, not the tactic engine, decides success.
-                        match check(&s.types, &terms, s.root, proof) {
-                            Ok(()) => {
-                                s.push("PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n")?;
-                                self.verified = true;
-                            }
-                            Err(lojban_proof::Error::Limit) => return Err(Failure::Limit),
-                            Err(_) => return Err(Failure::CheckerRejected),
-                        }
+                        Self::verify(s, &next)?;
+                        self.verified = true;
                     } else {
                         s.push("ACCEPTED\n")?;
                         s.report(&next)?;
                     }
+                    self.undone.clear();
                     self.history.push(next);
                 }
             },
         }
         Ok(())
+    }
+
+    /// Assemble the proof term of a state without open goals and check it.
+    /// The kernel, not the tactic engine, decides success.
+    fn verify(s: &mut Session<'_>, state: &State) -> Result<(), Failure> {
+        let mut terms = Vec::new();
+        let proof = s.term(state, 0, &mut terms, 0)?;
+        match check(&s.types, &terms, s.root, proof) {
+            Ok(()) => s.push("PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n"),
+            Err(lojban_proof::Error::Limit) => Err(Failure::Limit),
+            Err(_) => Err(Failure::CheckerRejected),
+        }
     }
 
     /// Status if input ended now. After an `Err` from [`Interactive::line`]
@@ -488,6 +513,56 @@ mod tests {
 > show\nREPLAY\nintro h0\nexact h0\nREADY\n"
         );
         assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn redo_restores_undone_steps_and_rechecks_a_completed_proof() {
+        let (p, src) = identity();
+        let hyp =
+            "OPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\n";
+        let proved = "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n";
+        // Undo both steps, then redo them: the final redo reruns the kernel.
+        let (out, status) = run(
+            &p,
+            src,
+            "intro h0\nexact h0\nundo\nundo\nredo\nredo\nshow\n",
+        )
+        .unwrap();
+        assert_eq!(status, Status::Proved);
+        assert!(out.contains(&format!("> redo\nREDONE\n{hyp}READY\n")));
+        assert!(out.contains(&format!("> redo\nREDONE\n{proved}READY\n")));
+        assert!(out.ends_with("> show\nREPLAY\nintro h0\nexact h0\nREADY\n"));
+        assert_eq!(out.matches(proved).count(), 2);
+
+        // Nothing to redo at the start, after a redo, or after the redone
+        // proof; a rejection changes nothing and leaves redo available.
+        let (out, status) = run(
+            &p,
+            src,
+            "redo\nintro h0\nexact h0\nredo\nundo\nexact h9\nredo\nredo\n",
+        )
+        .unwrap();
+        assert_eq!(status, Status::Proved);
+        assert_eq!(out.matches("REJECTED\tnothing to redo\n").count(), 3);
+        assert!(out.contains("REJECTED\tunknown hypothesis h9\n"));
+
+        // A newly accepted tactic discards the undone branch.
+        let (out, status) = run(&p, src, "intro h0\nundo\nintro h1\nredo\n").unwrap();
+        assert_eq!(status, Status::Open);
+        assert!(out.ends_with("> redo\nREJECTED\tnothing to redo\nREADY\n"));
+        let (out, _) = run(
+            &p,
+            src,
+            "intro h0\nexact h0\nundo\nundo\nintro h1\nredo\nshow\n",
+        )
+        .unwrap();
+        assert!(
+            out.ends_with("REJECTED\tnothing to redo\nREADY\n> show\nREPLAY\nintro h1\nREADY\n")
+        );
+
+        // Undo after a redone proof reopens it again.
+        let (_, status) = run(&p, src, "intro h0\nexact h0\nundo\nredo\nundo\n").unwrap();
+        assert_eq!(status, Status::Open);
     }
 
     #[test]
