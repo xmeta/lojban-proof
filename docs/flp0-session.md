@@ -101,7 +101,8 @@ printf 'exact h0\n' | bash experiments/flp0/run-e2e.sh /path/to/pinned/peg --res
 
 The record is plain text: one header, one `source` line, zero or more
 `step` lines and `end`, each ending in LF, nothing after `end`, at most
-1 MiB, no control characters in a field, at most 256 steps. It carries no
+1 MiB, no empty field, no control characters in a field, at most 256
+steps of at most 256 bytes each. It carries no
 proof, verdict or hash and is not trusted: `--resume` parses and
 elaborates the source again with the pinned parser and profile, then
 replays each step as if typed, so the transcript shows every step's
@@ -109,7 +110,10 @@ response. Every step must be an `intro`, `exact` or `apply` that is
 accepted again; a completed proof is checked by the Rust kernel again.
 If any step is rejected the session shows nothing and exits 1
 (`SESSION_REJECTED: step N does not replay`); a malformed record also
-exits 1 and an unreadable file exits 5. After replay the session
+exits 1 and an unreadable file exits 5. The source line is checked like a
+command-line formula: source that no longer elaborates exits 1 with
+`INPUT_REJECTED`, and source over the profile's 4096-byte limit exits 4
+with `LIMIT`. After replay the session
 continues on standard input with the same commands and exit statuses.
 Replayed steps count towards the 256-line budget. The record identifies
 its goal only by the source text it contains; it does not authenticate

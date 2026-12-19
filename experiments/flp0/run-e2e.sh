@@ -285,6 +285,8 @@ for edit in 's/step\tintro h0/step\texact h0/' 's/broda kei$/brode kei/' 's/^end
     grep -F SESSION_REJECTED "$tmp/resume.err"
 done
 status=0
-"$tmp/flp0-prove" --resume "$tmp/missing.lps" < /dev/null > "$tmp/resume.out" 2> /dev/null || status=$?
+"$tmp/flp0-prove" --resume "$tmp/missing.lps" < /dev/null > "$tmp/resume.out" 2> "$tmp/resume.err" || status=$?
 test "$status" = 5
+test ! -s "$tmp/resume.out"
+grep -Fx SESSION_UNREADABLE "$tmp/resume.err"
 echo FLP0_SESSION_PASSED

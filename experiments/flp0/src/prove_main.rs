@@ -38,6 +38,9 @@ fn read_saved(path: &std::path::Path) -> String {
         eprintln!("SESSION_UNREADABLE");
         std::process::exit(5);
     }
+    if bytes.len() > session::MAX_SAVED_BYTES {
+        resume_failed(session::ResumeError::Malformed("record too large"));
+    }
     String::from_utf8(bytes)
         .unwrap_or_else(|_| resume_failed(session::ResumeError::Malformed("not UTF-8")))
 }

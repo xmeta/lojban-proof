@@ -271,7 +271,8 @@ fn escape(command: &str) -> String {
 
 /// An incremental session over validated FLP-0 source. Each input line is a
 /// tactic, `undo` (drop the last accepted tactic), `redo` (restore the most
-/// recently undone tactic) or `show` (print the replay). A rejected tactic
+/// recently undone tactic), `show` (print the replay) or `save` (print a
+/// record of the source and accepted tactics). A rejected tactic
 /// leaves the last accepted prefix unchanged.
 /// Every line, blank ones included, counts towards [`MAX_COMMANDS`].
 pub(crate) struct Interactive<'a> {
@@ -507,8 +508,10 @@ pub(crate) fn parse_saved(text: &str) -> Result<(&str, Vec<&str>), ResumeError> 
     let source = lines
         .next()
         .and_then(|l| l.strip_prefix("source\t"))
-        .filter(|t| clean(t))
         .ok_or(Malformed("missing source"))?;
+    if !clean(source) {
+        return Err(Malformed("bad source"));
+    }
     let mut steps = Vec::new();
     for line in lines {
         let step = line
@@ -714,6 +717,25 @@ mod tests {
         // An empty record resumes to the initial goal.
         let (session, _) = Interactive::resume(&p, src, &[]).unwrap();
         assert_eq!(session.status(), Status::Open);
+    }
+
+    #[test]
+    fn printed_records_round_trip_after_completion_undo_and_redo() {
+        let (p, src) = identity();
+        for (input, status) in [
+            ("intro h0\nexact h0\nsave\n", Status::Proved),
+            ("intro h0\nexact h0\nundo\nsave\n", Status::Open),
+            ("intro h0\nexact h0\nundo\nundo\nredo\nsave\n", Status::Open),
+            ("intro h0\nexact h0\nundo\nredo\nsave\n", Status::Proved),
+        ] {
+            let (out, live) = run(&p, src, input).unwrap();
+            assert_eq!(live, status, "{input:?}");
+            let start = out.rfind("SAVED\n").unwrap() + "SAVED\n".len();
+            let end = out[start..].find("end\n").unwrap() + start + "end\n".len();
+            let (source, steps) = parse_saved(&out[start..end]).unwrap();
+            let (session, _) = Interactive::resume(&p, source, &steps).unwrap();
+            assert_eq!(session.status(), status, "{input:?}");
+        }
     }
 
     #[test]
