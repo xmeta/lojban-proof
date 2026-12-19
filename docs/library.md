@@ -178,7 +178,7 @@ vectors; it gives content integrity for the lock, not authentication.
 
 ## Native library CLI
 
-The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs without
+The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs, and a trust report (below), without
 requiring a frontend or network access. Prepare canonical module and lock
 files with the Rust library encoders, then explicitly supply every path:
 
@@ -243,10 +243,10 @@ or parameter, `closed` when no postulate is in the transitive closure,
 otherwise `assumes`. Every lock entry of the snapshot follows, ascending
 by name. Then each transitive dependency, and each postulate among them,
 in global ordinal order. The final `end` line marks complete output;
-consumers must also require exit status 0. Module names cannot contain
-whitespace, so fields are unambiguous. The order of module file
+consumers must also require exit status 0. Module and item names cannot
+contain whitespace, so fields are unambiguous. The order of module file
 arguments does not change the output. Exit statuses are as above; an
-unknown module or item exits 3. The report describes the classification
+unknown module or item exits 3 with the fixed diagnostic `UnknownName`. The report describes the classification
 in this snapshot only; it does not authenticate a publisher.
 
 ## Checked theorem application (explicit arguments)

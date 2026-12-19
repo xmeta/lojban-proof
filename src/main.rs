@@ -124,8 +124,9 @@ fn library_trust(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<(
     }
     let paths: Vec<_> = files.iter().map(Path::new).collect();
     let linked = library::link_files(&paths, Path::new(&lock)).map_err(library_error)?;
-    let report = trust_report(&linked, module, item)
-        .ok_or_else(|| Failure::Input(format!("no declaration {module}.{item}")))?;
+    // A fixed diagnostic, like library-export: the names are raw argv and
+    // must not inject lines into stderr.
+    let report = trust_report(&linked, module, item).ok_or(Failure::Input("UnknownName".into()))?;
     output(report.as_bytes())
 }
 
