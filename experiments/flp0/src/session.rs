@@ -233,7 +233,8 @@ impl Session<'_> {
 /// Final state of a session when its input ends or a limit stops it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Status {
-    /// The kernel checked a complete proof and no later `undo` reopened it.
+    /// The kernel checked the current complete proof, after the tactic or
+    /// `redo` that completed it, and no later `undo` reopened it.
     Proved,
     /// Input ended with the proof still open (not a claim of falsity).
     Open,
@@ -559,6 +560,17 @@ mod tests {
         assert!(
             out.ends_with("REJECTED\tnothing to redo\nREADY\n> show\nREPLAY\nintro h1\nREADY\n")
         );
+
+        // show, blank lines and a rejected undo keep the undone steps.
+        let script = "intro h0\nexact h0\nundo\nundo\nshow\n\nundo\nredo\n\nredo\n";
+        let (out, status) = run(&p, src, script).unwrap();
+        assert_eq!(status, Status::Proved);
+        assert_eq!(out.matches(proved).count(), 2);
+        assert!(out.contains("> show\nREPLAY\nREADY\n"));
+        assert!(out.contains("> undo\nREJECTED\tnothing to undo\nREADY\n"));
+        // A rejected redo prints no state.
+        let (out, _) = run(&p, src, "intro h0\nredo\n").unwrap();
+        assert!(out.ends_with("> redo\nREJECTED\tnothing to redo\nREADY\n"));
 
         // Undo after a redone proof reopens it again.
         let (_, status) = run(&p, src, "intro h0\nexact h0\nundo\nredo\nundo\n").unwrap();

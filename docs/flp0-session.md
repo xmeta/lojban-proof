@@ -35,8 +35,10 @@ This is an explicit command language, not Lojban, and has no abbreviations.
 | `redo` | Restores the most recently undone tactic. Restoring a finished proof checks it with the Rust kernel again; no earlier result is reused. Any newly accepted tactic discards the undone steps, so `redo` only ever restores an exact earlier prefix. |
 | `show` | Prints the accepted tactics as a replay script. |
 
-A rejected command changes nothing and is followed by the unchanged
-state, so the last accepted prefix is always what is kept. Feeding the
+A rejected command changes nothing, so the last accepted prefix is
+always what is kept. A rejected tactic is followed by the unchanged
+state. `nothing to undo`, `nothing to redo` and `no open goal` print only
+the `REJECTED` line. Feeding the
 `show` output back as input replays the proof. Commands after the proof
 is complete are rejected (`no open goal`).
 
@@ -67,8 +69,9 @@ is never a success, even if a proof was completed earlier. The undo and redo
 histories together hold at most one state per accepted line, so they are
 bounded by the line budget.
 
-Exit status at end of input: 0 only for a kernel-verified proof that no
-later `undo` reopened (a `redo` of it is checked again) (`PROVED; RUST_VERIFIED; LEAN_NOT_RUN` on stderr), 3
+Exit status at end of input: 0 only for a kernel-verified proof that is
+still in place when input ends; a proof restored by `redo` is checked
+again (`PROVED; RUST_VERIFIED; LEAN_NOT_RUN` on stderr), 3
 if the proof is still open (`OPEN; NOT_PROVED`, not a claim of falsity), 1
 for rejected source, 4 for any limit (`LIMIT`).
 
