@@ -52,6 +52,22 @@ checked implication witnesses and the FLP-1 Rust proof path.
 The opt-in [FLP-1 experiment](docs/flp-1.md) explores typed, deterministic
 references, indexed pro-bridi and quantifiers. It does not change FLP-0.
 
+## Documentation map
+
+Feature pages state their own scope and limits; none is a general proof
+assistant feature yet.
+
+| Area | Pages |
+|---|---|
+| Lojban profiles and parser (M0, M1: #2, #4, #5; FLP-1: #30–#33) | [FLP-0](docs/flp-0.md), [FLP-0 bridge](docs/flp0-auto-proof.md), [FLP-1](docs/flp-1.md), [PEG input](docs/peg-dependency.md) |
+| Kernels (M0, M2: #6) | [implication core](docs/core.md), [dependent core and postulates](docs/dependent-core.md) |
+| Shared IR, trust, certificates and library (M6, M8: #42–#44, #48) | [shared IR](docs/shared-ir.md), [certificates](docs/proof-certificate.md), [library, lock and CLI](docs/library.md), [named trust reports](experiments/trust/README.md) |
+| Inductive types and recursion (M7: #45, #46) | [flat inductive signatures](docs/inductive.md), [structural folds](docs/structural-fold.md) |
+| Refutation and external tools (M8: #47, #49, #51) | [countermodels](docs/countermodels.md), [SMT feasibility record](docs/smt-feasibility.md), [Mathlib corpus](experiments/mathlib/README.md) |
+| Proof search and measurement (M5: #9) | [candidates and measurement](bench/README.md) |
+| Interaction (M3, M4, M9: #50) | [Lojban-native FLP-0 sessions](docs/flp0-session.md), [Lean tactic sessions](interactive/README.md), [offline editor](editor/README.md), [browser playground](web/README.md) |
+| Process | [roadmap](docs/roadmap.md), [build pins](docs/build-pins.md) |
+
 ## License
 
 Project-owned code and documentation: [MIT](LICENSE). Third-party assets retain their respective terms; this license does not relicense upstream grammar, parser, or dependencies. See #11.
