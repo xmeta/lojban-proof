@@ -394,12 +394,14 @@ do not constitute a saved, revision-bound evidence record.
 
 ### Experimental PolyIR Lojban profile v0 (#51)
 
-[Saved documents and execution records](surface-v0/) cover five theorems
-in two modules. This is a controlled notation experiment. It has no FLP-1
+[Saved documents and execution records](surface-v0/) cover six theorems
+in three modules. This is a controlled notation experiment. It has no FLP-1
 or common Typed IR integration, Rust proof replay, independent natural
 language interpretation, or formal acceptance credit. The 17 theorem rows
-in summary.json keep the other twelve visible. The two declarations have
-no profile mapping. AddConstMap remains required.
+in summary.json keep the other eleven visible. The two declarations have
+no standalone profile mapping. The semiconjugacy example relies on pinned
+Mathlib declarations for class semantics. The mandatory map_const and
+map_add_nsmul examples remain open.
 
 Each ASCII line is a complete assertion parsed separately by the pinned
 PEG. It has form `li N boi cu P` followed by zero to three `li M boi`
@@ -420,6 +422,8 @@ lines, 65536 bytes, depth below 48 and at most three universe arguments.
 | jarco, mipri, tagji, mupli | Explicit, implicit, strict implicit, instance implicit |
 | dunli, pruce, stodi, kansa | Eq, Function.eval, Function.const, Function.onFun |
 | banzu, frica, kancu, balvi | Nonempty, Function.Injective, Nat, Nat.succ |
+| simsa, sumji, stika | FunLike, Add, AddConstMapClass |
+| jorne, galfi, pluja, sidju | Function.Semiconj, DFunLike.coe, HAdd.hAdd, instHAdd |
 | liste | Zero to three ordered levels |
 | claxu, namcu, jmina | Level zero, declaration parameter(literal index), successor(level) |
 | traji, jimte | max(left, right), imax(left, right) |
@@ -428,8 +432,13 @@ The profile parser receives only the document. It checks categories and
 references. Lean supplies the original universe parameter context, checks
 exact structural equality including binder modes, decodes in scope, checks
 definitional equality and submits both types to the kernel. The witnesses
-use reflexivity, constant evaluation or predecessor congruence. Both visible
-graphs must exclude all five targets and both axiom reports must be empty.
+use reflexivity, constant evaluation, predecessor congruence or a class
+projection. For semiconjugacy, the supplied dictionary projects the law
+`AddConstMapClass.map_add_const` with the explicit argument order described
+in [the design](addconstmap-semiconj-design.md). The proof supplies the
+two addition dictionaries explicitly. Swapping them must produce a kernel
+application type mismatch. Both visible graphs must exclude all six
+targets and both axiom reports must be empty.
 The visible graph cannot exclude every semantically equivalent lemma.
 Proof strings are diagnostic. Reproduction reconstructs the terms.
 

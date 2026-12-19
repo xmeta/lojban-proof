@@ -22,6 +22,10 @@ ATOMS = {
                     "eq eval constFn onFun nonempty injective nat natSucc".split())),
     "level": {"claxu": "zero"},
 }
+ATOMS["ref"].update({
+    "simsa": "funLike", "sumji": "add", "stika": "addConstClass",
+    "jorne": "semiconj", "galfi": "coe", "pluja": "hAdd", "sidju": "instHAdd",
+})
 KINDS = {k: k for k in ("binding", "index", "ref", "levels")}
 KINDS.update(dict.fromkeys(("domain", "body", "fn", "arg"), "term"))
 KINDS.update(dict.fromkeys(("u", "v"), "level"))

@@ -31,6 +31,23 @@ class SurfaceTests(unittest.TestCase):
                 self.assertTrue(graph["rows"])
                 self.assertFalse(set(NAMES) & {node["name"] for node in graph["rows"]})
 
+    def test_semiconjugacy_dictionaries_and_projection(self):
+        name = "AddConstMapClass.semiconj"
+        source = (FIXTURES / (name + ".lojban")).read_text()
+        term = parse(source)
+        modes = []
+        while "pi" in term:
+            modes.append(term["pi"]["binding"])
+            term = term["pi"]["body"]
+        self.assertEqual(modes, ["implicit"] * 3 + ["instanceImplicit"] +
+                         ["implicit"] * 2 + ["instanceImplicit"] * 3 + ["explicit"])
+        self.assertNotEqual(parse(source), parse(source.replace("mupli", "jarco", 1)))
+        row = next(r for r in rows(FIXTURES / "check.log", "CHECK ") if r["name"] == name)
+        for graph in row["graphs"]:
+            nodes = {node["name"] for node in graph["rows"]}
+            self.assertTrue({"AddConstMapClass.map_add_const", "DFunLike.coe",
+                             "Function.Semiconj", "instHAdd", "HAdd.hAdd"} <= nodes)
+
     def test_invalid_documents(self):
         source = (FIXTURES / "Nat.succ_injective.lojban").read_text()
         for bad in (source + "\n", source.replace("frica", "basti"),

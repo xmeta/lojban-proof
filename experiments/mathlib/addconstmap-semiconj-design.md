@@ -98,10 +98,11 @@ Fail-closed restrictions:
 
 ## Gaps with existing prototypes
 
-- `PolyIR.lean` allows only `Eq`, `Function.eval`, `Function.const`,
-  `Function.onFun`, `Nonempty` and `Function.Injective`. It has no structures,
-  classes, inductives, recursors, fields/projections, `outParam`, named
-  instance binders or explicit universe level arguments.
+- PolyIR includes explicit universe arguments and instance binder modes,
+  natural numbers and successor, and a bounded set of global references
+  for semiconjugacy. The separate surface experiment uses pinned Lean
+  declarations. It does not reconstruct class or structure definitions,
+  projection metadata, recursors or `outParam` semantics from this design.
 - FLP-1 surface terms have only `Individual(A/B)` and `Predicate(domains)`
   types; `du` applies to individuals only. There is no universe, Pi, `Sort`,
   structure, class or projection form.

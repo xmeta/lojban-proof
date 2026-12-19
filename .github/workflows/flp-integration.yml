@@ -51,7 +51,7 @@ jobs:
         run: python3 -B experiments/mathlib/run_closure.py --smoke "$RUNNER_TEMP/mathlib-closure-smoke"
       - name: Execute polymorphic equality IR smoke with pinned Lean
         run: python3 -B experiments/mathlib/run_poly_ir.py --smoke "$RUNNER_TEMP/mathlib-poly-ir-smoke"
-      - name: Parse all five experimental Lojban documents with pinned PEG
+      - name: Parse experimental Lojban documents with pinned PEG
         run: python3 -B experiments/mathlib/run_surface.py --fixtures proof-peg "$RUNNER_TEMP/surface-peg"
       - name: Check constant and successor injectivity with negative controls
         run: |
