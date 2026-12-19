@@ -61,7 +61,7 @@ general proof assistant feature yet.
 |---|---|
 | Lojban profiles and parser | [FLP-0](docs/flp-0.md), [FLP-0 bridge](docs/flp0-auto-proof.md), [FLP-1](docs/flp-1.md), [PEG input](docs/peg-dependency.md) |
 | Kernels (M0–M2) | [implication core](docs/core.md), [dependent core and postulates](docs/dependent-core.md), [shared IR](docs/shared-ir.md) |
-| Trust, certificates and library (M6, M8: #42–#44, #48) | [certificates](docs/proof-certificate.md), [library, lock and trust CLI](docs/library.md), [named trust reports](experiments/trust/README.md) |
+| Trust, certificates and library (M6, M8: #42–#44, #48) | [certificates](docs/proof-certificate.md), [library, lock and CLI](docs/library.md), [named trust reports](experiments/trust/README.md) |
 | Inductive types and recursion (M7: #45, #46) | [flat inductive signatures](docs/inductive.md), [structural folds](docs/structural-fold.md) |
 | Refutation and external tools (M8: #47, #49, #51) | [countermodels](docs/countermodels.md), [SMT feasibility record](docs/smt-feasibility.md), [Mathlib corpus](experiments/mathlib/README.md) |
 | Interaction (M3, M4, M9: #50) | [Lojban-native FLP-0 sessions](docs/flp0-session.md), [Lean tactic sessions](interactive/README.md), [offline editor](editor/README.md), [browser playground](web/README.md) |
