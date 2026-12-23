@@ -1,0 +1,206 @@
+{
+  "schema": "lojban-proof.addconstmap-semiconj-design.v0",
+  "design_status": "DESIGN_ONLY_NOT_CONVERSION",
+  "target": "AddConstMapClass.semiconj",
+  "lojban_conversion": "NOT_RUN",
+  "fixed_theorem_denominator": 17,
+  "profile": {
+    "id": "addconstmap-semiconj-profile-v0-design",
+    "surface_status": "DESIGN_ONLY_NOT_LOWERED",
+    "required_forms": {
+      "universe_declaration": "Explicit named universe parameters and explicit level arguments; zero, successor, max and imax only; Type u is Sort(succ(u)) and Prop is Sort(0).",
+      "binder_roles": "Every binder records its order and role: implicit, explicit or instanceImplicit; every instance binder has a fixed name and is passed explicitly at every use.",
+      "structure_declaration": "A named structure declaration records parameters, result sort, fields, constructor and field projections; AddConstMap is a structure with toFun and map_add_const' fields.",
+      "class_declaration": "A named class declaration records parameters, outParam annotations, result sort, fields and field projections; AddConstMapClass is a Prop class with outParam G, H, a and b.",
+      "explicit_dictionary": "Class dictionaries are ordinary named arguments. No instance search, no coercion insertion, no outParam solving and no universe inference are allowed.",
+      "projection_application": "Projection and coercion use are explicit named projection terms with their universe arguments and full argument spines, such as AddConstMapClass.map_add_const, DFunLike.coe, Add.add and HAdd.hAdd.",
+      "equality_and_refl": "Equality is the built-in homogeneous Eq with an explicit type and universe level. Eq.refl is available, but the semiconj proof comes from the class field projection map_add_const.",
+      "transparent_definition": "Transparent definitions are declared with their bodies and an explicit unfolding policy. Function.Semiconj unfolds to forall x, f (ga x) = gb (f x)."
+    },
+    "forbidden_automation": {
+      "typeclass_search": "FORBIDDEN_EXPLICIT_DICTIONARY_ONLY",
+      "coercion_insertion": "FORBIDDEN_EXPLICIT_PROJECTION_ONLY",
+      "outparam_solving": "FORBIDDEN_DECLARATION_METADATA_ONLY",
+      "universe_inference": "FORBIDDEN_EXPLICIT_LEVEL_ARGUMENTS_ONLY"
+    },
+    "unfolding": ["Function.Semiconj"]
+  },
+  "levels": {
+    "target_params": ["uF", "uG", "uH"],
+    "rules": [
+      "Prop is Sort(0)",
+      "Type u is Sort(succ(u))",
+      "Every constant application lists its universe arguments explicitly",
+      "FunLike in this target is instantiated with succ(uF), succ(uG) and succ(uH) because F, G and H are Type-level sorts"
+    ]
+  },
+  "declarations": [
+    {
+      "kind": "builtin",
+      "name": "Eq",
+      "level_params": ["u"],
+      "type_descriptor": "forall {alpha : Sort(u)} (a b : alpha), Sort(0)"
+    },
+    {
+      "kind": "builtin",
+      "name": "Eq.refl",
+      "level_params": ["u"],
+      "type_descriptor": "forall {alpha : Sort(u)} (a : alpha), Eq.{u} alpha a a"
+    },
+    {
+      "kind": "class",
+      "name": "Add",
+      "level_params": ["u"],
+      "result_sort": "succ(u)",
+      "parameters": [
+        {"name": "alpha", "binder": "explicit", "type_descriptor": "Sort(succ(u))"}
+      ],
+      "outparam_parameters": [],
+      "fields": [
+        {"name": "add", "projection": "Add.add", "type_descriptor": "alpha -> alpha -> alpha"}
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "HAdd",
+      "level_params": ["u", "v", "w"],
+      "result_sort": "succ(max(max(u,v),w))",
+      "parameters": [
+        {"name": "alpha", "binder": "explicit", "type_descriptor": "Sort(succ(u))"},
+        {"name": "beta", "binder": "explicit", "type_descriptor": "Sort(succ(v))"},
+        {"name": "gamma", "binder": "explicit", "type_descriptor": "Sort(succ(w))"}
+      ],
+      "outparam_parameters": ["gamma"],
+      "fields": [
+        {"name": "hAdd", "projection": "HAdd.hAdd", "type_descriptor": "alpha -> beta -> gamma"}
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "DFunLike",
+      "level_params": ["uF", "uG", "uH"],
+      "result_sort": "max(max(max(1,uF),uG),uH)",
+      "parameters": [
+        {"name": "F", "binder": "explicit", "type_descriptor": "Sort(uF)"},
+        {"name": "alpha", "binder": "explicit", "type_descriptor": "Sort(uG)"},
+        {"name": "beta", "binder": "explicit", "type_descriptor": "alpha -> Sort(uH)"}
+      ],
+      "outparam_parameters": ["alpha", "beta"],
+      "fields": [
+        {"name": "coe", "projection": "DFunLike.coe", "type_descriptor": "F -> (a : alpha) -> beta a"}
+      ]
+    },
+    {
+      "kind": "definition",
+      "name": "FunLike",
+      "level_params": ["uF", "uG", "uH"],
+      "type_descriptor": "Sort(uF) -> Sort(uG) -> Sort(uH) -> Sort(max(max(max(1,uF),uG),uH))",
+      "value_descriptor": "fun F alpha beta => DFunLike.{uF,uG,uH} F alpha (fun _ : alpha => beta)",
+      "unfolding": "reducible_definition"
+    },
+    {
+      "kind": "class",
+      "name": "AddConstMapClass",
+      "level_params": ["uF", "uG", "uH"],
+      "result_sort": "0",
+      "parameters": [
+        {"name": "F", "binder": "explicit", "type_descriptor": "Sort(succ(uF))"},
+        {"name": "G", "binder": "explicit", "type_descriptor": "Sort(succ(uG))"},
+        {"name": "H", "binder": "explicit", "type_descriptor": "Sort(succ(uH))"},
+        {"name": "instAddG", "binder": "instanceImplicit", "type_descriptor": "Add.{uG} G"},
+        {"name": "instAddH", "binder": "instanceImplicit", "type_descriptor": "Add.{uH} H"},
+        {"name": "a", "binder": "explicit", "type_descriptor": "G"},
+        {"name": "b", "binder": "explicit", "type_descriptor": "H"},
+        {"name": "instFunLike", "binder": "instanceImplicit", "type_descriptor": "FunLike.{succ(uF),succ(uG),succ(uH)} F G H"}
+      ],
+      "outparam_parameters": ["G", "H", "a", "b"],
+      "fields": [
+        {"name": "map_add_const", "projection": "AddConstMapClass.map_add_const", "type_descriptor": "forall (self : AddConstMapClass F G H instAddG instAddH a b instFunLike) (f : F) (x : G), Eq.{succ(uH)} H (DFunLike.coe instFunLike f (HAdd.hAdd (instHAdd instAddG) x a)) (HAdd.hAdd (instHAdd instAddH) (DFunLike.coe instFunLike f x) b)"}
+      ]
+    },
+    {
+      "kind": "structure",
+      "name": "AddConstMap",
+      "level_params": ["uG", "uH"],
+      "result_sort": "succ(max(uG,uH))",
+      "parameters": [
+        {"name": "G", "binder": "explicit", "type_descriptor": "Sort(succ(uG))"},
+        {"name": "H", "binder": "explicit", "type_descriptor": "Sort(succ(uH))"},
+        {"name": "instAddG", "binder": "instanceImplicit", "type_descriptor": "Add.{uG} G"},
+        {"name": "instAddH", "binder": "instanceImplicit", "type_descriptor": "Add.{uH} H"},
+        {"name": "a", "binder": "explicit", "type_descriptor": "G"},
+        {"name": "b", "binder": "explicit", "type_descriptor": "H"}
+      ],
+      "constructor": "AddConstMap.mk",
+      "fields": [
+        {"name": "toFun", "projection": "AddConstMap.toFun", "type_descriptor": "G -> H"},
+        {"name": "map_add_const'", "projection": "AddConstMap.map_add_const'", "type_descriptor": "forall (self : AddConstMap G H instAddG instAddH a b) (x : G), Eq.{succ(uH)} H (AddConstMap.toFun self (HAdd.hAdd (instHAdd instAddG) x a)) (HAdd.hAdd (instHAdd instAddH) (AddConstMap.toFun self x) b)"}
+      ]
+    },
+    {
+      "kind": "instance",
+      "name": "instHAdd",
+      "level_params": ["u"],
+      "type_descriptor": "forall {alpha : Sort(succ(u))} (inst : Add.{u} alpha), HAdd.{u,u,u} alpha alpha alpha",
+      "source_class": "Add",
+      "target_class": "HAdd",
+      "field_links": ["HAdd.hAdd uses Add.add from the explicit Add dictionary"]
+    },
+    {
+      "kind": "definition",
+      "name": "Function.Semiconj",
+      "level_params": ["uG", "uH"],
+      "type_descriptor": "forall {alpha : Sort(succ(uG))} {beta : Sort(succ(uH))}, (alpha -> beta) -> (alpha -> alpha) -> (beta -> beta) -> Sort(0)",
+      "value_descriptor": "fun {alpha beta} f ga gb => forall x : alpha, Eq.{succ(uH)} beta (f (ga x)) (gb (f x))",
+      "unfolding": "delta_on_explicit_profile_request"
+    }
+  ],
+  "target_declaration": {
+    "name": "AddConstMapClass.semiconj",
+    "kind": "theorem",
+    "level_params": ["uF", "uG", "uH"],
+    "binders": [
+      {"name": "F", "binder": "implicit", "type_descriptor": "Sort(succ(uF))"},
+      {"name": "G", "binder": "implicit", "type_descriptor": "Sort(succ(uG))"},
+      {"name": "H", "binder": "implicit", "type_descriptor": "Sort(succ(uH))"},
+      {"name": "instFunLike", "binder": "instanceImplicit", "type_descriptor": "FunLike.{succ(uF),succ(uG),succ(uH)} F G H"},
+      {"name": "a", "binder": "implicit", "type_descriptor": "G"},
+      {"name": "b", "binder": "implicit", "type_descriptor": "H"},
+      {"name": "instAddG", "binder": "instanceImplicit", "type_descriptor": "Add.{uG} G"},
+      {"name": "instAddH", "binder": "instanceImplicit", "type_descriptor": "Add.{uH} H"},
+      {"name": "instAddConstMap", "binder": "instanceImplicit", "type_descriptor": "AddConstMapClass.{uF,uG,uH} F G H instAddG instAddH a b instFunLike"},
+      {"name": "f", "binder": "explicit", "type_descriptor": "F"}
+    ],
+    "statement": {
+      "head": "Function.Semiconj",
+      "levels": ["uG", "uH"],
+      "args": [
+        "DFunLike.coe.{succ(uF),succ(uG),succ(uH)} F G (fun _ : G => H) instFunLike f",
+        "fun x : G => HAdd.hAdd.{uG,uG,uG} G G G (instHAdd.{uG} G instAddG) x a",
+        "fun x : H => HAdd.hAdd.{uH,uH,uH} H H H (instHAdd.{uH} H instAddH) x b"
+      ]
+    },
+    "unfold": ["Function.Semiconj"],
+    "equality": {
+      "constructor": "Eq",
+      "level_argument": "succ(uH)",
+      "type_argument": "H",
+      "left": "f (HAdd.hAdd (instHAdd G instAddG) x a)",
+      "right": "HAdd.hAdd (instHAdd H instAddH) (f x) b",
+      "proof_source": "AddConstMapClass.map_add_const"
+    },
+    "proof": {
+      "form": "lambda over the ten target binders",
+      "body": {
+        "kind": "projection",
+        "declaration": "AddConstMapClass",
+        "field": "map_add_const",
+        "levels": ["uF", "uG", "uH"],
+        "arguments": ["F", "G", "H", "instAddG", "instAddH", "a", "b", "instFunLike", "instAddConstMap", "f"],
+        "remaining": "forall x : G, Eq.{succ(uH)} H (DFunLike.coe instFunLike f (HAdd.hAdd (instHAdd instAddG) x a)) (HAdd.hAdd (instHAdd instAddH) (DFunLike.coe instFunLike f x) b)"
+      },
+      "uses_target_theorem": false
+    },
+    "original_axioms": []
+  }
+}

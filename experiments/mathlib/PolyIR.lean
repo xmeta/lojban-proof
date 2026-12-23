@@ -13,7 +13,8 @@ inductive ULevel where
   deriving Repr, BEq, ToJson, FromJson
 
 inductive Ref where
-  | eq | eval | constFn | onFun | nonempty | injective
+  | eq | eval | constFn | onFun | nonempty | injective | nat | natSucc
+  | funLike | add | addConstClass | semiconj | coe | hAdd | instHAdd
   deriving Repr, BEq, ToJson, FromJson
 
 def Ref.name : Ref → Name
@@ -23,9 +24,19 @@ def Ref.name : Ref → Name
   | .onFun => `Function.onFun
   | .nonempty => `Nonempty
   | .injective => `Function.Injective
+  | .nat => `Nat
+  | .natSucc => `Nat.succ
+  | .funLike => `FunLike
+  | .add => `Add
+  | .addConstClass => `AddConstMapClass
+  | .semiconj => `Function.Semiconj
+  | .coe => `DFunLike.coe
+  | .hAdd => `HAdd.hAdd
+  | .instHAdd => `instHAdd
 
 def Ref.ofName (n : Name) : Option Ref :=
-  [Ref.eq, .eval, .constFn, .onFun, .nonempty, .injective].find? (fun r => r.name == n)
+  [Ref.eq, .eval, .constFn, .onFun, .nonempty, .injective, .nat, .natSucc,
+   .funLike, .add, .addConstClass, .semiconj, .coe, .hAdd, .instHAdd].find? (fun r => r.name == n)
 
 inductive Binding where
   | explicit | implicit | strictImplicit | instanceImplicit

@@ -1,0 +1,387 @@
+SOURCE	li no boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li pa boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li re boi cu klesi li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ci boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li vo boi cu jarco	18/18	limit=false	truncated=false
+SOURCE	li mu boi cu basti li no boi	28/28	limit=false	truncated=false
+SOURCE	li xa boi cu namcu li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ze boi cu klesi li xa boi	28/28	limit=false	truncated=false
+SOURCE	li bi boi cu kampu li vo boi li mu boi li ze boi	48/48	limit=false	truncated=false
+SOURCE	li so boi cu jarco	18/18	limit=false	truncated=false
+SOURCE	li pa no boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa pa boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa re boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa ci boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa vo boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa mu boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li pa xa boi cu pilno li pa vo boi li pa mu boi	47/47	limit=false	truncated=false
+SOURCE	li pa ze boi cu kampu li pa re boi li pa ci boi li pa xa boi	60/60	limit=false	truncated=false
+SOURCE	li pa bi boi cu dunli	21/21	limit=false	truncated=false
+SOURCE	li pa so boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re no boi cu liste li pa so boi	34/34	limit=false	truncated=false
+SOURCE	li re pa boi cu cmene li pa bi boi li re no boi	47/47	limit=false	truncated=false
+SOURCE	li re re boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li re ci boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re vo boi cu pilno li re re boi li re ci boi	47/47	limit=false	truncated=false
+SOURCE	li re mu boi cu pilno li re pa boi li re vo boi	47/47	limit=false	truncated=false
+SOURCE	li re xa boi cu pruce	21/21	limit=false	truncated=false
+SOURCE	li re ze boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li re bi boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re so boi cu liste li re ze boi li re bi boi	47/47	limit=false	truncated=false
+SOURCE	li ci no boi cu cmene li re xa boi li re so boi	47/47	limit=false	truncated=false
+SOURCE	li ci pa boi cu basti li ci boi	31/31	limit=false	truncated=false
+SOURCE	li ci re boi cu pilno li ci no boi li ci pa boi	47/47	limit=false	truncated=false
+SOURCE	li ci ci boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li ci vo boi cu pilno li ci re boi li ci ci boi	47/47	limit=false	truncated=false
+SOURCE	li ci mu boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li ci xa boi cu pilno li ci vo boi li ci mu boi	47/47	limit=false	truncated=false
+SOURCE	li ci ze boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li ci bi boi cu pilno li ci xa boi li ci ze boi	47/47	limit=false	truncated=false
+SOURCE	li ci so boi cu pilno li re mu boi li ci bi boi	47/47	limit=false	truncated=false
+SOURCE	li vo no boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li vo pa boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li vo re boi cu pilno li vo no boi li vo pa boi	47/47	limit=false	truncated=false
+SOURCE	li vo ci boi cu pilno li ci so boi li vo re boi	47/47	limit=false	truncated=false
+SOURCE	li vo vo boi cu kampu li pa pa boi li pa ze boi li vo ci boi	60/60	limit=false	truncated=false
+SOURCE	li vo mu boi cu kampu li so boi li pa no boi li vo vo boi	57/57	limit=false	truncated=false
+SOURCE	li vo xa boi cu kampu li ci boi li bi boi li vo mu boi	54/54	limit=false	truncated=false
+SOURCE	li vo ze boi cu kampu li no boi li re boi li vo xa boi	54/54	limit=false	truncated=false
+SOURCE	li no boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li pa boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li re boi cu klesi li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ci boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li vo boi cu namcu li pa boi	28/28	limit=false	truncated=false
+SOURCE	li mu boi cu klesi li vo boi	28/28	limit=false	truncated=false
+SOURCE	li xa boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li ze boi cu basti li no boi	28/28	limit=false	truncated=false
+SOURCE	li bi boi cu dunli	18/18	limit=false	truncated=false
+SOURCE	li so boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li pa no boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa pa boi cu jimte li so boi li pa no boi	44/44	limit=false	truncated=false
+SOURCE	li pa re boi cu liste li pa pa boi	34/34	limit=false	truncated=false
+SOURCE	li pa ci boi cu cmene li bi boi li pa re boi	44/44	limit=false	truncated=false
+SOURCE	li pa vo boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa mu boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa xa boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa ze boi cu kampu li pa vo boi li pa mu boi li pa xa boi	60/60	limit=false	truncated=false
+SOURCE	li pa bi boi cu pilno li pa ci boi li pa ze boi	47/47	limit=false	truncated=false
+SOURCE	li pa so boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li re no boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li re pa boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re re boi cu fancu li pa so boi li re no boi li re pa boi	60/60	limit=false	truncated=false
+SOURCE	li re ci boi cu pilno li pa bi boi li re re boi	47/47	limit=false	truncated=false
+SOURCE	li re vo boi cu stodi	21/21	limit=false	truncated=false
+SOURCE	li re mu boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re xa boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li re ze boi cu liste li re mu boi li re xa boi	47/47	limit=false	truncated=false
+SOURCE	li re bi boi cu cmene li re vo boi li re ze boi	47/47	limit=false	truncated=false
+SOURCE	li re so boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li ci no boi cu pilno li re bi boi li re so boi	47/47	limit=false	truncated=false
+SOURCE	li ci pa boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li ci re boi cu pilno li ci no boi li ci pa boi	47/47	limit=false	truncated=false
+SOURCE	li ci ci boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li ci vo boi cu pilno li ci re boi li ci ci boi	47/47	limit=false	truncated=false
+SOURCE	li ci mu boi cu pilno li re ci boi li ci vo boi	47/47	limit=false	truncated=false
+SOURCE	li ci xa boi cu kampu li xa boi li ze boi li ci mu boi	54/54	limit=false	truncated=false
+SOURCE	li ci ze boi cu kampu li ci boi li mu boi li ci xa boi	54/54	limit=false	truncated=false
+SOURCE	li ci bi boi cu kampu li no boi li re boi li ci ze boi	54/54	limit=false	truncated=false
+SOURCE	li no boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li pa boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li re boi cu klesi li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ci boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li vo boi cu namcu li pa boi	28/28	limit=false	truncated=false
+SOURCE	li mu boi cu klesi li vo boi	28/28	limit=false	truncated=false
+SOURCE	li xa boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li ze boi cu namcu li re boi	28/28	limit=false	truncated=false
+SOURCE	li bi boi cu klesi li ze boi	28/28	limit=false	truncated=false
+SOURCE	li so boi cu jarco	18/18	limit=false	truncated=false
+SOURCE	li pa no boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa pa boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa re boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa ci boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa vo boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa mu boi cu kampu li pa re boi li pa ci boi li pa vo boi	60/60	limit=false	truncated=false
+SOURCE	li pa xa boi cu kampu li pa no boi li pa pa boi li pa mu boi	60/60	limit=false	truncated=false
+SOURCE	li pa ze boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa bi boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li pa so boi cu basti li ci boi	31/31	limit=false	truncated=false
+SOURCE	li re no boi cu basti li ci boi	31/31	limit=false	truncated=false
+SOURCE	li re pa boi cu kampu li pa bi boi li pa so boi li re no boi	60/60	limit=false	truncated=false
+SOURCE	li re re boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li re ci boi cu basti li vo boi	31/31	limit=false	truncated=false
+SOURCE	li re vo boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li re mu boi cu basti li mu boi	31/31	limit=false	truncated=false
+SOURCE	li re xa boi cu dunli	21/21	limit=false	truncated=false
+SOURCE	li re ze boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li re bi boi cu liste li re ze boi	34/34	limit=false	truncated=false
+SOURCE	li re so boi cu cmene li re xa boi li re bi boi	47/47	limit=false	truncated=false
+SOURCE	li ci no boi cu basti li vo boi	31/31	limit=false	truncated=false
+SOURCE	li ci pa boi cu pilno li re so boi li ci no boi	47/47	limit=false	truncated=false
+SOURCE	li ci re boi cu kansa	21/21	limit=false	truncated=false
+SOURCE	li ci ci boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li ci vo boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li ci mu boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li ci xa boi cu liste li ci ci boi li ci vo boi li ci mu boi	60/60	limit=false	truncated=false
+SOURCE	li ci ze boi cu cmene li ci re boi li ci xa boi	47/47	limit=false	truncated=false
+SOURCE	li ci bi boi cu basti li xa boi	31/31	limit=false	truncated=false
+SOURCE	li ci so boi cu pilno li ci ze boi li ci bi boi	47/47	limit=false	truncated=false
+SOURCE	li vo no boi cu basti li mu boi	31/31	limit=false	truncated=false
+SOURCE	li vo pa boi cu pilno li ci so boi li vo no boi	47/47	limit=false	truncated=false
+SOURCE	li vo re boi cu basti li vo boi	31/31	limit=false	truncated=false
+SOURCE	li vo ci boi cu pilno li vo pa boi li vo re boi	47/47	limit=false	truncated=false
+SOURCE	li vo vo boi cu basti li ci boi	31/31	limit=false	truncated=false
+SOURCE	li vo mu boi cu pilno li vo ci boi li vo vo boi	47/47	limit=false	truncated=false
+SOURCE	li vo xa boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li vo ze boi cu pilno li vo mu boi li vo xa boi	47/47	limit=false	truncated=false
+SOURCE	li vo bi boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li vo so boi cu pilno li vo ze boi li vo bi boi	47/47	limit=false	truncated=false
+SOURCE	li mu no boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li mu pa boi cu pilno li vo so boi li mu no boi	47/47	limit=false	truncated=false
+SOURCE	li mu re boi cu pilno li ci pa boi li mu pa boi	47/47	limit=false	truncated=false
+SOURCE	li mu ci boi cu basti li ci boi	31/31	limit=false	truncated=false
+SOURCE	li mu vo boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li mu mu boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li mu xa boi cu pilno li mu vo boi li mu mu boi	47/47	limit=false	truncated=false
+SOURCE	li mu ze boi cu pilno li mu ci boi li mu xa boi	47/47	limit=false	truncated=false
+SOURCE	li mu bi boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li mu so boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li xa no boi cu pilno li mu bi boi li mu so boi	47/47	limit=false	truncated=false
+SOURCE	li xa pa boi cu pilno li mu ze boi li xa no boi	47/47	limit=false	truncated=false
+SOURCE	li xa re boi cu pilno li mu re boi li xa pa boi	47/47	limit=false	truncated=false
+SOURCE	li xa ci boi cu kampu li re vo boi li re mu boi li xa re boi	60/60	limit=false	truncated=false
+SOURCE	li xa vo boi cu kampu li re re boi li re ci boi li xa ci boi	60/60	limit=false	truncated=false
+SOURCE	li xa mu boi cu kampu li pa ze boi li re pa boi li xa vo boi	60/60	limit=false	truncated=false
+SOURCE	li xa xa boi cu kampu li so boi li pa xa boi li xa mu boi	57/57	limit=false	truncated=false
+SOURCE	li xa ze boi cu kampu li xa boi li bi boi li xa xa boi	54/54	limit=false	truncated=false
+SOURCE	li xa bi boi cu kampu li ci boi li mu boi li xa ze boi	54/54	limit=false	truncated=false
+SOURCE	li xa so boi cu kampu li no boi li re boi li xa bi boi	54/54	limit=false	truncated=false
+SOURCE	li no boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li pa boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li re boi cu klesi li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ci boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li vo boi cu namcu li pa boi	28/28	limit=false	truncated=false
+SOURCE	li mu boi cu klesi li vo boi	28/28	limit=false	truncated=false
+SOURCE	li xa boi cu mupli	18/18	limit=false	truncated=false
+SOURCE	li ze boi cu banzu	18/18	limit=false	truncated=false
+SOURCE	li bi boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li so boi cu liste li bi boi	28/28	limit=false	truncated=false
+SOURCE	li pa no boi cu cmene li ze boi li so boi	41/41	limit=false	truncated=false
+SOURCE	li pa pa boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa re boi cu pilno li pa no boi li pa pa boi	47/47	limit=false	truncated=false
+SOURCE	li pa ci boi cu frica	21/21	limit=false	truncated=false
+SOURCE	li pa vo boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa mu boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li pa xa boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa ze boi cu jimte li pa mu boi li pa xa boi	47/47	limit=false	truncated=false
+SOURCE	li pa bi boi cu liste li pa vo boi li pa ze boi	47/47	limit=false	truncated=false
+SOURCE	li pa so boi cu cmene li pa ci boi li pa bi boi	47/47	limit=false	truncated=false
+SOURCE	li re no boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re pa boi cu pilno li pa so boi li re no boi	47/47	limit=false	truncated=false
+SOURCE	li re re boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li re ci boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li re vo boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li re mu boi cu kampu li re re boi li re ci boi li re vo boi	60/60	limit=false	truncated=false
+SOURCE	li re xa boi cu pilno li re pa boi li re mu boi	47/47	limit=false	truncated=false
+SOURCE	li re ze boi cu stodi	21/21	limit=false	truncated=false
+SOURCE	li re bi boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re so boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li ci no boi cu liste li re bi boi li re so boi	47/47	limit=false	truncated=false
+SOURCE	li ci pa boi cu cmene li re ze boi li ci no boi	47/47	limit=false	truncated=false
+SOURCE	li ci re boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li ci ci boi cu pilno li ci pa boi li ci re boi	47/47	limit=false	truncated=false
+SOURCE	li ci vo boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li ci mu boi cu pilno li ci ci boi li ci vo boi	47/47	limit=false	truncated=false
+SOURCE	li ci xa boi cu pilno li re xa boi li ci mu boi	47/47	limit=false	truncated=false
+SOURCE	li ci ze boi cu kampu li xa boi li pa re boi li ci xa boi	57/57	limit=false	truncated=false
+SOURCE	li ci bi boi cu kampu li ci boi li mu boi li ci ze boi	54/54	limit=false	truncated=false
+SOURCE	li ci so boi cu kampu li no boi li re boi li ci bi boi	54/54	limit=false	truncated=false
+SOURCE	li no boi cu frica	18/18	limit=false	truncated=false
+SOURCE	li pa boi cu claxu	18/18	limit=false	truncated=false
+SOURCE	li re boi cu jmina li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ci boi cu claxu	18/18	limit=false	truncated=false
+SOURCE	li vo boi cu jmina li ci boi	28/28	limit=false	truncated=false
+SOURCE	li mu boi cu liste li re boi li vo boi	38/38	limit=false	truncated=false
+SOURCE	li xa boi cu cmene li no boi li mu boi	38/38	limit=false	truncated=false
+SOURCE	li ze boi cu kancu	18/18	limit=false	truncated=false
+SOURCE	li bi boi cu liste	18/18	limit=false	truncated=false
+SOURCE	li so boi cu cmene li ze boi li bi boi	38/38	limit=false	truncated=false
+SOURCE	li pa no boi cu pilno li xa boi li so boi	41/41	limit=false	truncated=false
+SOURCE	li pa pa boi cu kancu	21/21	limit=false	truncated=false
+SOURCE	li pa re boi cu liste	21/21	limit=false	truncated=false
+SOURCE	li pa ci boi cu cmene li pa pa boi li pa re boi	47/47	limit=false	truncated=false
+SOURCE	li pa vo boi cu pilno li pa no boi li pa ci boi	47/47	limit=false	truncated=false
+SOURCE	li pa mu boi cu balvi	21/21	limit=false	truncated=false
+SOURCE	li pa xa boi cu liste	21/21	limit=false	truncated=false
+SOURCE	li pa ze boi cu cmene li pa mu boi li pa xa boi	47/47	limit=false	truncated=false
+SOURCE	li pa bi boi cu pilno li pa vo boi li pa ze boi	47/47	limit=false	truncated=false
+SOURCE	li no boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li pa boi cu namcu li no boi	28/28	limit=false	truncated=false
+SOURCE	li re boi cu jmina li pa boi	28/28	limit=false	truncated=false
+SOURCE	li ci boi cu klesi li re boi	28/28	limit=false	truncated=false
+SOURCE	li vo boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li mu boi cu namcu li pa boi	28/28	limit=false	truncated=false
+SOURCE	li xa boi cu jmina li mu boi	28/28	limit=false	truncated=false
+SOURCE	li ze boi cu klesi li xa boi	28/28	limit=false	truncated=false
+SOURCE	li bi boi cu mipri	18/18	limit=false	truncated=false
+SOURCE	li so boi cu namcu li re boi	28/28	limit=false	truncated=false
+SOURCE	li pa no boi cu jmina li so boi	31/31	limit=false	truncated=false
+SOURCE	li pa pa boi cu klesi li pa no boi	34/34	limit=false	truncated=false
+SOURCE	li pa re boi cu mupli	21/21	limit=false	truncated=false
+SOURCE	li pa ci boi cu simsa	21/21	limit=false	truncated=false
+SOURCE	li pa vo boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li pa mu boi cu jmina li pa vo boi	34/34	limit=false	truncated=false
+SOURCE	li pa xa boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li pa ze boi cu jmina li pa xa boi	34/34	limit=false	truncated=false
+SOURCE	li pa bi boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li pa so boi cu jmina li pa bi boi	34/34	limit=false	truncated=false
+SOURCE	li re no boi cu liste li pa mu boi li pa ze boi li pa so boi	60/60	limit=false	truncated=false
+SOURCE	li re pa boi cu cmene li pa ci boi li re no boi	47/47	limit=false	truncated=false
+SOURCE	li re re boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li re ci boi cu pilno li re pa boi li re re boi	47/47	limit=false	truncated=false
+SOURCE	li re vo boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li re mu boi cu pilno li re ci boi li re vo boi	47/47	limit=false	truncated=false
+SOURCE	li re xa boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li re ze boi cu pilno li re mu boi li re xa boi	47/47	limit=false	truncated=false
+SOURCE	li re bi boi cu mipri	21/21	limit=false	truncated=false
+SOURCE	li re so boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li ci no boi cu mipri	21/21	limit=false	truncated=false
+SOURCE	li ci pa boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li ci re boi cu mupli	21/21	limit=false	truncated=false
+SOURCE	li ci ci boi cu sumji	21/21	limit=false	truncated=false
+SOURCE	li ci vo boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li ci mu boi cu liste li ci vo boi	34/34	limit=false	truncated=false
+SOURCE	li ci xa boi cu cmene li ci ci boi li ci mu boi	47/47	limit=false	truncated=false
+SOURCE	li ci ze boi cu basti li vo boi	31/31	limit=false	truncated=false
+SOURCE	li ci bi boi cu pilno li ci xa boi li ci ze boi	47/47	limit=false	truncated=false
+SOURCE	li ci so boi cu mupli	21/21	limit=false	truncated=false
+SOURCE	li vo no boi cu sumji	21/21	limit=false	truncated=false
+SOURCE	li vo pa boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li vo re boi cu liste li vo pa boi	34/34	limit=false	truncated=false
+SOURCE	li vo ci boi cu cmene li vo no boi li vo re boi	47/47	limit=false	truncated=false
+SOURCE	li vo vo boi cu basti li vo boi	31/31	limit=false	truncated=false
+SOURCE	li vo mu boi cu pilno li vo ci boi li vo vo boi	47/47	limit=false	truncated=false
+SOURCE	li vo xa boi cu mupli	21/21	limit=false	truncated=false
+SOURCE	li vo ze boi cu stika	21/21	limit=false	truncated=false
+SOURCE	li vo bi boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li vo so boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li mu no boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li mu pa boi cu liste li vo bi boi li vo so boi li mu no boi	60/60	limit=false	truncated=false
+SOURCE	li mu re boi cu cmene li vo ze boi li mu pa boi	47/47	limit=false	truncated=false
+SOURCE	li mu ci boi cu basti li ze boi	31/31	limit=false	truncated=false
+SOURCE	li mu vo boi cu pilno li mu re boi li mu ci boi	47/47	limit=false	truncated=false
+SOURCE	li mu mu boi cu basti li xa boi	31/31	limit=false	truncated=false
+SOURCE	li mu xa boi cu pilno li mu vo boi li mu mu boi	47/47	limit=false	truncated=false
+SOURCE	li mu ze boi cu basti li mu boi	31/31	limit=false	truncated=false
+SOURCE	li mu bi boi cu pilno li mu xa boi li mu ze boi	47/47	limit=false	truncated=false
+SOURCE	li mu so boi cu basti li pa boi	31/31	limit=false	truncated=false
+SOURCE	li xa no boi cu pilno li mu bi boi li mu so boi	47/47	limit=false	truncated=false
+SOURCE	li xa pa boi cu basti li no boi	31/31	limit=false	truncated=false
+SOURCE	li xa re boi cu pilno li xa no boi li xa pa boi	47/47	limit=false	truncated=false
+SOURCE	li xa ci boi cu basti li ci boi	31/31	limit=false	truncated=false
+SOURCE	li xa vo boi cu pilno li xa re boi li xa ci boi	47/47	limit=false	truncated=false
+SOURCE	li xa mu boi cu basti li re boi	31/31	limit=false	truncated=false
+SOURCE	li xa xa boi cu pilno li xa vo boi li xa mu boi	47/47	limit=false	truncated=false
+SOURCE	li xa ze boi cu basti li vo boi	31/31	limit=false	truncated=false
+SOURCE	li xa bi boi cu pilno li xa xa boi li xa ze boi	47/47	limit=false	truncated=false
+SOURCE	li xa so boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li ze no boi cu basti li bi boi	31/31	limit=false	truncated=false
+SOURCE	li ze pa boi cu jorne	21/21	limit=false	truncated=false
+SOURCE	li ze re boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li ze ci boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li ze vo boi cu liste li ze re boi li ze ci boi	47/47	limit=false	truncated=false
+SOURCE	li ze mu boi cu cmene li ze pa boi li ze vo boi	47/47	limit=false	truncated=false
+SOURCE	li ze xa boi cu basti li bi boi	31/31	limit=false	truncated=false
+SOURCE	li ze ze boi cu pilno li ze mu boi li ze xa boi	47/47	limit=false	truncated=false
+SOURCE	li ze bi boi cu basti li ze boi	31/31	limit=false	truncated=false
+SOURCE	li ze so boi cu pilno li ze ze boi li ze bi boi	47/47	limit=false	truncated=false
+SOURCE	li bi no boi cu galfi	21/21	limit=false	truncated=false
+SOURCE	li bi pa boi cu namcu li no boi	31/31	limit=false	truncated=false
+SOURCE	li bi re boi cu jmina li bi pa boi	34/34	limit=false	truncated=false
+SOURCE	li bi ci boi cu namcu li pa boi	31/31	limit=false	truncated=false
+SOURCE	li bi vo boi cu jmina li bi ci boi	34/34	limit=false	truncated=false
+SOURCE	li bi mu boi cu namcu li re boi	31/31	limit=false	truncated=false
+SOURCE	li bi xa boi cu jmina li bi mu boi	34/34	limit=false	truncated=false
+SOURCE	li bi ze boi cu liste li bi re boi li bi vo boi li bi xa boi	60/60	limit=false	truncated=false
+SOURCE	li bi bi boi cu cmene li bi no boi li bi ze boi	47/47	limit=false	truncated=false
+SOURCE	li bi so boi cu basti li so boi	31/31	limit=false	truncated=false
+SOURCE	li so no boi cu pilno li bi bi boi li bi so boi	47/47	limit=false	truncated=false
+SOURCE	li so pa boi cu basti li bi boi	31/31	limit=false	truncated=false
+SOURCE	li so re boi cu pilno li so no boi li so pa boi	47/47	limit=false	truncated=false
+SOURCE	li so ci boi cu jarco	21/21	limit=false	truncated=false
+SOURCE	li so vo boi cu basti li bi boi	31/31	limit=false	truncated=false
+SOURCE	li so mu boi cu basti li bi boi	31/31	limit=false	truncated=false
+SOURCE	li so xa boi cu fancu li so ci boi li so vo boi li so mu boi	60/60	limit=false	truncated=false
+SOURCE	li so ze boi cu pilno li so re boi li so xa boi	47/47	limit=false	truncated=false
+SOURCE	li so bi boi cu basti li xa boi	31/31	limit=false	truncated=false
+SOURCE	li so so boi cu pilno li so ze boi li so bi boi	47/47	limit=false	truncated=false
+SOURCE	li pa no no boi cu basti li no boi	34/34	limit=false	truncated=false
+SOURCE	li pa no pa boi cu pilno li so so boi li pa no no boi	53/53	limit=false	truncated=false
+SOURCE	li pa no re boi cu pilno li ze so boi li pa no pa boi	53/53	limit=false	truncated=false
+SOURCE	li pa no ci boi cu jarco	24/24	limit=false	truncated=false
+SOURCE	li pa no vo boi cu basti li bi boi	34/34	limit=false	truncated=false
+SOURCE	li pa no mu boi cu pluja	24/24	limit=false	truncated=false
+SOURCE	li pa no xa boi cu namcu li pa boi	34/34	limit=false	truncated=false
+SOURCE	li pa no ze boi cu namcu li pa boi	34/34	limit=false	truncated=false
+SOURCE	li pa no bi boi cu namcu li pa boi	34/34	limit=false	truncated=false
+SOURCE	li pa no so boi cu liste li pa no xa boi li pa no ze boi li pa no bi boi	72/72	limit=false	truncated=false
+SOURCE	li pa pa no boi cu cmene li pa no mu boi li pa no so boi	56/56	limit=false	truncated=false
+SOURCE	li pa pa pa boi cu basti li so boi	34/34	limit=false	truncated=false
+SOURCE	li pa pa re boi cu pilno li pa pa no boi li pa pa pa boi	56/56	limit=false	truncated=false
+SOURCE	li pa pa ci boi cu basti li so boi	34/34	limit=false	truncated=false
+SOURCE	li pa pa vo boi cu pilno li pa pa re boi li pa pa ci boi	56/56	limit=false	truncated=false
+SOURCE	li pa pa mu boi cu basti li so boi	34/34	limit=false	truncated=false
+SOURCE	li pa pa xa boi cu pilno li pa pa vo boi li pa pa mu boi	56/56	limit=false	truncated=false
+SOURCE	li pa pa ze boi cu sidju	24/24	limit=false	truncated=false
+SOURCE	li pa pa bi boi cu namcu li pa boi	34/34	limit=false	truncated=false
+SOURCE	li pa pa so boi cu liste li pa pa bi boi	40/40	limit=false	truncated=false
+SOURCE	li pa re no boi cu cmene li pa pa ze boi li pa pa so boi	56/56	limit=false	truncated=false
+SOURCE	li pa re pa boi cu basti li so boi	34/34	limit=false	truncated=false
+SOURCE	li pa re re boi cu pilno li pa re no boi li pa re pa boi	56/56	limit=false	truncated=false
+SOURCE	li pa re ci boi cu basti li vo boi	34/34	limit=false	truncated=false
+SOURCE	li pa re vo boi cu pilno li pa re re boi li pa re ci boi	56/56	limit=false	truncated=false
+SOURCE	li pa re mu boi cu pilno li pa pa xa boi li pa re vo boi	56/56	limit=false	truncated=false
+SOURCE	li pa re xa boi cu basti li no boi	34/34	limit=false	truncated=false
+SOURCE	li pa re ze boi cu pilno li pa re mu boi li pa re xa boi	56/56	limit=false	truncated=false
+SOURCE	li pa re bi boi cu basti li xa boi	34/34	limit=false	truncated=false
+SOURCE	li pa re so boi cu pilno li pa re ze boi li pa re bi boi	56/56	limit=false	truncated=false
+SOURCE	li pa ci no boi cu fancu li pa no ci boi li pa no vo boi li pa re so boi	72/72	limit=false	truncated=false
+SOURCE	li pa ci pa boi cu pilno li pa no re boi li pa ci no boi	56/56	limit=false	truncated=false
+SOURCE	li pa ci re boi cu jarco	24/24	limit=false	truncated=false
+SOURCE	li pa ci ci boi cu basti li ze boi	34/34	limit=false	truncated=false
+SOURCE	li pa ci vo boi cu pluja	24/24	limit=false	truncated=false
+SOURCE	li pa ci mu boi cu namcu li re boi	34/34	limit=false	truncated=false
+SOURCE	li pa ci xa boi cu namcu li re boi	34/34	limit=false	truncated=false
+SOURCE	li pa ci ze boi cu namcu li re boi	34/34	limit=false	truncated=false
+SOURCE	li pa ci bi boi cu liste li pa ci mu boi li pa ci xa boi li pa ci ze boi	72/72	limit=false	truncated=false
+SOURCE	li pa ci so boi cu cmene li pa ci vo boi li pa ci bi boi	56/56	limit=false	truncated=false
+SOURCE	li pa vo no boi cu basti li bi boi	34/34	limit=false	truncated=false
+SOURCE	li pa vo pa boi cu pilno li pa ci so boi li pa vo no boi	56/56	limit=false	truncated=false
+SOURCE	li pa vo re boi cu basti li bi boi	34/34	limit=false	truncated=false
+SOURCE	li pa vo ci boi cu pilno li pa vo pa boi li pa vo re boi	56/56	limit=false	truncated=false
+SOURCE	li pa vo vo boi cu basti li bi boi	34/34	limit=false	truncated=false
+SOURCE	li pa vo mu boi cu pilno li pa vo ci boi li pa vo vo boi	56/56	limit=false	truncated=false
+SOURCE	li pa vo xa boi cu sidju	24/24	limit=false	truncated=false
+SOURCE	li pa vo ze boi cu namcu li re boi	34/34	limit=false	truncated=false
+SOURCE	li pa vo bi boi cu liste li pa vo ze boi	40/40	limit=false	truncated=false
+SOURCE	li pa vo so boi cu cmene li pa vo xa boi li pa vo bi boi	56/56	limit=false	truncated=false
+SOURCE	li pa mu no boi cu basti li bi boi	34/34	limit=false	truncated=false
+SOURCE	li pa mu pa boi cu pilno li pa vo so boi li pa mu no boi	56/56	limit=false	truncated=false
+SOURCE	li pa mu re boi cu basti li ci boi	34/34	limit=false	truncated=false
+SOURCE	li pa mu ci boi cu pilno li pa mu pa boi li pa mu re boi	56/56	limit=false	truncated=false
+SOURCE	li pa mu vo boi cu pilno li pa vo mu boi li pa mu ci boi	56/56	limit=false	truncated=false
+SOURCE	li pa mu mu boi cu basti li no boi	34/34	limit=false	truncated=false
+SOURCE	li pa mu xa boi cu pilno li pa mu vo boi li pa mu mu boi	56/56	limit=false	truncated=false
+SOURCE	li pa mu ze boi cu basti li mu boi	34/34	limit=false	truncated=false
+SOURCE	li pa mu bi boi cu pilno li pa mu xa boi li pa mu ze boi	56/56	limit=false	truncated=false
+SOURCE	li pa mu so boi cu fancu li pa ci re boi li pa ci ci boi li pa mu bi boi	72/72	limit=false	truncated=false
+SOURCE	li pa xa no boi cu pilno li pa ci pa boi li pa mu so boi	56/56	limit=false	truncated=false
+SOURCE	li pa xa pa boi cu kampu li xa so boi li ze no boi li pa xa no boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa re boi cu kampu li vo xa boi li xa bi boi li pa xa pa boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa ci boi cu kampu li ci so boi li vo mu boi li pa xa re boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa vo boi cu kampu li ci re boi li ci bi boi li pa xa ci boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa mu boi cu kampu li ci no boi li ci pa boi li pa xa vo boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa xa boi cu kampu li re bi boi li re so boi li pa xa mu boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa ze boi cu kampu li pa re boi li re ze boi li pa xa xa boi	66/66	limit=false	truncated=false
+SOURCE	li pa xa bi boi cu kampu li bi boi li pa pa boi li pa xa ze boi	63/63	limit=false	truncated=false
+SOURCE	li pa xa so boi cu kampu li vo boi li ze boi li pa xa bi boi	60/60	limit=false	truncated=false
+SOURCE	li pa ze no boi cu kampu li no boi li ci boi li pa xa so boi	60/60	limit=false	truncated=false
