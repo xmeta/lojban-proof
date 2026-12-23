@@ -253,7 +253,10 @@ r = send("intro h0")
 assert r[1] == "ACCEPTED" and r[-1] == "goal\t1\tP0\tbroda\t35..40\tbroda", r
 assert send("exact h0") == ["> exact h0", "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN"]
 assert send("undo")[1] == "UNDONE"
+assert send("redo") == ["> redo", "REDONE", "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN"]
+assert send("undo")[1] == "UNDONE"
 assert send("exact h0")[1] == "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN"
+assert send("redo") == ["> redo", "REJECTED\tnothing to redo"]
 assert send("show") == ["> show", "REPLAY", "intro h0", "exact h0"]
 out, err = p.communicate()
 assert out == "" and err == "PROVED; RUST_VERIFIED; LEAN_NOT_RUN\n", (out, err)
