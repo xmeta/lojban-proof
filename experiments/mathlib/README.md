@@ -501,3 +501,11 @@ diagnostic metadata; the full inventory stays local in
 `target/negative-v2`. Their raw/source/inventory digests and stage status
 were locally checked. This is reported local execution, not independent
 reviewer execution. Conversion remains NOT_RUN, 0/17.
+
+This record is historical, as for the v2 record above. Its recorded
+`PolyIR.lean` hash (`95a74269…`) is the file at the tested source revision
+`75b347830eb605380480c862de979f7bf939f676`. Merging main later added
+`Ref` constructors to `PolyIR.lean`, so the current file no longer has
+that hash. `RecheckPolyIRNegative.lean` and `run_poly_ir_negative.py`
+are unchanged. The suite has not been rerun on the merged sources; a new
+run needs its own raw log and summary.

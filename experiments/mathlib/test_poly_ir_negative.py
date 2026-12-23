@@ -94,6 +94,12 @@ class PolyIRNegativeTests(unittest.TestCase):
                 lines + [""],
                 lines + ["unexpected line"],
                 lines + ["LP_POLY_IR_NEGATIVE_OK 21", "trailing"],
+                ["LP_POLY_IR_NEGATIVE_OK 21"] + lines,
+                ["LP_POLY_IR_NEGATIVE_OK 21"] + lines
+                + ["LP_POLY_IR_NEGATIVE_OK 21"],
+                lines[:10] + ["LP_POLY_IR_NEGATIVE_OK 21"] + lines[10:],
+                lines[:10] + ["LP_POLY_IR_NEGATIVE_OK 21"] + lines[10:]
+                + ["LP_POLY_IR_NEGATIVE_OK 21"],
             ):
                 path.write_text("\n".join(bad) + "\n", encoding="utf-8")
                 with self.subTest(lines=bad), self.assertRaises(ValueError):
