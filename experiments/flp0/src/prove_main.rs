@@ -22,6 +22,43 @@ fn fail(failure: bridge::Failure) -> ! {
     eprintln!("{label}");
     std::process::exit(code);
 }
+fn usage() -> ! {
+    eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session] 'canonical formula'\n       flp0-prove --resume SAVED_SESSION");
+    std::process::exit(2);
+}
+
+/// Read a saved session record, at most one byte past its budget.
+fn read_saved(path: &std::path::Path) -> String {
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| {
+        f.take(session::MAX_SAVED_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+    });
+    if read.is_err() {
+        eprintln!("SESSION_UNREADABLE");
+        std::process::exit(5);
+    }
+    if bytes.len() > session::MAX_SAVED_BYTES {
+        resume_failed(session::ResumeError::Malformed("record too large"));
+    }
+    String::from_utf8(bytes)
+        .unwrap_or_else(|_| resume_failed(session::ResumeError::Malformed("not UTF-8")))
+}
+
+fn resume_failed(error: session::ResumeError) -> ! {
+    match error {
+        session::ResumeError::Malformed(reason) => {
+            eprintln!("SESSION_REJECTED: {reason}");
+            std::process::exit(1);
+        }
+        session::ResumeError::Rejected(step) => {
+            eprintln!("SESSION_REJECTED: step {step} does not replay");
+            std::process::exit(1);
+        }
+        session::ResumeError::Failure(failure) => fail(failure),
+    }
+}
+
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
     let trace = args.next_if(|arg| arg == "--explain-ir").is_some();
@@ -50,13 +87,30 @@ fn main() {
         && !model_export
         && !model_check
         && args.next_if(|arg| arg == "--session").is_some();
-    let Some(source) = args.next().and_then(|s| s.into_string().ok()) else {
-        eprintln!("Usage: flp0-prove [--explain-ir|--explain|--countermodel|--certificate|--check-certificate|--countermodel-artifact|--check-countermodel|--session] 'canonical formula'");
-        std::process::exit(2);
+    let resume = !explain
+        && !model
+        && !export
+        && !recheck
+        && !model_export
+        && !model_check
+        && !session
+        && args.next_if(|arg| arg == "--resume").is_some();
+    let Some(argument) = args.next() else {
+        usage();
     };
     if args.next().is_some() {
         std::process::exit(2);
     }
+    // With --resume the argument is a saved record; its source is parsed
+    // and elaborated again below exactly like a --session argument.
+    let (source, saved_steps) = if resume {
+        let text = read_saved(std::path::Path::new(&argument));
+        let (source, steps) = session::parse_saved(&text).unwrap_or_else(|e| resume_failed(e));
+        let steps: Vec<String> = steps.into_iter().map(str::to_owned).collect();
+        (source.to_owned(), Some(steps))
+    } else {
+        (argument.into_string().unwrap_or_else(|_| usage()), None)
+    };
     let mut parser = Box::new(LojbanParser::new());
     let parsed = match elaborate(&mut parser, &source) {
         Ok(f) => f,
@@ -69,11 +123,18 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if session {
+    if session || resume {
         // Interactive: each response is written and flushed before the next
         // stdin line is read, so a client can wait for READY between commands.
-        let (mut state, first) =
-            session::Interactive::start(&parsed, &source).unwrap_or_else(|e| fail(e));
+        // A resumed session shows nothing unless every saved step replays.
+        let (mut state, first) = match &saved_steps {
+            Some(steps) => {
+                let steps: Vec<&str> = steps.iter().map(String::as_str).collect();
+                session::Interactive::resume(&parsed, &source, &steps)
+                    .unwrap_or_else(|e| resume_failed(e))
+            }
+            None => session::Interactive::start(&parsed, &source).unwrap_or_else(|e| fail(e)),
+        };
         let mut stdout = std::io::stdout().lock();
         let mut emit = |text: &str| {
             stdout
