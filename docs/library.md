@@ -178,7 +178,7 @@ vectors; it gives content integrity for the lock, not authentication.
 
 ## Native library CLI
 
-The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs, and a trust report (below), without
+The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs, and trust and affected-declaration reports (below), without
 requiring a frontend or network access. Prepare canonical module and lock
 files with the Rust library encoders, then explicitly supply every path:
 
@@ -248,6 +248,39 @@ contain whitespace, so fields are unambiguous. The order of module file
 arguments does not change the output. Exit statuses are as above; an
 unknown module or item exits 3 with the fixed diagnostic `UnknownName`. The report describes the classification
 in this snapshot only; it does not authenticate a publisher.
+
+### Affected declarations (#131, part of #43 and #48)
+
+```sh
+lojban-proof library-affected lock.lpl base axiom base.lpm user.lpm
+```
+
+This is the reverse of the trust report: it links and rechecks the same
+way, then lists every declaration that depends on the named one, in any
+supplied module, private items included.
+
+```text
+LPAFFECTED-REPORT	v1
+target	base	axiom	public	axiom	postulate
+lock	base	1	<SHA-256 hex>
+lock	user	1	<SHA-256 hex>
+affected	base	assumed	public	theorem	direct
+end
+```
+
+The target and lock lines, ordering, `end` line and exit statuses are
+those of the trust report. The target itself is not repeated in the list,
+though it too needs rechecking after a change. An `affected` line ends in `direct` when the
+type or value refers to the target itself, otherwise `transitive`. No
+`affected` line means that nothing in this snapshot depends on the target;
+modules that were not supplied are not considered.
+
+The list says which declarations to look at if the target's type or value
+is changed in place, and which theorems rest on an axiom. It describes the
+old snapshot only and is not permission to skip any check: the changed
+module needs a new lock entry, and linking it rechecks every declaration.
+It is not a removal plan either (see `trust::remove`). For a module-level
+comparison of two snapshots use `change_impact` above.
 
 ## Checked theorem application (explicit arguments)
 
