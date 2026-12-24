@@ -532,3 +532,119 @@ dependency\tz\tT\tpublic\tparameter\nassumption\tz\tT\tpublic\tparameter\nend\n"
     assert!(out.stdout.is_empty());
     assert_eq!(out.stderr, b"NOT VERIFIED: UnknownName\n");
 }
+
+#[test]
+fn affected_cli_lists_direct_and_transitive_dependents_across_modules() {
+    let f = Fixture::new();
+    let exe = env!("CARGO_BIN_EXE_lojban-proof");
+    // top.last -> user.copy -> base.id, and top.pair -> base.id, user.copy.
+    let copy = Symbol::Imported {
+        module: "user".into(),
+        name: "copy".into(),
+    };
+    let id = Symbol::Imported {
+        module: "base".into(),
+        name: "id".into(),
+    };
+    let def = |name: &str, public, value| Item {
+        name: name.into(),
+        public,
+        declaration: Declaration::Definition(Definition { ty: 4, value }),
+    };
+    let top = Module {
+        name: "top".into(),
+        version: 1,
+        imports: vec!["base".into(), "user".into()],
+        symbols: vec![copy, id],
+        nodes: vec![
+            Sort(0),
+            Var(0),
+            Var(1),
+            Pi(1, 2),
+            Pi(0, 3),
+            Global(0),
+            Global(1),
+            // (fun _ : (forall P : Prop, P -> P) => copy) id
+            Lam(4, 5),
+            App(7, 6),
+        ],
+        items: vec![def("last", false, 5), def("pair", true, 8)],
+    };
+    let path = f.dir.join("top.lpm");
+    fs::write(&path, library::encode(&top).unwrap()).unwrap();
+    let entries: Vec<_> = [&f.base, &path, &f.user]
+        .iter()
+        .map(|p| library::lock_entry(&library::decode(&fs::read(p).unwrap()).unwrap()).unwrap())
+        .collect();
+    fs::write(&f.lock, library::encode_lock(&entries).unwrap()).unwrap();
+    let locks: String = entries
+        .iter()
+        .map(|e| {
+            let h: String = e.hash.iter().map(|b| format!("{b:02x}")).collect();
+            format!("lock\t{}\t1\t{h}\n", e.name)
+        })
+        .collect();
+    let run = |command: &str, module: &str, item: &str, files: [&PathBuf; 3]| {
+        Command::new(exe)
+            .arg(command)
+            .arg(&f.lock)
+            .args([module, item])
+            .args(files)
+            .output()
+            .unwrap()
+    };
+    let files = [&f.base, &f.user, &path];
+    for (module, item, target, affected) in [
+        (
+            "base",
+            "id",
+            "public\ttheorem\tclosed",
+            "affected\tuser\tcopy\tpublic\ttheorem\tdirect\n\
+             affected\ttop\tlast\tprivate\ttheorem\ttransitive\n\
+             affected\ttop\tpair\tpublic\ttheorem\tdirect\n",
+        ),
+        (
+            "base",
+            "axiom",
+            "public\taxiom\tpostulate",
+            "affected\tbase\tassumed\tpublic\ttheorem\tdirect\n",
+        ),
+        // Same statement and value as id, but nothing refers to it.
+        ("base", "twin", "public\ttheorem\tclosed", ""),
+        ("top", "last", "private\ttheorem\tclosed", ""),
+    ] {
+        let out = run("library-affected", module, item, files);
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout.clone()).unwrap(),
+            format!(
+                "LPAFFECTED-REPORT\tv1\ntarget\t{module}\t{item}\t{target}\n{locks}{affected}end\n"
+            )
+        );
+        let reordered = run("library-affected", module, item, [&path, &f.user, &f.base]);
+        assert_eq!(reordered.stdout, out.stdout);
+        // Each affected declaration names the target in its own report.
+        for line in affected.lines() {
+            let fields: Vec<_> = line.split('\t').collect();
+            let trust = run("library-trust", fields[1], fields[2], files);
+            assert!(String::from_utf8(trust.stdout)
+                .unwrap()
+                .contains(&format!("\ndependency\t{module}\t{item}\t")));
+        }
+    }
+
+    let out = run("library-affected", "base\nfake", "id", files);
+    assert_eq!(out.stderr, b"NOT VERIFIED: UnknownName\n");
+    fails(out, 3);
+    fails(run("library-affected", "base", "missing", files), 3);
+    let args = ["library-affected", "lock", "module", "item"];
+    fails(Command::new(exe).args(args).output().unwrap(), 2);
+    // An edited module needs a new lock before anything is reported.
+    let mut changed = library::decode(&fs::read(&f.base).unwrap()).unwrap();
+    changed.version += 1;
+    fs::write(&f.base, library::encode(&changed).unwrap()).unwrap();
+    fails(run("library-affected", "base", "id", files), 3);
+    fs::remove_file(&f.base).unwrap();
+    fails(run("library-affected", "base", "id", files), 5);
+}
