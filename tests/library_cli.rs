@@ -648,3 +648,41 @@ fn affected_cli_lists_direct_and_transitive_dependents_across_modules() {
     fs::remove_file(&f.base).unwrap();
     fails(run("library-affected", "base", "id", files), 5);
 }
+
+#[test]
+fn affected_cli_lists_postulates_whose_type_uses_the_target() {
+    let f = Fixture::new();
+    let post = |name: &str, ty| Item {
+        name: name.into(),
+        public: true,
+        declaration: Declaration::Postulate { ty },
+    };
+    // P : Prop is a parameter; a : P is an axiom that mentions it.
+    let m = Module {
+        name: "m".into(),
+        version: 1,
+        imports: vec![],
+        symbols: vec![Symbol::Local(0)],
+        nodes: vec![Sort(0), Global(0)],
+        items: vec![post("P", 0), post("a", 1)],
+    };
+    fs::write(&f.base, library::encode(&m).unwrap()).unwrap();
+    let entry = library::lock_entry(&m).unwrap();
+    let hex: String = entry.hash.iter().map(|b| format!("{b:02x}")).collect();
+    fs::write(&f.lock, library::encode_lock(&[entry]).unwrap()).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_lojban-proof"))
+        .arg("library-affected")
+        .arg(&f.lock)
+        .args(["m", "P"])
+        .arg(&f.base)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "LPAFFECTED-REPORT\tv1\ntarget\tm\tP\tpublic\tparameter\tpostulate\n\
+             lock\tm\t1\t{hex}\naffected\tm\ta\tpublic\taxiom\tdirect\nend\n"
+        )
+    );
+}

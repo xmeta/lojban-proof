@@ -178,7 +178,7 @@ vectors; it gives content integrity for the lock, not authentication.
 
 ## Native library CLI
 
-The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs, and a trust report (below), without
+The root binary exposes the standalone LPCORE01 and identity-bound LPLTHM01 export/check APIs, and trust and affected-declaration reports (below), without
 requiring a frontend or network access. Prepare canonical module and lock
 files with the Rust library encoders, then explicitly supply every path:
 
@@ -269,7 +269,8 @@ end
 ```
 
 The target and lock lines, ordering, `end` line and exit statuses are
-those of the trust report. An `affected` line ends in `direct` when the
+those of the trust report. The target itself is not repeated in the list,
+though it too needs rechecking after a change. An `affected` line ends in `direct` when the
 type or value refers to the target itself, otherwise `transitive`. No
 `affected` line means that nothing in this snapshot depends on the target;
 modules that were not supplied are not considered.
