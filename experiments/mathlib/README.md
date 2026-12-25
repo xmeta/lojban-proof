@@ -523,5 +523,25 @@ This record is historical, as for the v2 record above. Its recorded
 `75b347830eb605380480c862de979f7bf939f676`. Merging main later added
 `Ref` constructors to `PolyIR.lean`, so the current file no longer has
 that hash. `RecheckPolyIRNegative.lean` and `run_poly_ir_negative.py`
-are unchanged. The suite has not been rerun on the merged sources; a new
-run needs its own raw log and summary.
+are unchanged.
+
+Rerun on the merged sources on 2026-12-25 (#133), Ubuntu 24.04 Linux:
+source revision `d1036870d843e78d49896e8e19c6e7a385223f8e`, tree
+`ed63ffe90a431bf73893931f0ea2f7739a7ce08e`, which merges main
+`d464d66f` into this branch. The three recorded source hashes match the
+files at that revision, including the current `PolyIR.lean`
+(`b74df976…`). The official binary cache was unreachable from that
+environment, so the pinned checkout (same Mathlib, Lean and eight package
+revisions as above) was compiled from source with
+`MATHLIB_NO_CACHE_ON_UPDATE=1 lake build` for the four manifest modules;
+nothing was fetched by the runner. The inventory therefore differs from
+the cached one (4480 files, 737533194 bytes) and was unchanged by the
+run. Both stage exit files contained literal 0 LF and both stderr files
+were empty. The result is the same: four controls accepted and 21
+mutations rejected, 15 ill-typed and 6 well-typed nonconvertible. The raw
+log is byte-identical to the 2026-12-18 one. The new
+[raw log](results-poly-ir-negative-20261225.log) and
+[summary](results-poly-ir-negative-20261225.json) are bound to the current
+sources by a regression test. This is still reported local execution,
+not independent reviewer execution, and routine CI still does not run
+it. Conversion remains NOT_RUN, 0/17.

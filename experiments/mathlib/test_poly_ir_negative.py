@@ -43,6 +43,30 @@ class PolyIRNegativeTests(unittest.TestCase):
         self.assertEqual(summary["fixed_theorem_denominator"], 17)
         self.assertEqual(summary["lojban_conversion"], "NOT_RUN")
 
+    def test_merged_source_run_matches_current_sources(self):
+        here = Path(__file__).resolve().parent
+        raw = here / "results-poly-ir-negative-20261225.log"
+        summary = json.loads((here / "results-poly-ir-negative-20261225.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["schema"], "lojban-proof.reference-poly-ir-negative.v2")
+        self.assertEqual(summary["raw_sha256"], hashlib.sha256(raw.read_bytes()).hexdigest())
+        rows = parse_log(raw)
+        self.assertEqual(rows, summary["rows"])
+        counts = validate_rows(rows)
+        for key, value in counts.items():
+            self.assertEqual(summary[key], value)
+        self.assertEqual(counts["categories"], {
+            "ILL_TYPED": 15, "WELL_TYPED_NONCONVERTIBLE": 6, "WELL_TYPED_NON_PROP": 0})
+        # The rerun must describe the sources in this checkout, so a later
+        # change to any of them makes this record visibly stale.
+        self.assertEqual(summary["source_sha256"], {
+            name: hashlib.sha256((here / name).read_bytes()).hexdigest()
+            for name in ("PolyIR.lean", "RecheckPolyIRNegative.lean",
+                         "run_poly_ir_negative.py")})
+        self.assertEqual((summary["cache_files"], summary["cache_bytes"]),
+                         (4480, 737533194))
+        self.assertEqual(summary["fixed_theorem_denominator"], 17)
+        self.assertEqual(summary["lojban_conversion"], "NOT_RUN")
+
     def test_fixed_target_and_mutation_counts(self):
         self.assertEqual(EXPECTED_TARGETS, 4)
         self.assertEqual(EXPECTED_MUTATIONS, 21)
