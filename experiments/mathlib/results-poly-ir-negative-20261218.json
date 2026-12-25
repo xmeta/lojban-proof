@@ -1,0 +1,269 @@
+{
+  "schema": "lojban-proof.reference-poly-ir-negative.v2",
+  "lean_version": "Lean (version 4.35.0, x86_64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "packages": [
+    {
+      "name": "plausible",
+      "revision": "dfa4f38190d07c37e315953e08b90fe2d95b3c24",
+      "url": "https://github.com/leanprover-community/plausible"
+    },
+    {
+      "name": "LeanSearchClient",
+      "revision": "d6b4c7be5be75ec4917c873ac50c756dc1436372",
+      "url": "https://github.com/leanprover-community/LeanSearchClient"
+    },
+    {
+      "name": "importGraph",
+      "revision": "a41f0e9a4dea23188ea9cc1c41ac9f8bbafe0b93",
+      "url": "https://github.com/leanprover-community/import-graph"
+    },
+    {
+      "name": "proofwidgets",
+      "revision": "df72b022e558978a1c50264cfc4d7fec86fa8e04",
+      "url": "https://github.com/leanprover-community/ProofWidgets4"
+    },
+    {
+      "name": "aesop",
+      "revision": "4a174c490d8707121c4a9290800489f105d85e07",
+      "url": "https://github.com/leanprover-community/aesop"
+    },
+    {
+      "name": "Qq",
+      "revision": "dce0ad79c486cb1fb504af04f953c3466b0c6db8",
+      "url": "https://github.com/leanprover-community/quote4"
+    },
+    {
+      "name": "batteries",
+      "revision": "66e469188fe07963e5cf666c7d4433f45b8131c5",
+      "url": "https://github.com/leanprover-community/batteries"
+    },
+    {
+      "name": "Cli",
+      "revision": "c24fe6078c630e89b489bffe59b3e20ac30d12c8",
+      "url": "https://github.com/leanprover/lean4-cli"
+    }
+  ],
+  "manifest_sha256": "16c0f567f37b3b8fda21084bd7f664381b1726551fec843cd2c53c0709cd9b32",
+  "source_sha256": {
+    "PolyIR.lean": "95a742699362e259db2325b42d033124c30b958d3504adba0567f7ec127e4d4f",
+    "RecheckPolyIRNegative.lean": "50c8feb9689951c92dff51f970b47d7c099572f8f1897dd86a36482f5ba5347a",
+    "run_poly_ir_negative.py": "b82f30821a867ccd4c5cf8167ceec976d705fc4c6bf9b56e49da67f933ba7818"
+  },
+  "raw_sha256": "c6a490fffc659e2497af452cfd2fa00ca9296b033e04231de2fb05ef586b5732",
+  "cache_inventory_sha256": "89989ae64749fc06aa6dd3499e86865463c254aeb525b0396bcbfb97fadbefdf",
+  "cache_files": 4575,
+  "cache_bytes": 748181161,
+  "rows": [
+    {
+      "category": "POSITIVE_CONTROL",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "identity_control",
+      "reason": "none",
+      "status": "LEAN_KERNEL_ACCEPTED",
+      "target": "Function.eval_apply"
+    },
+    {
+      "category": "WELL_TYPED_NONCONVERTIBLE",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "binder_swap",
+      "reason": "declTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.eval_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "quantifier_scope_shrink",
+      "reason": "funExpected",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.eval_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "argument_swap",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.eval_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "target_specialization",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.eval_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "universe_argument_change",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.eval_apply"
+    },
+    {
+      "category": "POSITIVE_CONTROL",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "identity_control",
+      "reason": "none",
+      "status": "LEAN_KERNEL_ACCEPTED",
+      "target": "Function.const_def"
+    },
+    {
+      "category": "WELL_TYPED_NONCONVERTIBLE",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "binder_swap",
+      "reason": "declTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_def"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "quantifier_scope_shrink",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_def"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "argument_swap",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_def"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "target_specialization",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_def"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "universe_argument_change",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_def"
+    },
+    {
+      "category": "POSITIVE_CONTROL",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "identity_control",
+      "reason": "none",
+      "status": "LEAN_KERNEL_ACCEPTED",
+      "target": "Function.onFun_apply"
+    },
+    {
+      "category": "WELL_TYPED_NONCONVERTIBLE",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "binder_swap",
+      "reason": "declTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.onFun_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "quantifier_scope_shrink",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.onFun_apply"
+    },
+    {
+      "category": "WELL_TYPED_NONCONVERTIBLE",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "argument_swap",
+      "reason": "declTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.onFun_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "target_specialization",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.onFun_apply"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "universe_argument_change",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.onFun_apply"
+    },
+    {
+      "category": "POSITIVE_CONTROL",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "identity_control",
+      "reason": "none",
+      "status": "LEAN_KERNEL_ACCEPTED",
+      "target": "Function.const_injective"
+    },
+    {
+      "category": "WELL_TYPED_NONCONVERTIBLE",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "binder_swap",
+      "reason": "declTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_injective"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "quantifier_scope_shrink",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_injective"
+    },
+    {
+      "category": "WELL_TYPED_NONCONVERTIBLE",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "typeclass_assumption_removal",
+      "reason": "declTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_injective"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "argument_swap",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_injective"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "target_specialization",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_injective"
+    },
+    {
+      "category": "ILL_TYPED",
+      "lojban_conversion": "NOT_RUN",
+      "mutation": "universe_argument_change",
+      "reason": "appTypeMismatch",
+      "status": "LEAN_KERNEL_REJECTED",
+      "target": "Function.const_injective"
+    }
+  ],
+  "targets": 4,
+  "controls": 4,
+  "categories": {
+    "ILL_TYPED": 15,
+    "WELL_TYPED_NONCONVERTIBLE": 6,
+    "WELL_TYPED_NON_PROP": 0
+  },
+  "mutations": 21,
+  "rejected": 21,
+  "fixed_theorem_denominator": 17,
+  "lojban_conversion": "NOT_RUN"
+}
