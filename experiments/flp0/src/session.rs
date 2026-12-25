@@ -16,6 +16,11 @@ pub(crate) const MAX_HYPOTHESES: usize = 16;
 /// Longest accepted input line in bytes, excluding the newline.
 pub(crate) const MAX_LINE_BYTES: usize = 256;
 const MAX_OUTPUT: usize = 1 << 20;
+/// First line of a saved session record.
+pub(crate) const SAVED_HEADER: &str = "LPSESSION\tv1";
+/// Largest saved record accepted by [`parse_saved`], in bytes. A record is
+/// part of one session's output, so it never exceeds the output budget.
+pub(crate) const MAX_SAVED_BYTES: usize = MAX_OUTPUT;
 
 #[derive(Clone, Debug)]
 enum Solution {
@@ -233,7 +238,8 @@ impl Session<'_> {
 /// Final state of a session when its input ends or a limit stops it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Status {
-    /// The kernel checked a complete proof and no later `undo` reopened it.
+    /// The kernel checked the current complete proof, after the tactic or
+    /// `redo` that completed it, and no later `undo` reopened it.
     Proved,
     /// Input ended with the proof still open (not a claim of falsity).
     Open,
@@ -264,12 +270,17 @@ fn escape(command: &str) -> String {
 }
 
 /// An incremental session over validated FLP-0 source. Each input line is a
-/// tactic, `undo` (drop the last accepted tactic) or `show` (print the
-/// replay). A rejected tactic leaves the last accepted prefix unchanged.
+/// tactic, `undo` (drop the last accepted tactic), `redo` (restore the most
+/// recently undone tactic), `show` (print the replay) or `save` (print a
+/// record of the source and accepted tactics). A rejected tactic
+/// leaves the last accepted prefix unchanged.
 /// Every line, blank ones included, counts towards [`MAX_COMMANDS`].
 pub(crate) struct Interactive<'a> {
     session: Session<'a>,
     history: Vec<State>,
+    /// States removed by `undo`, most recent last. Cleared by any newly
+    /// accepted tactic, so `redo` only restores an exact undone prefix.
+    undone: Vec<State>,
     verified: bool,
     lines: usize,
     emitted: usize,
@@ -301,6 +312,7 @@ impl<'a> Interactive<'a> {
                 open: vec![0],
                 steps: vec![],
             }],
+            undone: vec![],
             verified: false,
             lines: 0,
             emitted: 0,
@@ -377,13 +389,43 @@ impl<'a> Interactive<'a> {
         s.push(&format!("> {}\n", escape(command)))?;
         match command {
             "undo" if self.history.len() > 1 => {
-                self.history.pop();
+                let undone = self.history.pop().ok_or(Failure::Internal)?;
+                self.undone.push(undone);
                 self.verified = false;
                 s.push("UNDONE\n")?;
                 let state = self.history.last().ok_or(Failure::Internal)?.clone();
                 s.report(&state)?;
             }
             "undo" => s.push("REJECTED\tnothing to undo\n")?,
+            "redo" => match self.undone.pop() {
+                None => s.push("REJECTED\tnothing to redo\n")?,
+                Some(next) => {
+                    s.push("REDONE\n")?;
+                    if next.open.is_empty() {
+                        // A restored complete proof is checked again; no
+                        // earlier kernel result is reused.
+                        Self::verify(s, &next)?;
+                        self.verified = true;
+                    } else {
+                        s.report(&next)?;
+                    }
+                    self.history.push(next);
+                }
+            },
+            "save" => {
+                // Canonical source and accepted tactics never contain
+                // control characters; refuse rather than escape if they do.
+                let unsafe_text = |t: &str| t.chars().any(char::is_control);
+                if unsafe_text(s.source) || current.steps.iter().any(|t| unsafe_text(t)) {
+                    s.push("REJECTED\tsession cannot be saved\n")?;
+                } else {
+                    s.push(&format!("SAVED\n{SAVED_HEADER}\nsource\t{}\n", s.source))?;
+                    for step in &current.steps {
+                        s.push(&format!("step\t{step}\n"))?;
+                    }
+                    s.push("end\n")?;
+                }
+            }
             "show" => {
                 s.push("REPLAY\n")?;
                 for step in &current.steps {
@@ -400,26 +442,30 @@ impl<'a> Interactive<'a> {
                 }
                 Ok(next) => {
                     if next.open.is_empty() {
-                        let mut terms = Vec::new();
-                        let proof = s.term(&next, 0, &mut terms, 0)?;
-                        // The kernel, not the tactic engine, decides success.
-                        match check(&s.types, &terms, s.root, proof) {
-                            Ok(()) => {
-                                s.push("PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n")?;
-                                self.verified = true;
-                            }
-                            Err(lojban_proof::Error::Limit) => return Err(Failure::Limit),
-                            Err(_) => return Err(Failure::CheckerRejected),
-                        }
+                        Self::verify(s, &next)?;
+                        self.verified = true;
                     } else {
                         s.push("ACCEPTED\n")?;
                         s.report(&next)?;
                     }
+                    self.undone.clear();
                     self.history.push(next);
                 }
             },
         }
         Ok(())
+    }
+
+    /// Assemble the proof term of a state without open goals and check it.
+    /// The kernel, not the tactic engine, decides success.
+    fn verify(s: &mut Session<'_>, state: &State) -> Result<(), Failure> {
+        let mut terms = Vec::new();
+        let proof = s.term(state, 0, &mut terms, 0)?;
+        match check(&s.types, &terms, s.root, proof) {
+            Ok(()) => s.push("PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n"),
+            Err(lojban_proof::Error::Limit) => Err(Failure::Limit),
+            Err(_) => Err(Failure::CheckerRejected),
+        }
     }
 
     /// Status if input ended now. After an `Err` from [`Interactive::line`]
@@ -430,6 +476,86 @@ impl<'a> Interactive<'a> {
             (false, true) => Status::Proved,
             (false, false) => Status::Open,
         }
+    }
+}
+
+/// Why a saved record could not be resumed.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ResumeError {
+    /// The record is not a well-formed `LPSESSION v1` record.
+    Malformed(&'static str),
+    /// Saved step `n` (1-based) was not accepted on replay.
+    Rejected(usize),
+    /// Elaboration, the kernel or a budget failed.
+    Failure(Failure),
+}
+
+/// Parse a saved record: the header, one `source` line, zero or more
+/// `step` lines and `end`, each ending in `\n`, with nothing after `end`.
+/// Nothing in the record is trusted beyond its text: the caller elaborates
+/// the source again and [`Interactive::resume`] replays every step.
+pub(crate) fn parse_saved(text: &str) -> Result<(&str, Vec<&str>), ResumeError> {
+    use ResumeError::Malformed;
+    if text.len() > MAX_SAVED_BYTES {
+        return Err(Malformed("record too large"));
+    }
+    let body = text.strip_suffix("end\n").ok_or(Malformed("missing end"))?;
+    let mut lines = body.split_terminator('\n');
+    if lines.next() != Some(SAVED_HEADER) || !body.ends_with('\n') {
+        return Err(Malformed("missing header"));
+    }
+    let clean = |t: &str| !t.is_empty() && !t.chars().any(char::is_control);
+    let source = lines
+        .next()
+        .and_then(|l| l.strip_prefix("source\t"))
+        .ok_or(Malformed("missing source"))?;
+    if !clean(source) {
+        return Err(Malformed("bad source"));
+    }
+    let mut steps = Vec::new();
+    for line in lines {
+        let step = line
+            .strip_prefix("step\t")
+            .filter(|t| clean(t) && t.len() <= MAX_LINE_BYTES)
+            .ok_or(Malformed("bad step"))?;
+        if steps.len() >= MAX_COMMANDS {
+            return Err(Malformed("too many steps"));
+        }
+        steps.push(step);
+    }
+    Ok((source, steps))
+}
+
+impl<'a> Interactive<'a> {
+    /// Start a session and replay saved steps as if they were typed. Every
+    /// step must be accepted again, and a completed proof is checked by the
+    /// kernel again; nothing from the earlier session is reused. Returns the
+    /// full transcript so far, or an error before anything is shown.
+    pub(crate) fn resume(
+        parsed: &'a Parsed,
+        source: &'a str,
+        steps: &[&str],
+    ) -> Result<(Self, String), ResumeError> {
+        let (mut me, mut out) = Self::start(parsed, source).map_err(ResumeError::Failure)?;
+        for (n, step) in steps.iter().enumerate() {
+            let tactic = ["intro ", "exact ", "apply "]
+                .iter()
+                .any(|t| step.starts_with(t));
+            if !tactic {
+                return Err(ResumeError::Rejected(n + 1));
+            }
+            let before = me.history.len();
+            match me.line(step.as_bytes()).map_err(ResumeError::Failure)? {
+                Reply::Ready(text) => out.push_str(&text),
+                Reply::Stopped(_) => return Err(ResumeError::Failure(Failure::Limit)),
+            }
+            // Only tactics extend the history: undo, redo, show, save and
+            // rejected tactics do not belong in a saved record.
+            if me.history.len() != before + 1 || !me.undone.is_empty() {
+                return Err(ResumeError::Rejected(n + 1));
+            }
+        }
+        Ok((me, out))
     }
 }
 
@@ -488,6 +614,187 @@ mod tests {
 > show\nREPLAY\nintro h0\nexact h0\nREADY\n"
         );
         assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn redo_restores_undone_steps_and_rechecks_a_completed_proof() {
+        let (p, src) = identity();
+        let hyp =
+            "OPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\n";
+        let proved = "PROVED\tRUST_VERIFIED; LEAN_NOT_RUN\n";
+        // Undo both steps, then redo them: the final redo reruns the kernel.
+        let (out, status) = run(
+            &p,
+            src,
+            "intro h0\nexact h0\nundo\nundo\nredo\nredo\nshow\n",
+        )
+        .unwrap();
+        assert_eq!(status, Status::Proved);
+        assert!(out.contains(&format!("> redo\nREDONE\n{hyp}READY\n")));
+        assert!(out.contains(&format!("> redo\nREDONE\n{proved}READY\n")));
+        assert!(out.ends_with("> show\nREPLAY\nintro h0\nexact h0\nREADY\n"));
+        assert_eq!(out.matches(proved).count(), 2);
+
+        // Nothing to redo at the start, after a redo, or after the redone
+        // proof; a rejection changes nothing and leaves redo available.
+        let (out, status) = run(
+            &p,
+            src,
+            "redo\nintro h0\nexact h0\nredo\nundo\nexact h9\nredo\nredo\n",
+        )
+        .unwrap();
+        assert_eq!(status, Status::Proved);
+        assert_eq!(out.matches("REJECTED\tnothing to redo\n").count(), 3);
+        assert!(out.contains("REJECTED\tunknown hypothesis h9\n"));
+
+        // A newly accepted tactic discards the undone branch.
+        let (out, status) = run(&p, src, "intro h0\nundo\nintro h1\nredo\n").unwrap();
+        assert_eq!(status, Status::Open);
+        assert!(out.ends_with("> redo\nREJECTED\tnothing to redo\nREADY\n"));
+        let (out, _) = run(
+            &p,
+            src,
+            "intro h0\nexact h0\nundo\nundo\nintro h1\nredo\nshow\n",
+        )
+        .unwrap();
+        assert!(
+            out.ends_with("REJECTED\tnothing to redo\nREADY\n> show\nREPLAY\nintro h1\nREADY\n")
+        );
+
+        // show, blank lines and a rejected undo keep the undone steps.
+        let script = "intro h0\nexact h0\nundo\nundo\nshow\n\nundo\nredo\n\nredo\n";
+        let (out, status) = run(&p, src, script).unwrap();
+        assert_eq!(status, Status::Proved);
+        assert_eq!(out.matches(proved).count(), 2);
+        assert!(out.contains("> show\nREPLAY\nREADY\n"));
+        assert!(out.contains("> undo\nREJECTED\tnothing to undo\nREADY\n"));
+        // A rejected redo prints no state.
+        let (out, _) = run(&p, src, "intro h0\nredo\n").unwrap();
+        assert!(out.ends_with("> redo\nREJECTED\tnothing to redo\nREADY\n"));
+
+        // Undo after a redone proof reopens it again.
+        let (_, status) = run(&p, src, "intro h0\nexact h0\nundo\nredo\nundo\n").unwrap();
+        assert_eq!(status, Status::Open);
+    }
+
+    fn saved(src: &str, steps: &[&str]) -> String {
+        let mut r = format!("LPSESSION\tv1\nsource\t{src}\n");
+        for step in steps {
+            r.push_str(&format!("step\t{step}\n"));
+        }
+        r + "end\n"
+    }
+
+    #[test]
+    fn save_prints_a_record_that_resumes_with_every_step_rechecked() {
+        let (p, src) = identity();
+        let (out, status) = run(&p, src, "save\nintro h0\nsave\n").unwrap();
+        assert_eq!(status, Status::Open);
+        let empty = saved(src, &[]);
+        let one = saved(src, &["intro h0"]);
+        assert!(out.contains(&format!("> save\nSAVED\n{empty}READY\n")));
+        assert!(out.ends_with(&format!("> save\nSAVED\n{one}READY\n")));
+
+        // Resume the open prefix, then finish it interactively.
+        let (source, steps) = parse_saved(&one).unwrap();
+        assert_eq!((source, steps.clone()), (src, vec!["intro h0"]));
+        let (mut session, transcript) = Interactive::resume(&p, source, &steps).unwrap();
+        assert!(transcript.starts_with("ELABORATED\n"));
+        assert!(transcript.ends_with("> intro h0\nACCEPTED\nOPEN\t1\nhyp\t1\th0\tP0\tbroda\t8..13\tbroda\ngoal\t1\tP0\tbroda\t35..40\tbroda\nREADY\n"));
+        assert_eq!(session.status(), Status::Open);
+        let Reply::Ready(text) = session.line(b"exact h0").unwrap() else {
+            panic!()
+        };
+        assert!(text.starts_with("> exact h0\nPROVED\t"));
+        assert_eq!(session.status(), Status::Proved);
+
+        // A saved complete proof is checked by the kernel again on resume.
+        let complete = saved(src, &["intro h0", "exact h0"]);
+        let (source, steps) = parse_saved(&complete).unwrap();
+        let (session, transcript) = Interactive::resume(&p, source, &steps).unwrap();
+        assert!(transcript.ends_with("> exact h0\nPROVED\tRUST_VERIFIED; LEAN_NOT_RUN\nREADY\n"));
+        assert_eq!(session.status(), Status::Proved);
+        // An empty record resumes to the initial goal.
+        let (session, _) = Interactive::resume(&p, src, &[]).unwrap();
+        assert_eq!(session.status(), Status::Open);
+    }
+
+    #[test]
+    fn printed_records_round_trip_after_completion_undo_and_redo() {
+        let (p, src) = identity();
+        for (input, status) in [
+            ("intro h0\nexact h0\nsave\n", Status::Proved),
+            ("intro h0\nexact h0\nundo\nsave\n", Status::Open),
+            ("intro h0\nexact h0\nundo\nundo\nredo\nsave\n", Status::Open),
+            ("intro h0\nexact h0\nundo\nredo\nsave\n", Status::Proved),
+        ] {
+            let (out, live) = run(&p, src, input).unwrap();
+            assert_eq!(live, status, "{input:?}");
+            let start = out.rfind("SAVED\n").unwrap() + "SAVED\n".len();
+            let end = out[start..].find("end\n").unwrap() + start + "end\n".len();
+            let (source, steps) = parse_saved(&out[start..end]).unwrap();
+            let (session, _) = Interactive::resume(&p, source, &steps).unwrap();
+            assert_eq!(session.status(), status, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn resume_rejects_steps_that_do_not_replay_as_tactics() {
+        let (p, src) = identity();
+        for (steps, n) in [
+            (&["exact h9"][..], 1),
+            (&["intro h0", "intro h1"], 2),
+            (&["intro h0", "exact h0", "exact h0"], 3),
+            (&["intro h0", "undo"], 2),
+            (&["intro h0", "undo", "redo"], 2),
+            (&["show"], 1),
+            (&["save"], 1),
+            (&["intro  h0"], 1),
+            (&["foo"], 1),
+        ] {
+            let result = Interactive::resume(&p, src, steps).map(|(_, out)| out);
+            assert_eq!(result.unwrap_err(), ResumeError::Rejected(n), "{steps:?}");
+        }
+    }
+
+    #[test]
+    fn parse_saved_is_strict() {
+        let (_, src) = identity();
+        let good = saved(src, &["intro h0"]);
+        assert!(parse_saved(&good).is_ok());
+        let long = "x".repeat(MAX_LINE_BYTES + 1);
+        let many = vec!["intro h0"; MAX_COMMANDS + 1];
+        for bad in [
+            String::new(),
+            good.trim_end().to_owned(),
+            format!("{good}\n"),
+            format!("{good}step\tintro h0\n"),
+            good.replace("LPSESSION\tv1", "LPSESSION\tv2"),
+            good.replace("\n", "\r\n"),
+            good.replace("source\t", "source "),
+            saved("", &[]),
+            saved("a\tb", &[]),
+            good.replace("step\t", "tactic\t"),
+            saved(src, &[""]),
+            saved(src, &["intro\th0"]),
+            saved(src, &[&long]),
+            saved(src, &many),
+            format!("LPSESSION\tv1\nend\n"),
+            format!("LPSESSION\tv1\nsource\t{src}\nsource\t{src}\nend\n"),
+        ] {
+            assert!(
+                matches!(parse_saved(&bad), Err(ResumeError::Malformed(_))),
+                "{bad:?}"
+            );
+        }
+        let huge = saved(&"x".repeat(MAX_SAVED_BYTES), &[]);
+        assert_eq!(
+            parse_saved(&huge),
+            Err(ResumeError::Malformed("record too large"))
+        );
+        // The largest record within the step and line budgets still parses.
+        let full = saved(src, &vec![&*"x".repeat(MAX_LINE_BYTES); MAX_COMMANDS]);
+        assert_eq!(parse_saved(&full).unwrap().1.len(), MAX_COMMANDS);
     }
 
     #[test]

@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
-use lojban_proof::{certificate, check, library, Rule, Term, Type};
+use lojban_proof::{certificate, check, library, trust, Rule, Term, Type};
 use std::{ffi::OsStr, io::Write, path::Path};
 
-const USAGE: &str = "Usage: lojban-proof demo\n       lojban-proof library-export LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check LOCK MODULE ITEM PROOF MODULE_FILE...\n       lojban-proof library-export-bound LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check-bound LOCK MODULE ITEM PROOF MODULE_FILE...";
+const USAGE: &str = "Usage: lojban-proof demo\n       lojban-proof library-export LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check LOCK MODULE ITEM PROOF MODULE_FILE...\n       lojban-proof library-export-bound LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-check-bound LOCK MODULE ITEM PROOF MODULE_FILE...\n       lojban-proof library-trust LOCK MODULE ITEM MODULE_FILE...\n       lojban-proof library-affected LOCK MODULE ITEM MODULE_FILE...";
 
 enum Failure {
     Usage,
@@ -62,6 +62,8 @@ fn run() -> Result<(), Failure> {
         Some("library-check") => (true, false),
         Some("library-export-bound") => (false, true),
         Some("library-check-bound") => (true, true),
+        Some("library-trust") => return library_report(args, trust_report),
+        Some("library-affected") => return library_report(args, affected_report),
         _ => return Err(Failure::Usage),
     };
     let lock = args.next().ok_or(Failure::Usage)?;
@@ -107,6 +109,105 @@ fn run() -> Result<(), Failure> {
         };
         output(&bytes)
     }
+}
+
+/// Link and recheck the supplied snapshot, then print a report about one
+/// named declaration, recomputed from it. No stored report is read.
+fn library_report(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+    render: fn(&library::Linked, usize) -> String,
+) -> Result<(), Failure> {
+    let lock = args.next().ok_or(Failure::Usage)?;
+    let module = args.next().ok_or(Failure::Usage)?;
+    let item = args.next().ok_or(Failure::Usage)?;
+    let module = module.to_str().ok_or(Failure::Usage)?;
+    let item = item.to_str().ok_or(Failure::Usage)?;
+    let files: Vec<_> = args.take(library::MAX_MODULES + 1).collect();
+    if files.is_empty() || files.len() > library::MAX_MODULES {
+        return Err(Failure::Usage);
+    }
+    let paths: Vec<_> = files.iter().map(Path::new).collect();
+    let linked = library::link_files(&paths, Path::new(&lock)).map_err(library_error)?;
+    // A fixed diagnostic, like library-export: the names are raw argv and
+    // must not inject lines into stderr.
+    let target = linked
+        .lookup(module, item)
+        .ok_or(Failure::Input("UnknownName".into()))?;
+    output(render(&linked, target).as_bytes())
+}
+
+fn kind(kind: trust::Kind) -> &'static str {
+    match kind {
+        trust::Kind::Axiom => "axiom",
+        trust::Kind::Parameter => "parameter",
+        trust::Kind::Theorem => "theorem",
+        trust::Kind::Definition => "definition",
+    }
+}
+
+/// Module, item, visibility and kind of one declaration. Names are
+/// restricted ASCII without whitespace, so fields are unambiguous.
+fn describe(linked: &library::Linked, i: usize) -> String {
+    let name = &linked.names()[i];
+    format!(
+        "{}\t{}\t{}\t{}",
+        name.module,
+        name.item,
+        if name.public { "public" } else { "private" },
+        kind(linked.report().entries()[i].kind)
+    )
+}
+
+/// The start of every report: format header, target and exact lock.
+/// Reports are tab-separated lines; a final `end` marks complete output.
+fn report_head(linked: &library::Linked, format: &str, target: usize) -> String {
+    let entry = &linked.report().entries()[target];
+    let status = match entry.kind {
+        trust::Kind::Axiom | trust::Kind::Parameter => "postulate",
+        _ if entry.assumptions.is_empty() => "closed",
+        _ => "assumes",
+    };
+    let mut out = format!(
+        "{format}\tv1\ntarget\t{}\t{status}\n",
+        describe(linked, target)
+    );
+    for lock in linked.lock() {
+        let hex: String = lock.hash.iter().map(|b| format!("{b:02x}")).collect();
+        out += &format!("lock\t{}\t{}\t{hex}\n", lock.name, lock.version);
+    }
+    out
+}
+
+/// What the target depends on, and which of those are postulates.
+fn trust_report(linked: &library::Linked, target: usize) -> String {
+    let entry = &linked.report().entries()[target];
+    let mut out = report_head(linked, "LPTRUST-REPORT", target);
+    for (tag, ordinals) in [
+        ("dependency", &entry.transitive),
+        ("assumption", &entry.assumptions),
+    ] {
+        for &i in ordinals {
+            out += &format!("{tag}\t{}\n", describe(linked, i));
+        }
+    }
+    out + "end\n"
+}
+
+/// What depends on the target: the other declarations to recheck when its
+/// type or value changes in place.
+fn affected_report(linked: &library::Linked, target: usize) -> String {
+    let mut out = report_head(linked, "LPAFFECTED-REPORT", target);
+    for (i, entry) in linked.report().entries().iter().enumerate() {
+        if entry.transitive.binary_search(&target).is_ok() {
+            let relation = if entry.direct.binary_search(&target).is_ok() {
+                "direct"
+            } else {
+                "transitive"
+            };
+            out += &format!("affected\t{}\t{relation}\n", describe(linked, i));
+        }
+    }
+    out + "end\n"
 }
 
 fn demo() -> Result<(), Failure> {
