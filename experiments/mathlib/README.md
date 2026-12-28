@@ -471,3 +471,77 @@ reports, decoded terms, kernel audits and summary. A changed binder must
 pass PEG and fail with the exact statement mismatch. Check negative.log
 in the run directory. The saved peg.log contains only per-line summaries.
 Hashes document local inputs and outputs without authenticating them.
+
+### Reference PolyIR negative-kernel experiment
+
+Use a prepared, clean, pinned Mathlib checkout with the compiled cache
+already available. No dependency acquisition is performed by this runner.
+From the repository root:
+
+```sh
+ELAN_TOOLCHAIN=leanprover/lean4:v4.35.0 python3 -B \
+  experiments/mathlib/run_poly_ir_negative.py \
+  /path/to/mathlib4 target/poly-ir-negative-new
+```
+
+The output directory must not exist. The runner checks the pinned source,
+package and Lean identities, inventories the compiled cache before and
+after, and bounds compilation/execution to 240 seconds per stage. It
+requires exactly four successful identity-conversion controls followed by
+the respective fixed mutation rows (21 in total). For each mutation a
+scratch kernel environment checks the mutated arrow type first; the
+returned environment is discarded, never used for the proof test. The
+original kernel environment checks the identity witness against the
+mutated type. Only explicitly recognized typed kernel diagnostics count
+as rejection. Resource, interruption and unexpected internal failures
+abort the run. Rows distinguish ill-typed statements, well-typed but
+nonconvertible statements, and well-typed non-propositions. The final
+marker, ordered unique rows and typed rejection categories are validated
+before writing the summary. Source, raw log and inventory hashes are
+recorded; this is not source-build authentication or a conversion result.
+Routine CI runs Python validation tests, not this prepared-Mathlib suite.
+The local raw log and summary are project-generated diagnostic metadata;
+compiled Mathlib artifacts and full cache inventory stay local.
+
+Observed WSL2 run on 2026-12-18: source revision
+`75b347830eb605380480c862de979f7bf939f676`, tree
+`978d9f89087f57de37595a9445522326414e6f21`. The tested Lean and runner
+source bytes match their hashes in the recorded summary. Both stage exit
+files contained literal 0 LF; both stderr files were empty. All four
+positive identity controls were accepted; 21 unique mutations were
+rejected: 15 ill-typed and 6 well-typed nonconvertible, zero well-typed
+non-propositions. The inventory was unchanged (4575 files,
+748181161 bytes). The committed [raw log](results-poly-ir-negative-20261218.log)
+and [summary](results-poly-ir-negative-20261218.json) contain only
+diagnostic metadata; the full inventory stays local in
+`target/negative-v2`. Their raw/source/inventory digests and stage status
+were locally checked. This is reported local execution, not independent
+reviewer execution. Conversion remains NOT_RUN, 0/17.
+
+This record is historical, as for the v2 record above. Its recorded
+`PolyIR.lean` hash (`95a74269…`) is the file at the tested source revision
+`75b347830eb605380480c862de979f7bf939f676`. Merging main later added
+`Ref` constructors to `PolyIR.lean`, so the current file no longer has
+that hash. `RecheckPolyIRNegative.lean` and `run_poly_ir_negative.py`
+are unchanged.
+
+Rerun on the merged sources on 2026-12-25 (#133), Ubuntu 24.04 Linux:
+source revision `d1036870d843e78d49896e8e19c6e7a385223f8e`, tree
+`ed63ffe90a431bf73893931f0ea2f7739a7ce08e`, which merges main
+`d464d66f` into this branch. The three recorded source hashes match the
+files at that revision, including the current `PolyIR.lean`
+(`b74df976…`). The official binary cache was unreachable from that
+environment, so the pinned checkout (same Mathlib, Lean and eight package
+revisions as above) was compiled from source with
+`MATHLIB_NO_CACHE_ON_UPDATE=1 lake build` for the four manifest modules;
+nothing was fetched by the runner. The inventory therefore differs from
+the cached one (4480 files, 737533194 bytes) and was unchanged by the
+run. Both stage exit files contained literal 0 LF and both stderr files
+were empty. The result is the same: four controls accepted and 21
+mutations rejected, 15 ill-typed and 6 well-typed nonconvertible. The raw
+log is byte-identical to the 2026-12-18 one. The new
+[raw log](results-poly-ir-negative-20261225.log) and
+[summary](results-poly-ir-negative-20261225.json) are bound to the current
+sources by a regression test. This is still reported local execution,
+not independent reviewer execution, and routine CI still does not run
+it. Conversion remains NOT_RUN, 0/17.
